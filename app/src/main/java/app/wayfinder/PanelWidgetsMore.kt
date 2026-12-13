@@ -573,7 +573,7 @@ internal object PerfWords {
     const val REREAD_MS = 350L
     const val FAN_REREAD_MS = 2000L
     fun hz(hz120: Boolean): String = if (hz120) "120 Hz" else "60 Hz"
-    fun tunerLine(tuner: String): String = "$tuner manages the CPU"
+    fun tunerLine(tuner: String): String = TunerRules.line(tuner)   // iiSU fork: one tuner or both
     /** 1.5-beta4 (H26 a): [ctTile] ClusterTune 1.5 or later answers: the pill points to the ClusterTune tile. */
     fun tunerPill(tuner: String, ctTile: Boolean = false): String = tunerPillBase(tuner).let { base ->
         if (ctTile && "ClusterTune" in tuner) "$base. $CT_POINTER" else base }

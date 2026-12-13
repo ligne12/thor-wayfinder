@@ -30,4 +30,9 @@ class TunerRulesTest {
         assertEquals("Pulse manages the CPU: Wayfinder leaves performance to it", TunerRules.manages("Pulse"))
         assertEquals("Pulse + ClusterTune manage the CPU: Wayfinder leaves performance to them", TunerRules.manages("Pulse + ClusterTune"))
     }
+
+    @Test fun line_agreesWithTheLabel() {
+        assertEquals("Pulse manages the CPU", TunerRules.line("Pulse"))
+        assertEquals("Pulse + ClusterTune manage the CPU", TunerRules.line("Pulse + ClusterTune"))
+    }
 }

@@ -71,7 +71,9 @@ object TunerRules {
     fun pulse(names: List<String>) = "Pulse" in names
     /** ClusterTune is installed: its tile and its profiles work. */
     fun clusterTune(names: List<String>) = "ClusterTune" in names
+    /** The Performance widget's line for [label] (one tuner or several). */
+    fun line(label: String): String = if (" + " in label) "$label manage the CPU" else "$label manages the CPU"
     /** The Performance tile's words for [label] (one tuner or several). */
-    fun manages(label: String): String = if (" + " in label) "$label manage the CPU: Wayfinder leaves performance to them"
-        else "$label manages the CPU: Wayfinder leaves performance to it"
+    fun manages(label: String): String = line(label) + if (" + " in label) ": Wayfinder leaves performance to them"
+        else ": Wayfinder leaves performance to it"
 }
