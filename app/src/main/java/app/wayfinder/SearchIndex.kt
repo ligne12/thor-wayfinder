@@ -309,8 +309,6 @@ val SEARCH_INDEX: List<SearchEntry> = listOf(
     SearchEntry(NavCards.LIGHTS_LOW, "stick lights", "low battery blink red alert warning charge charger plug level percent lights rings led do not disturb"),
     SearchEntry(NavCards.THEME, "light, dark, black, your colours", "theme dark light mode colours colors night black oled pure amoled flat custom own"),
     SearchEntry(NavCards.OWN_COLOURS, "flat look, colour codes", "colour color custom hex picker flat theme background text accent card"),
-    // 1.5-beta2 (GitHub #134)
-    SearchEntry(NavCards.BUTTON_COLOURS, "coloured, one colour, your own", "button buttons colour color colours colors face abxy xbox playstation nintendo letters marks badge badges recolour recolor custom caps mono monochrome thor rainbow snes red yellow blue green printed shoulder shoulders trigger triggers bumper start select home dpad d-pad stick click other buttons"),
     SearchEntry(NavCards.HUB_SCREEN, "which screen Wayfinder opens on", "hub screen top bottom placement deck opens"),
     SearchEntry(NavCards.ANIMATE, null, "animation slide glass transition move"),                     // 1.5-beta3 (F8): Appearance
     SearchEntry("Hints & pop-ups · turn them off", "hints tips popups pop-ups tooltips notifications overlay off your controls", HubPage.HINTS),

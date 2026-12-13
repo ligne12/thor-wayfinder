@@ -1648,8 +1648,7 @@ private fun AppearancePage(myDisplayId: Int, onBack: () -> Unit) {
         SettingCard(NavCards.THEME, "Follows iiSU: its theme and accent (iiSU › Settings › Appearance › Style)")
         // iiSU fork (part 6): no colour set, Style (Glass / Plain), backdrop, see-through or refraction — every surface is iiSU's
         // solid card in iiSU's colours
-        // 1.5-beta2 (GitHub #134): the face buttons' colours, in every theme (ButtonColourPickers.kt)
-        SettingCard(NavCards.BUTTON_COLOURS, ButtonColourWords.line(AppSettings.buttonColourMode)) { ButtonColoursBody() }
+        // iiSU fork: no Button colours card: the face buttons' marks are one colour, as iiSU draws them (IisuLook.look)
         // 1.5-beta3: Hub screen only while Simplify.M1 is off (Screens › Where Wayfinder opens); + Animate (F8). Step L: the glass
         // settings moved into Style: what is left here is not a glass setting
         MoreOptions(cards = listOfNotNull(NavCards.HUB_SCREEN.takeUnless { Simplify.M1 }, NavCards.ANIMATE)) {

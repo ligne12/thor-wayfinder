@@ -108,8 +108,9 @@ data class IisuLook(
             onAccent = Color(ink.toInt()))
     }
 
-    /** The theme's inputs for this look (upstream's [Look]): iiSU's colours as "your own colours", Wayfinder's Button colours. */
-    fun look(dark: Boolean): Look = Look(dark, custom = colours(dark), faces = app.wayfinder.AppSettings.buttonColours())
+    /** The theme's inputs for this look (upstream's [Look]): iiSU's colours as "your own colours", and the face buttons' marks
+     *  in one colour, as iiSU draws its A / B / X / Y (Thomas: no coloured buttons). */
+    fun look(dark: Boolean): Look = Look(dark, custom = colours(dark), faces = ButtonColours(ButtonColours.ONE))
 
     private fun Color.toArgbInt(): Int =
         (Math.round(alpha * 255) shl 24) or (Math.round(red * 255) shl 16) or (Math.round(green * 255) shl 8) or Math.round(blue * 255)
