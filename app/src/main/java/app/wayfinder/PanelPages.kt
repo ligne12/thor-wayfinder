@@ -36,6 +36,11 @@ data class PanelCell(val id: String, val col: Int, val row: Int, val size: CellS
 /** One screenful: its name key ([PageNames]) and its cells (kept in reading order). */
 data class PanelPage(val name: String, val cells: List<PanelCell>)
 
+/** iiSU fork (part 7): one line of the panel's (+) list ([PanelGridRules.addableAnywhere]): [cell] where it would go. */
+data class AddChoice(val cell: PanelCell, val where: AddWhere)
+/** On the page in view, on a new page, or nowhere (4 pages, no room). */
+enum class AddWhere { HERE, NEW_PAGE, NO_ROOM }
+
 /** The pages in order, and [pinned]: Details "On every page" (in no page's list; its cells are taken on every page). */
 data class PanelLayout(val pages: List<PanelPage>, val pinned: PanelCell? = null) {
     /** Page index and cell of [id] (-1 = pinned); null = not on the panel. */
@@ -303,6 +308,43 @@ object PanelGridRules {
             for (t in shortcuts.distinct()) if (PanelCell.SHORTCUT + t !in on) out += PanelCell.shortcut(t, col, row)
         }
         return out
+    }
+
+    /** iiSU fork (part 7): what the panel's (+) lists for page [page]: every catalog widget not on the panel, then every
+     *  shortcut of [shortcuts] not on it. One that fits on [page] goes at its first free place (reading order), at its default
+     *  size, else the largest of its sizes that fits ([AddWhere.HERE]); one that doesn't goes on a new page at its default size
+     *  while there are fewer than [MAX_PAGES] ([AddWhere.NEW_PAGE]), else [AddWhere.NO_ROOM]. */
+    fun addableAnywhere(layout: PanelLayout, page: Int, shortcuts: List<String>): List<AddChoice> {
+        val pg = layout.pages.getOrNull(page) ?: return emptyList()
+        val blocked = blocked(layout)
+        val on = layout.all().map { it.id }.toSet()
+        val elsewhere = if (layout.pages.size < MAX_PAGES) AddWhere.NEW_PAGE else AddWhere.NO_ROOM
+        fun choose(id: String, sizes: List<CellSize>): AddChoice {
+            for (s in sizes) firstFree(pg, s, blocked)?.let { (c, r) -> return AddChoice(PanelCell(id, c, r, s), AddWhere.HERE) }
+            return AddChoice(PanelCell(id, 0, 0, sizes.first()), elsewhere)
+        }
+        val widgets = WidgetCatalog.ALL.values.filter { PanelCell.WIDGET + it.name !in on }.map { spec ->
+            choose(PanelCell.WIDGET + spec.name, listOf(spec.default) + spec.sizes.filter { it != spec.default }.sortedByDescending { it.w * it.h })
+        }
+        val tiles = shortcuts.distinct().filter { PanelCell.SHORTCUT + it !in on }.map { choose(PanelCell.SHORTCUT + it, listOf(CellSize.S1x1)) }
+        return widgets + tiles
+    }
+
+    /** iiSU fork (part 7): [choice] placed, on [page] ([AddWhere.HERE]) or at the first free place of a new page added last
+     *  ([AddWhere.NEW_PAGE]): the layout and the page it is on. Null: no room ([AddWhere.NO_ROOM], or the page filled meanwhile). */
+    fun placeChoice(layout: PanelLayout, page: Int, choice: AddChoice): Pair<PanelLayout, Int>? {
+        val blocked = blocked(layout)
+        return when (choice.where) {
+            AddWhere.HERE -> layout.pages.getOrNull(page)?.let { add(it, choice.cell, blocked) }?.let { withPage(layout, page, it) to page }
+            AddWhere.NEW_PAGE -> {
+                if (layout.pages.size >= MAX_PAGES) return null
+                val empty = PanelPage(PageNames.PAGE, emptyList())
+                val (c, r) = firstFree(empty, choice.cell.size, blocked) ?: return null
+                val placed = add(empty, choice.cell.copy(col = c, row = r), blocked) ?: return null
+                layout.copy(pages = layout.pages + placed) to layout.pages.size
+            }
+            AddWhere.NO_ROOM -> null
+        }
     }
 
     /** Details "On every page". On: Details must be on [page]; its rect is made free on every other page (the others there
