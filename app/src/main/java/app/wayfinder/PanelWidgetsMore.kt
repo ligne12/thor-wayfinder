@@ -352,11 +352,9 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
             else { PanelShortcuts.touch("fan"); QuickSettings.setFan(ctx, mode); again(PerfWords.REREAD_MS) }
         }
     }
+    // iiSU fork: switches with Pulse installed too, as the Refresh rate tile does
     val pickHz: (Boolean) -> Unit = { on ->
-        if (!arranging) {
-            if (pulse) pill(Tuners.leftToPulse("the refresh rate"))
-            else { PanelShortcuts.touch("hz"); QuickSettings.setRefresh(ctx, on); again(PerfWords.REREAD_MS) }
-        }
+        if (!arranging) { PanelShortcuts.touch("hz"); QuickSettings.setRefresh(ctx, on); again(PerfWords.REREAD_MS) }
     }
     val levels = PerfMode.ayn
     val fanNow = FanMode.values().firstOrNull { it.value == fan }?.label ?: FanMode.CUSTOM.label
@@ -371,8 +369,7 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
                 else for (m in PerfWidgetRules.FANS) PartChip(m.label, null, m.value == fan, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickFan(m.value) }
             }
             PartRow("Refresh rate") {
-                if (pulse) PartChip("Pulse", null, false, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickHz(hz120) }
-                else for (on in listOf(false, true)) PartChip(PerfWords.hz(on), null, on == hz120, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickHz(on) }
+                for (on in listOf(false, true)) PartChip(PerfWords.hz(on), null, on == hz120, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickHz(on) }
             }
         }
         else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -382,7 +379,7 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
             else for (m in levels) PartChip(m.label, if (m.value == perf) "Performance" else null, m.value == perf, Modifier.weight(1f)) { pickPerf(m.value) }
             PartChip("Fan", if (pulse) "Pulse" else fanNow, !pulse && fan != FanMode.SMART.value, Modifier.weight(1f)) {
                 pickFan(PerfWidgetRules.nextFan(fan)) }
-            PartChip("Refresh rate", if (pulse) "Pulse" else PerfWords.hz(hz120), !pulse && hz120, Modifier.weight(1f)) { pickHz(!hz120) }
+            PartChip("Refresh rate", PerfWords.hz(hz120), hz120, Modifier.weight(1f)) { pickHz(!hz120) }
         }
     }
 }

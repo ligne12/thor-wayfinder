@@ -124,7 +124,7 @@ object PanelShortcuts {
         "aynmouse" to Info(Icons.Rounded.Mouse, "Mouse mode", "A pointer any controller moves: left stick moves it, right stick scrolls, ${ThorButton.R2.printed} clicks, ${ThorButton.L2.printed} right clicks. Hold ${ThorButton.L3.printed} + ${ThorButton.R3.printed} to turn it on or off. On a TV too.", Group.WAYFINDER),
         "aynvmouse" to Info(Icons.Rounded.Mouse, "AYN's mouse mode", "AYN's virtual mouse on or off: once on, click a stick (L3 / R3) and it moves a pointer. Only the Thor's own sticks move it.", Group.THOR),
         "fancurve" to Info(Icons.Rounded.Thermostat, "Fan curve", "Opens AYN's fan-curve editor: how fast the fan spins at each temperature. The Custom fan mode follows it.", Group.THOR),
-        "hz" to Info(Icons.Rounded.Refresh, "Refresh rate", "Screen refresh rate: 60 Hz saves battery, 120 Hz is smoother. Each press switches between a fixed 60 Hz and 120 Hz. If Pulse is installed, Pulse sets it.", Group.THOR),
+        "hz" to Info(Icons.Rounded.Refresh, "Refresh rate", "Screen refresh rate: 60 Hz saves battery, 120 Hz is smoother. Each press switches between a fixed 60 Hz and 120 Hz. With Pulse installed, a game Pulse has a frame-rate target for may set its own.", Group.THOR),
         "style" to Info(Icons.Rounded.SportsEsports, "Face buttons", "Nintendo (as printed), Xbox (A at the bottom) or PlayStation (✕ at the bottom) for every app: the same setting as ${Nav.place(HubPage.THOR)}. One game differently: Game controls.", Group.THOR),
         "trigger" to Info(Icons.Rounded.Gamepad, "L2 / R2 mode", "How L2 / R2 talk to games: Analog (how far you press), Digital (on/off, like a button) or Both.", Group.THOR),
         "landscape" to Info(Icons.Rounded.ScreenLockLandscape, "Force landscape", "Forces every app sideways, even ones made for phones held upright.", Group.THOR),
@@ -315,10 +315,8 @@ object PanelShortcuts {
             "aynmouse" to tile("aynmouse", onOff(MouseMode.on), MouseMode.on) { after(300) { ActionRegistry.perform(ThorAction.MOUSE) } },
             "aynvmouse" to sys("global_gamepad_to_mouse_mode", 0).let { m ->
                 tile("aynvmouse", onOff(m == 1), m == 1) { after(300) { ActionRegistry.perform(ThorAction.AYN_MOUSE) } } },
-            "hz" to Tuners.ownsFanAndHz(ctx).let { pulse ->
-                tile("hz", if (pulse) "Pulse" else "${hz.toInt()} Hz", hz > 90f && !pulse) {
-                    if (pulse) Overlays.pill(Tuners.leftToPulse("the refresh rate"), Overlays.panelOrigin())
-                    else { touch("hz"); QuickSettings.toggleRefresh(ctx); refresh(350) } } },
+            // iiSU fork: switches with Pulse installed too (Pulse only sets a per-game target; per-game Hz still stands down)
+            "hz" to tile("hz", "${hz.toInt()} Hz", hz > 90f) { touch("hz"); QuickSettings.toggleRefresh(ctx); refresh(350) },
             // 1.3: Off → Frame rate → + battery → Everything (the extra stats were hard to find). Build 18 (E3, pF15): the
             // Screens card's words ("FPS" / "+ temps" were cryptic)
             "fps" to tile("fps", PanelRules.fpsValue(AppSettings.fpsCounter, AppSettings.fpsLevel), AppSettings.fpsCounter,

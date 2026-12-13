@@ -1,9 +1,12 @@
 package app.wayfinder
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -264,6 +267,9 @@ internal object PageRowFit {
         widths.sum() + gap * (widths.size - 1).coerceAtLeast(0) <= room
 }
 
+/** iiSU fork: the pages' slide, stiffer than the pager's default (~230 ms to rest instead of ~450: Thomas found it slow). */
+private val pageSpring = spring<Float>(stiffness = Spring.StiffnessMedium)
+
 /** Where a cell is in the grid (its layout id). */
 private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int)
 
@@ -497,8 +503,10 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
         }
     }
     LaunchedEffect(page, pageCount) {
-        if (pager.currentPage != page || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(page)
+        if (pager.currentPage != page || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(page, animationSpec = pageSpring)
     }
+    // Thomas: the underline moved late: it follows where the pager is going, not where it last stopped
+    val tabPage = if (pager.isScrollInProgress) pager.targetPage else page
     DisposableEffect(Unit) {
         PanelKeys.shoulder = { shoulder(it) }
         PanelKeys.start = { startKey() }
@@ -567,7 +575,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                 // final review: in the page row no cell has the focus (the key line and the guide's ring then say the row's)
                 Box(Modifier.fillMaxWidth().height(PanelDims.PAGE_ROW_DP.dp).onFocusChanged {
                     ui.inRow = it.hasFocus; if (it.hasFocus) ui.focused = null }) {
-                    PanelPageRow(layout, page, ui, takes, touch, header, close, stats,
+                    PanelPageRow(layout, tabPage, ui, takes, touch, header, close, stats,
                         // a page name tapped beside the top screen's Add list or options: they are this page's, they close
                         onPage = { if (it != page) { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.options = null }; goPage(it) },
                         onArrange = { if (ui.arranging) done() else startArrange() },
@@ -587,7 +595,8 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                     }
                     val widthPx = with(density) { maxWidth.toPx() }
                     HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = (2 * PanelGeometry.PAD_H).dp,
-                        userScrollEnabled = canSwipe) { p ->
+                        userScrollEnabled = canSwipe,
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = pageSpring)) { p ->
                         val shown = (ui.working ?: PanelPages.layout).let { l -> l.pages.getOrNull(p) }
                         if (shown != null) PageGrid(shown, p, geo, widthPx, ui, arrange, blocked, close, ::req, targets, tour, header)
                     }
