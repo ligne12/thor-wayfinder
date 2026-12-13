@@ -859,7 +859,7 @@ internal fun PanelCellBody(cell: PanelCell, close: () -> Unit, ui: PanelUi) {
         return
     }
     val screens = remember { FocusRequester() }
-    when (cell.name) {
+    val face: @Composable () -> Unit = { when (cell.name) {
         "now" -> NowPlaying(showEmpty = true, modifier = fill)
         // 1.5-beta2 (GitHub #139): on a TV or monitor the Thor's screens are Dock's: dimmed, a press says why
         // GitHub #153: with one screen too (a dock that leaves both screens lit keeps it: two screens beside the TV)
@@ -877,7 +877,20 @@ internal fun PanelCellBody(cell: PanelCell, close: () -> Unit, ui: PanelUi) {
         "levels" -> LevelsWidget(cell.size)
         else -> PanelWidgetBody(cell.name, cell.size, WidgetEnv(close = close, after = after, refresh = refresh,
             openDetails = { ui.details = true }, openPairs = { PanelShortcuts.pairsOpen = true }))
-    }
+    } }
+    // iiSU fork (part 7): a full-width widget under iiSU's section title, as the control center's sections were
+    val spec = WidgetCatalog.ALL[cell.name]
+    if (spec != null && SectionTitles.shown(cell.name, cell.size)) Column(fill, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        app.wayfinder.ui.IisuSectionTitle(widgetIcon(cell.name), spec.title)
+        Box(Modifier.fillMaxWidth().weight(1f)) { face() }
+    } else face()
+}
+
+/** iiSU fork (part 7): which widgets get iiSU's section title (pure, SectionTitlesTest): the full-width ones, but Screen modes
+ *  (its face carries its own) and any a title would crowd ([EXCEPTIONS], from the device pass). */
+internal object SectionTitles {
+    private val EXCEPTIONS = emptySet<String>()
+    fun shown(name: String, size: CellSize): Boolean = size.w == PanelGridRules.COLS && name != "screens" && name !in EXCEPTIONS
 }
 
 /** A cell that has nothing of its own to show now: its name and a line, dimmed. */

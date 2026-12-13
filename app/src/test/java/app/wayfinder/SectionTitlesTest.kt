@@ -1,0 +1,16 @@
+package app.wayfinder
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SectionTitlesTest {
+    @Test fun fullWidth_hasATitle() {
+        assertTrue(SectionTitles.shown("details", CellSize.S4x1))
+        assertTrue(SectionTitles.shown("media", CellSize.S4x2))
+    }
+
+    @Test fun narrow_hasNone() = assertFalse(SectionTitles.shown("details", CellSize.S2x1))
+
+    @Test fun screens_carriesItsOwn() = assertFalse(SectionTitles.shown("screens", CellSize.S4x1))
+}

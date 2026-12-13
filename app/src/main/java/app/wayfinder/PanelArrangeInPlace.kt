@@ -426,7 +426,7 @@ private fun ArrangeSheetFrame(side: Boolean, atTop: Boolean, full: Boolean, onDi
 }
 
 /** A widget's icon for the Add list's rows (shortcuts have their catalog's). */
-private fun widgetIcon(name: String): ImageVector = when (name) {
+internal fun widgetIcon(name: String): ImageVector = when (name) {
     "details" -> Icons.Rounded.Insights
     "perf" -> Icons.Rounded.Speed
     "battery" -> Icons.Rounded.BatteryStd
