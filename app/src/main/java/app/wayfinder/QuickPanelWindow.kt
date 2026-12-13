@@ -55,7 +55,6 @@ import app.wayfinder.ui.GlassPanel
 import app.wayfinder.ui.GlassSlider
 import app.wayfinder.ui.GlassSwitchRow
 import app.wayfinder.ui.LocalGlass
-import app.wayfinder.ui.GlassSegmentedControl
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import app.wayfinder.ui.IisuToggleTile
@@ -753,27 +752,27 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) { kotlinx.coroutines.delay(500); mode = ForegroundAppService.screenMode() }
     }
-    // 1.5-beta3 (SPEC 2.2): [modifier] = the cell in the grid (the control centred in it); the old panel: its full width
+    // 1.5-beta3 (SPEC 2.2): [modifier] = the cell in the grid (the control centred in it); the old panel: its full width.
+    // iiSU fork (part 7): the control center's face, iiSU's section title over three low toggle tiles
     Box(modifier, contentAlignment = Alignment.Center) {
-    GlassSegmentedControl(
-        options = ScreenMode.values().map { it.label },
-        selectedIndex = mode,
-        modifier = Modifier.fillMaxWidth().focusRequesterSafe(first),
-        collapse = false,
-    ) { i ->
-        mode = i
-        PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
-        // "Top only" blanks THIS screen: close first, or the panel would sit invisible
-        // under the black cover still holding the controller.
-        // 1.5-beta2 (GitHub #139): "Bottom only" too when the panel is on the top screen (the side sheet)
-        if (PanelRules.closesFirst(i, QuickPanelWindow.displayId == android.view.Display.DEFAULT_DISPLAY)) {
-            close(); ForegroundAppService.later(300) { ForegroundAppService.setScreenMode(i) }
-        } else ForegroundAppService.setScreenMode(i)
-    }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            app.wayfinder.ui.IisuSectionTitle(Icons.Rounded.ViewAgenda, "Screens")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { ScreenMode.values().forEachIndexed { i, m ->
+                IisuToggleTile(m.icon, m.label, mode == i, Modifier.weight(1f), height = 36.dp, description = m.description,
+                    focusRequester = first.takeIf { i == 0 }) {
+                    mode = i
+                    PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
+                    // "Top only" blanks THIS screen: close first, or the panel would sit invisible
+                    // under the black cover still holding the controller.
+                    // 1.5-beta2 (GitHub #139): "Bottom only" too when the panel is on the top screen (the side sheet)
+                    if (PanelRules.closesFirst(i, QuickPanelWindow.displayId == android.view.Display.DEFAULT_DISPLAY)) {
+                        close(); ForegroundAppService.later(300) { ForegroundAppService.setScreenMode(i) }
+                    } else ForegroundAppService.setScreenMode(i)
+                }
+            } }
+        }
     }
 }
-
-private fun Modifier.focusRequesterSafe(r: FocusRequester) = this.focusRequester(r)
 
 @Composable
 private fun LevelsCard() {
