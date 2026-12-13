@@ -305,6 +305,12 @@ internal class PanelUi {
     var addAt by mutableStateOf<Spot?>(null)
     /** iiSU fork (part 7): the header's (+) list is open (every widget and shortcut not on the panel). */
     var addAnywhere by mutableStateOf(false)
+    /** iiSU fork (part 7): the (+): a lifted widget back first (the list reads the saved layout, a drop would save the old
+     *  working copy over the add), then the one sheet. */
+    fun openAddAnywhere(cancelLift: () -> Unit) {
+        cancelLift()
+        addAt = null; options = null; topRow = false; preview = null; addAnywhere = true
+    }
     var options by mutableStateOf<String?>(null)
     var topRow by mutableStateOf(false)
     var details by mutableStateOf(false)
@@ -570,7 +576,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                         onTopRow = { ui.addAt = null; ui.addAnywhere = false; ui.options = null; ui.preview = null; ui.topRow = true },
                         chip = tour.offered && !tour.running, onChip = { tour.offered = false; tour.begin() },
                         // iiSU fork (part 7): the (+) list, one sheet at a time
-                        onAdd = { ui.addAt = null; ui.options = null; ui.topRow = false; ui.preview = null; ui.addAnywhere = true },
+                        onAdd = { ui.openAddAnywhere(::cancelLift) },
                         targets = targets)
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)
@@ -943,14 +949,15 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (pad) GlyphText(Say.key(ThorButton.L1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
                 // TalkBack turns the page from here
-                Box(Modifier.widthIn(max = (room - (if (pad) 2 * PAD_BADGE_DP + 16f else 0f)).coerceAtLeast(0f).dp)
+                val names = PanelHeaderFit.namesRoom(room, pad)
+                Box(Modifier.widthIn(max = names.dp)
                     .onGloballyPositioned { targets[TARGET_NAMES] = it }
                     .semantics {
                         if (count > 1) customActions = listOfNotNull(
                             CustomAccessibilityAction(PanelWords.NEXT_PAGE) { onPage(page + 1); true }.takeIf { page + 1 < count },
                             CustomAccessibilityAction(PanelWords.PREVIOUS_PAGE) { onPage(page - 1); true }.takeIf { page > 0 })
                     }) {
-                    PageNamesRow(layout, page, room, onPage)
+                    PageNamesRow(layout, page, names, onPage)
                 }
                 if (pad) GlyphText(Say.key(ThorButton.R1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
                 if (trailing) Box(Modifier.weight(1f, fill = false)) {
@@ -1000,6 +1007,8 @@ internal object PanelHeaderFit {
     fun readouts(roomDp: Float, tabsDp: Float, readoutsDp: Float): Boolean = roomDp - tabsDp >= readoutsDp
     fun keyLine(roomDp: Float, tabsDp: Float, keyLineDp: Float): Boolean = roomDp - tabsDp >= keyLineDp
     fun tabsScroll(roomDp: Float, tabsDp: Float): Boolean = tabsDp > roomDp
+    /** The names' own room: [roomDp] less the L1 / R1 badges and their gaps while the controller drives ([pad]). */
+    fun namesRoom(roomDp: Float, pad: Boolean): Float = (roomDp - if (pad) 2 * PAD_BADGE_DP + 16f else 0f).coerceAtLeast(0f)
 }
 
 /** The least room the readouts and the key line are worth showing in (their words shrink below it). */

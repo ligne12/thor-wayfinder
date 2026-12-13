@@ -3018,7 +3018,7 @@ private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: Stri
         PerfRow(listOf(Say.usual(usualPerf)) + PerfMode.ayn.map { it.label }, if (cfg.perf == null) 0 else PerfMode.ayn.indexOf(cfg.perf).let { if (it < 0) -1 else it + 1 }) { i ->
             set { it.copy(perf = if (i == 0) null else PerfMode.ayn[i - 1]) } }
         }
-        if (tuner != "Pulse") {
+        if (!Tuners.ownsFanAndHz(ctx)) {   // iiSU fork: Pulse alone or with ClusterTune
         FieldLabel("Fan")
         PerfRow(listOf(Say.usual(usualFan)) + FanMode.values().map { it.label }, (cfg.fan?.ordinal ?: -1) + 1, Modifier.helpKey(GameKeys.Sheet.FAN)) { i ->
             set { it.copy(fan = if (i == 0) null else FanMode.values()[i - 1]) } }

@@ -482,7 +482,7 @@ private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot?, bl
     }
     val mark: (PanelCell) -> AddWhere? = { c -> where[c.id]?.takeIf { it != AddWhere.HERE } }
     val sections = remember(choices) { addSections(choices).map { AddSection(it.first, it.second) } }
-    fun dismiss() { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.focusTo = spot?.key }
+    fun dismiss() { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.focusTo = AddWords.focusAfterDismiss(spot?.key) }
     fun placeAnywhere(choice: AddChoice) {
         val (next, at) = PanelGridRules.placeChoice(PanelPages.layout, page, choice) ?: run { panelPill(PanelWords.NO_ROOM); return }
         PanelPages.set(ctx, next)
@@ -585,13 +585,14 @@ private fun AddRow(ctx: android.content.Context, cell: PanelCell, req: FocusRequ
     val info = if (cell.isShortcut) PanelShortcuts.info(ctx, cell.name) else null
     val spec = WidgetCatalog.ALL[cell.name]
     // iiSU fork (part 7): a (+) choice that goes elsewhere says so, one with no room is dimmed
-    val why = AddWords.of(mark) ?: if (cell.isShortcut) PanelShortcuts.blocked(cell.name) else null
+    val blocked = if (cell.isShortcut) PanelShortcuts.blocked(cell.name) else null
+    val why = AddWords.of(mark) ?: blocked
     val title = info?.name ?: spec?.title ?: cell.name
     val line = why ?: info?.what ?: spec?.line ?: ""
     FocusableGlass(onClick = onPick, modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
         .semantics { contentDescription = app.wayfinder.ui.tr(title) + ". " + app.wayfinder.ui.tr(line) },
         radius = Radii.Control, focusRequester = req) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).alpha(if (why != null) NOTICE_DIM else 1f),
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).alpha(if (AddWords.dimmed(mark, blocked != null)) NOTICE_DIM else 1f),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (info != null) TileIcon(info.icon, info.pkg, g.textSecondary, 22.dp)
             else Icon(widgetIcon(cell.name), null, tint = g.textSecondary, modifier = Modifier.size(22.dp))
@@ -612,6 +613,10 @@ internal object AddWords {
     const val NEW_PAGE = "On a new page"
     const val NO_ROOM = "No room"
     fun of(where: AddWhere?): String? = when (where) { AddWhere.NEW_PAGE -> NEW_PAGE; AddWhere.NO_ROOM -> NO_ROOM; else -> null }
+    /** Drawn dimmed: no room for it, or (a choice for the page in view) a shortcut that can't act now. "On a new page" can go. */
+    fun dimmed(where: AddWhere?, blocked: Boolean): Boolean = where == AddWhere.NO_ROOM || (where == null && blocked)
+    /** Where the focus goes when the list closes unpicked: its spot's cell, or (the (+)) the header. */
+    fun focusAfterDismiss(spotKey: String?): String = spotKey ?: FOCUS_HEADER
 }
 
 /** One row of the bottom screen's Add page: each choice live at its real size (cells of the panel's size, 4 columns), its
