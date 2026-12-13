@@ -93,7 +93,7 @@ data class IisuLook(
      * the background under them ([colours]), not the veil.
      */
     fun glass(dark: Boolean): GlassColors {
-        val base = glassColorsFor(dark, false, colours(dark))
+        val base = glassColorsFor(look(dark))
         val veil = Color.Black.copy(alpha = 0.13f)
         val fill = Brush.verticalGradient(listOf(veil, veil))
         // text measured against the box as drawn (the veil over the background), not the card colour the builder knew
@@ -107,6 +107,9 @@ data class IisuLook(
             textTertiary = base.textPrimary.copy(alpha = TokenArgb.minAlpha(text, box, 3.0, 0.58).toFloat()),
             onAccent = Color(ink.toInt()))
     }
+
+    /** The theme's inputs for this look (upstream's [Look]): iiSU's colours as "your own colours", Wayfinder's Button colours. */
+    fun look(dark: Boolean): Look = Look(dark, custom = colours(dark), faces = app.wayfinder.AppSettings.buttonColours())
 
     private fun Color.toArgbInt(): Int =
         (Math.round(alpha * 255) shl 24) or (Math.round(red * 255) shl 16) or (Math.round(green * 255) shl 8) or Math.round(blue * 255)

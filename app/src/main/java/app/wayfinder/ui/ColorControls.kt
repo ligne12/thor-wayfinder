@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import app.wayfinder.ui.Text
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.Composable
@@ -145,13 +145,14 @@ fun ColorWheel(argb: Int, size: Dp, legend: Boolean, onPick: (Int) -> Unit) {
     val gate = remember { ReleaseGate() }   // dev build 16 (WP7): A toggles moving on a release seen here
     val req = remember { FocusRequester() }
     OfferEntry(req)
+    val mem = LocalFocusMemory.current          // 1.5-beta3 step H0: a sheet opened from the wheel gives the focus back to it
     // build 18 (A19): the wheel, then its legend line
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(size)
                 .focusRequester(req)
                 .focusIndicator(CircleShape, onFill = true)   // a hue disc: the strong tint
-                .onFocusChanged { FocusTruth.report(req, it.hasFocus); focused = it.isFocused; if (!it.isFocused) { editing = false; gate.armed = false } }
+                .onFocusChanged { FocusTruth.report(req, it.hasFocus); focused = it.isFocused; if (it.isFocused) mem?.last = req; if (!it.isFocused) { editing = false; gate.armed = false } }
                 .onKeyEvent { e ->
                     if (ReleaseGate.isSelect(e)) return@onKeyEvent gate.onKey(e) { editing = !editing }
                     if (editing && (e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape)) {
@@ -254,7 +255,8 @@ fun SliderRow(modifier: Modifier = Modifier, horizontalArrangement: Arrangement.
 
 /**
  * A glass slider 0..1: drag or tap with touch; with the controller, focus it and
- * ←/→ step by [step] (hold to keep going).
+ * ←/→ step by [step] (hold to keep going). 1.5-beta3 b3zb (T39): in a window that provides [LocalSliderAdjust] (the quick
+ * panel), A first: A starts adjusting it, ←/→ then step, A or B ends it ([SliderKeys]).
  * Build 18 (A6): [enabled] false = its value isn't known yet (a level still loading) — drawn empty with no knob, keys and
  * touch change nothing ([onChange] is never called), but it is focusable and offers the page's entry, so a page opens on it.
  */
@@ -273,20 +275,42 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
     val inRow = row != null
     val req = remember { FocusRequester() }
     OfferEntry(req)
+    val mem = LocalFocusMemory.current
+    // 1.5-beta3 b3zb (T39): the quick panel's sliders wait for A; B (the window's one Back path) only ends the adjusting
+    val adjust = LocalSliderAdjust.current
+    val me = remember { Any() }
+    val adjusting = adjust?.isOn(me) == true
+    val gate = remember { ReleaseGate() }
+    if (adjust != null) {
+        androidx.compose.runtime.DisposableEffect(adjust) { onDispose { adjust.end(me); adjust.focus(me, false) } }
+        BackLayer(enabled = adjusting, onBack = { adjust.end(me) })
+    }
     Box(
         modifier.fillMaxWidth().height(height)
             .focusRequester(req)
             // dev build 17 (WP8): the one focus look, inside its edge (was a 2 dp white border)
             .focusIndicator(CapsuleShape, inset = true, tint = row == null)   // in a SliderRow, the row shows it
-            .onFocusChanged { FocusTruth.report(req, it.hasFocus); focused = it.isFocused; row?.value = it.isFocused }   // device pass (P1-3): requestAfterLayout
+            .onFocusChanged { FocusTruth.report(req, it.hasFocus); focused = it.isFocused; row?.value = it.isFocused; if (it.isFocused) mem?.last = req }   // device pass (P1-3): requestAfterLayout; 1.5-beta3 step H0: the window's memory
+            // b3zb (T39): the focus leaving it ends its adjusting (a move away, a touch elsewhere, the panel closing)
+            .onFocusChanged { adjust?.focus(me, it.isFocused); if (!it.isFocused) adjust?.end(me) }
             .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 // not known yet (A6): nothing to change — the key goes on, as at a limit
                 if (!enabled) return@onKeyEvent false
-                when (e.key) {
-                    Key.DirectionLeft -> if (inRow && value <= 0.0005f) false else { latest((value - step).coerceIn(0f, 1f)); true }
-                    Key.DirectionRight -> if (inRow && value >= 0.9995f) false else { latest((value + step).coerceIn(0f, 1f)); true }
-                    else -> false
+                val k = when {
+                    e.key == Key.DirectionLeft -> SliderKeys.Key.LEFT
+                    e.key == Key.DirectionRight -> SliderKeys.Key.RIGHT
+                    ReleaseGate.isSelect(e) -> SliderKeys.Key.SELECT
+                    else -> SliderKeys.Key.OTHER
+                }
+                val left = k == SliderKeys.Key.LEFT
+                val atLimit = if (left) value <= 0.0005f else value >= 0.9995f
+                when (SliderKeys.act(k, adjust != null, adjusting, atLimit, inRow)) {
+                    // a step on the press (held: its repeats keep going); the release is not taken, as before
+                    SliderKeys.Act.CHANGE -> if (e.type != KeyEventType.KeyDown) false
+                        else { latest((value + if (left) -step else step).coerceIn(0f, 1f)); true }
+                    SliderKeys.Act.START -> gate.onKey(e) { adjust?.start(me) }
+                    SliderKeys.Act.DONE -> gate.onKey(e) { adjust?.end(me) }
+                    SliderKeys.Act.PASS -> false
                 }
             }
             .focusRole(FocusRole.SLIDER)        // build 18 (A14): the page's button legend ("◀▶ change")
@@ -311,7 +335,8 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
         Canvas(Modifier.matchParentSize()) {
             val a = SLIDER_ARROW.toPx()
             // ◂ ▸ at the ends, as iiSU's settings draw them
-            val tri = 5.dp.toPx(); val cy = this.size.height / 2f; val ink = g.textPrimary.copy(alpha = 0.85f)
+            // b3zb (T39): being adjusted (after A), the arrows take the accent: ←/→ now step
+            val tri = 5.dp.toPx(); val cy = this.size.height / 2f; val ink = if (adjusting) g.accent else g.textPrimary.copy(alpha = 0.85f)
             drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(a / 2 - tri / 2, cy); lineTo(a / 2 + tri / 2, cy - tri); lineTo(a / 2 + tri / 2, cy + tri); close() }, ink)
             val ra = this.size.width - a / 2
             drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(ra + tri / 2, cy); lineTo(ra - tri / 2, cy - tri); lineTo(ra - tri / 2, cy + tri); close() }, ink)
@@ -416,7 +441,7 @@ fun HexColorField(argb: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifie
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val density = androidx.compose.ui.platform.LocalDensity.current
         val labelW = remember(labelStyle, density) {
-            with(density) { measurer.measure(COLOUR_CODE, labelStyle, maxLines = 1, softWrap = false).size.width.toDp() }
+            with(density) { measurer.measure(tr(COLOUR_CODE), labelStyle, maxLines = 1, softWrap = false).size.width.toDp() }
         }
         if (hexLabelLeads(maxWidth.value, labelW.value, previewSize.value, fieldWidth.value, HEX_GAP_DP))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HEX_GAP_DP.dp)) {

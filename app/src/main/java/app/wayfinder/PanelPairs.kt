@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import app.wayfinder.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +55,9 @@ internal fun PanelPairsDialog(closePanel: () -> Unit, onClose: () -> Unit) {
     GlassSheet(onDismiss = onClose, modifier = Modifier.fillMaxWidth(0.92f), first = first, contentPadding = 0.dp) {
         Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // dev build 17 (WP8): Close on the left with the hand's Back button
-            app.wayfinder.ui.ModalHeader("App pairs", onClose, subtitle = "Pick one: both apps open, each on its screen")
+            // GitHub #153: with one screen or on a TV a pair can't open (a press says so, ForegroundAppService.openPair)
+            app.wayfinder.ui.ModalHeader("App pairs", onClose, subtitle = if (ForegroundAppService.hasSecondScreen())
+                "Pick one: both apps open, each on its screen" else ScreenWords.PAIRS)
             Layouts.pairs.forEachIndexed { i, p ->
                 FocusableGlass(
                     onClick = { onClose(); closePanel(); ForegroundAppService.later(350) { ForegroundAppService.openPair(p) } },
@@ -77,7 +79,7 @@ internal fun PanelPairsDialog(closePanel: () -> Unit, onClose: () -> Unit) {
                 focusRequester = if (Layouts.pairs.isEmpty()) first else null,
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Text(when { nothing -> "Nothing to save — no app on the screens"; saved -> "✓ Saved as a pair"; else -> "+ Save what's on the screens now" },
+                    Text(when { nothing -> "Nothing to save: no app on the screens"; saved -> "✓ Saved as a pair"; else -> "+ Save what's on the screens now" },
                         color = if (nothing) g.textTertiary else g.accent, style = MaterialTheme.typography.bodyLarge)
                     if (!nothing) Text(pairWhere(ctx, top, bottom), color = g.textTertiary,
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -128,6 +130,46 @@ internal fun PanelShotSheet(closePanel: () -> Unit, onClose: () -> Unit) {
             }
             Text("The screenshot combo doesn't ask: it takes the usual one, set in ${Say.path(NavCards.SCREENSHOTS, inWayfinder = true)}.",
                 color = g.textTertiary, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/**
+ * 1.5-beta4 (GitHub #156, H25 b): the ClusterTune tile's list. Every profile in ClusterTune's order (Stock last), the
+ * applied one marked (by id); A applies it and closes, B closes. One line above the list only when it matters (Auto Tune,
+ * or ClusterTune's own setting for this game). The calls are [ClusterTune]'s (on its worker).
+ */
+@Composable
+internal fun PanelClusterTuneSheet(onClose: () -> Unit) {
+    val g = LocalGlass.current
+    val ctx = LocalContext.current
+    val first = remember { FocusRequester() }
+    val ps = ClusterTune.profiles
+    val st = ClusterTune.state
+    val list = ps?.list.orEmpty()
+    val now = ClusterTuneRules.applied(list, st)
+    GlassSheet(onDismiss = onClose, modifier = Modifier.fillMaxWidth(0.92f), first = if (list.isEmpty()) null else first, contentPadding = 0.dp) {
+        Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            app.wayfinder.ui.ModalHeader("ClusterTune", onClose, subtitle = ClusterTuneRules.note(st))
+            when {
+                ps == null -> Text(ClusterTuneRules.READING, color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
+                list.isEmpty() -> Text(ClusterTuneRules.NONE, color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
+            }
+            val focusOn = now ?: list.firstOrNull()?.id
+            for (p in list) androidx.compose.runtime.key(p.id) {
+                FocusableGlass(
+                    onClick = { ClusterTune.apply(ctx, p.id) { Overlays.pill(it, Overlays.panelOrigin()) } },
+                    modifier = Modifier.fillMaxWidth(), radius = app.wayfinder.ui.Radii.Row,
+                    focusRequester = if (p.id == focusOn) first else null,
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        // ClusterTune's own name (the user's, maybe): drawn as it is, never looked up in a translation
+                        app.wayfinder.ui.UserText(p.name, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (p.id == now) Text(ClusterTuneRules.NOW, color = g.accent, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
     }
 }

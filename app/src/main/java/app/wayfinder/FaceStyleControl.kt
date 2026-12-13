@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import app.wayfinder.ui.DISABLED_ALPHA
 import app.wayfinder.ui.GlassSegmentedControl
 import app.wayfinder.ui.LocalPadLook
 
@@ -25,9 +27,33 @@ import app.wayfinder.ui.LocalPadLook
 internal fun FaceStyleControl(
     choices: List<FaceChoice>, selected: FaceChoice, labelOf: (FaceChoice) -> String,
     modifier: Modifier = Modifier, label: String? = null, itemsFocusable: Boolean = true, compact: Boolean = false,
+    /** 1.5-beta3 step C (V2): each choice's face buttons as a diamond (the Controller pages; Game controls' header: none). */
+    diamond: ((FaceChoice) -> PadLook)? = null,
     onPick: (FaceChoice) -> Unit,
 ) = GlassSegmentedControl(choices.map(labelOf), choices.indexOf(selected).coerceAtLeast(0), modifier,
-    label = label, itemsFocusable = itemsFocusable, tight = compact || choices.size >= 5) { onPick(choices[it]) }
+    label = label, itemsFocusable = itemsFocusable, tight = compact || choices.size >= 5,
+    // five pictures in a row leave no room for "Automatic (PlayStation)": two rows of three then
+    columns = if (diamond != null && choices.size >= 5) 3 else choices.size,
+    // step C review: drawn for the selected tile's fill (the ring in the colour on the accent there), Automatic with its
+    // "auto", Like the Thor with a tiny Thor (study V2)
+    pictures = diamond?.let { d -> picturesOf(choices.size) { i, sel -> FaceDiamondPicture(d(choices[i]), selected = sel,
+        mark = when (choices[i]) { FaceChoice.AUTO -> DiamondMark.AUTO; FaceChoice.THOR -> DiamondMark.THOR; else -> null }) } }) { onPick(choices[it]) }
+
+/** Step C review (mockups 3): what the ring on the face pictures means (the approved mockup's line, before each card's words). */
+internal const val RING_LEGEND = "The ringed button confirms, the other one goes back."
+
+/** 1.5-beta4 (item 6, H8): the face card's words while the controller plays as the Thor's. Pure (FaceDockedTest). */
+internal object FaceWords {
+    /** Undocked by its switch (the seat): the choice is greyed, this says why (20 words at most, no em dash). */
+    const val SEAT_GREY = "Plays as the Thor's, so it uses the Thor's face buttons. Change them on the Thor's page."
+    /** Not docked now, a choice of its own: what docking keeps. */
+    const val DOCKED_KEEPS = "Docked, it keeps this choice."
+    /** Docked with a choice of its own: its confirming button ([ok], in its names). */
+    fun dockedOwn(ok: String) = "Docked now: $ok confirms."
+    /** Playing the Thor's style ([style]): its button in the Thor's confirm place ([ok]). */
+    fun thorOk(ok: String, style: String) = "$ok confirms (the Thor's $style buttons)."
+    fun nowThor(ok: String, style: String) = "Now: ${thorOk(ok, style)}"
+}
 
 /** A face style as the control's choice (the Thor's three, Game controls' two). */
 internal fun FaceStyle.choice(): FaceChoice = when (this) {
@@ -55,16 +81,19 @@ internal fun ThorFaceCard() {
     // dev build 16 (theme F): the Thor's card speaks the Thor's names wherever it is shown (the page's look is the hand's)
     CompositionLocalProvider(LocalPadLook provides ButtonNames.thorLook) {
     SettingCard(
-        "Face buttons — every app",                                 // build 18 (C7, CTL-08): one title on both cards
-        when (style) {
+        "Face buttons: every app",                                 // build 18 (C7, CTL-08): one title on both cards
+        // step C review (mockups 3): the ring's legend first, today's words after it (nothing removed)
+        "$RING_LEGEND " + when (style) {
             FaceStyle.NINTENDO -> "Nintendo: as printed, $ok on the right confirms"
             FaceStyle.XBOX -> "Xbox: $ok at the bottom confirms"
             FaceStyle.PLAYSTATION -> "PlayStation: $ok at the bottom confirms" + if (ButtonNames.asPrinted) "" else ", PlayStation's marks everywhere"
-        } + " — " + (if (others) "connected controllers: PlayStation, Xbox and Nintendo ones use their own; the rest do as the Thor. One"
-            else "one") + " game differently: Game controls" + (Say.combo(ThorAction.GAME_CONTROLS, ButtonNames.thorLook)?.let { " ($it)" } ?: "") + ".",
-    ) {
+        } + ". " + (if (others) "Connected controllers: PlayStation, Xbox and Nintendo ones use their own; the rest do as the Thor. One"
+            else "One") + " game differently: Game controls" + (Say.combo(ThorAction.GAME_CONTROLS, ButtonNames.thorLook)?.let { " ($it)" } ?: "") + ".",
+    help = "thor:face") {
         // written as the one chosen (from AYN's "Ban On Use" too); the observer updates the style
-        FaceStyleControl(THOR_STYLES, style.choice(), { it.style?.label ?: "" }, Modifier.fillMaxWidth()) {
+        // 1.5-beta3 step C (V2): each style as the Thor's four buttons, the one that confirms ringed
+        FaceStyleControl(THOR_STYLES, style.choice(), { it.style?.label ?: "" }, Modifier.fillMaxWidth(),
+            diamond = { c -> FaceDiamond.thorLook(c.style ?: FaceStyle.NINTENDO, ButtonNames.asPrinted) }) {
             it.style?.let { s -> ButtonNames.setThorStyle(ctx, s) }
         }
     }
@@ -101,26 +130,43 @@ internal fun PadFaceCard(pad: ExtPadsCtl.Pad) {
         style == null -> "Each button does what the Thor's button in the same place does (now ${thorStyle.label}), and each " +
             "game's face buttons too."
         // a Joy-Con held sideways: its buttons are named by where they are
-        look.sideways -> "The $where button confirms, the ${if (look.xbox) "right" else "bottom"} one goes back — in " +
+        look.sideways -> "The $where button confirms, the ${if (look.xbox) "right" else "bottom"} one goes back, in " +
             "Wayfinder, Android and $games."
         else -> "${Say.menu(ThorButton.A, look)} at the $where confirms, ${Say.menu(ThorButton.B, look)} goes " +
-            "back — in Wayfinder, Android and $games."
+            "back, in Wayfinder, Android and $games."
     }
     // build 18 (C13, ps-F1 / H6): docked, it plays with the Thor's face style — which of its buttons confirms then, in its
     // own names (the Thor's confirm position, on this controller: ○ on a DualSense when the Thor is on Nintendo)
     @Suppress("UNUSED_VARIABLE") val v = ExtPadsCtl.version.intValue
     val dockedOk = Vocab.name(Vocab.menuPos(ThorButton.A, ButtonNames.thorLook), ExtPadsCtl.padLook(pad.key))
     val docked = ExtPadsCtl.seatPad()?.key == pad.key                  // dev build 18f: docked, or by its switch
+    // 1.5-beta4 (item 6, H8): docked, a choice of Nintendo, Xbox or PlayStation is its own ([FaceRules.ownWhenDocked]);
+    // undocked as the Thor's (the seat: one copy with the Thor's own buttons) the choice is greyed, one line says why
+    val own = FaceRules.ownWhenDocked(shown) != null
+    val seatGrey = docked && !ExtPadsCtl.seatDocked
     // the line: docked now, what confirms; else what the choice does — the rest behind "?" (split by hand: the whole text
     // has no cut Say.split takes, and the line said every word)
     val (line, rest) = Say.split(desc)
-    val short = if (docked) "${if (ExtPadsCtl.seatDocked) "Docked now" else "Now"}: $dockedOk confirms (the Thor's ${thorStyle.label} buttons)." else line
+    val short = when {
+        seatGrey -> "${FaceWords.nowThor(dockedOk, thorStyle.label)} ${FaceWords.SEAT_GREY}"
+        docked && own -> FaceWords.dockedOwn(Say.menu(ThorButton.A, look))
+        docked -> "Docked now: ${FaceWords.thorOk(dockedOk, thorStyle.label)}"
+        else -> line
+    }
     val more = listOfNotNull(if (docked) desc else rest, "Remembered for this controller.",
-        "Docked, it follows the Thor's ${thorStyle.label} buttons: $dockedOk confirms.".takeIf { !docked }).joinToString(" ")
+        (if (own) FaceWords.DOCKED_KEEPS else "Docked, it follows the Thor's ${thorStyle.label} buttons: $dockedOk confirms.").takeIf { !docked }).joinToString(" ")
     // build 18 (C7, CTL-08): the same title as the Thor's card (two titles for one setting before)
-    SettingCard("Face buttons — every app", short = short, more = more) {
-        FaceStyleControl(choices, shown, ::labelOf, Modifier.fillMaxWidth()) { c ->
-            face = c; ExtPadsCtl.setFaceChoice(ctx, pad.key, c)
+    // step C review (mockups 3): the ring's legend is the line (the approved mockup's), today's line first behind "?" (and
+    // while the controller is on the card): nothing removed
+    // 1.5-beta3 H0 review: docked (or playing as the Thor's), the line also says which button confirms now: its sheet can't
+    SettingCard("Face buttons: every app", short = if (docked) "$RING_LEGEND $short" else RING_LEGEND, more = "$short $more", help = "pad:face") {
+        // 1.5-beta3 step C (V2): each choice as this controller's four buttons in its own print, the one that confirms ringed
+        val base = ExtPadsCtl.padLook(pad.key)
+        // 1.5-beta4 (item 6, H8 ii a): greyed and out of the controller's reach while it plays as the Thor's undocked
+        FaceStyleControl(choices, shown, ::labelOf, Modifier.fillMaxWidth().alpha(if (seatGrey) DISABLED_ALPHA else 1f),
+            itemsFocusable = !seatGrey,
+            diamond = { c -> FaceDiamond.padLook(c, kind, base, thorStyle) }) { c ->
+            if (!seatGrey) { face = c; ExtPadsCtl.setFaceChoice(ctx, pad.key, c) }
         }
     }
 }

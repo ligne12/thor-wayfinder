@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
+import app.wayfinder.ui.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.wayfinder.lights.LightAlert
 import app.wayfinder.lights.LightMode
 import app.wayfinder.lights.LightProfile
 import app.wayfinder.lights.LightSettings
@@ -46,8 +47,11 @@ import app.wayfinder.ui.NoticeKind
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.inkOn
 import kotlinx.coroutines.delay
+import app.wayfinder.ui.helpScope
 
 // Pure, LED-friendly colours (screen-style tints wash out to pastel on the rings).
+/** 1.5-beta3 step H1: how many colours [PALETTE] offers (the help text reads it, never typed). */
+internal val LIGHT_PALETTE_SIZE: Int get() = PALETTE.size
 private val PALETTE = listOf(
     0xFFFF0000, 0xFFFF7000, 0xFFFFD000, 0xFF00FF00, 0xFF00FFA0,
     0xFF00E0FF, 0xFF0000FF, 0xFF8000FF, 0xFFFF0080, 0xFFFFFFFF,
@@ -99,6 +103,7 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
     }
     fun save(np: LightProfile) {
         p = np; unsaved = np
+        StickLights.holdAlert()                                // 1.5-beta4 (D#154): the choice shows, the alert waits
         StickLights.apply(ctx, if (useGlobal) usual else np)   // live preview
     }
     LaunchedEffect(unsaved) { if (unsaved != null) { delay(250); persist() } }
@@ -108,9 +113,11 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
     val found = remember { StickLights.recheck() }
     val locked = StickLights.locked
     val drives = found && !locked
+    // 1.5-beta4 (D#154): a low battery alert waits while the page is open, so its lights show (it comes back by itself)
+    LaunchedEffect(pkg) { StickLights.holdAlert() }
 
     SubPage(myDisplayId, if (appLabel != null) "Stick lights · $appLabel" else NavPages.title(HubPage.LIGHTS),
-        if (pkg == null) "The rings around the sticks — for every app"
+        if (pkg == null) "The rings around the sticks, for every app"
         else "While $appLabel has the controller", onBack) {
         // dev build 17 (WP8): a warning notice (was a plain setting card). b18p (#109): it says what that means, and it's all
         // the page shows then
@@ -123,9 +130,10 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
             checked = useGlobal, onChecked = { on ->
                 useGlobal = on; unsaved = null      // stored at once (with the latest change, when it's its own again)
                 Profiles.update(pkg) { it.copy(lights = if (on) null else p) }
+                StickLights.holdAlert()
                 StickLights.apply(ctx, if (on) usual else p)
             },
-        )
+        help = "lights:usual")
 
         if (drives && !useGlobal) {
             // build 18 (B19, V10 / MORE-D16): the top screen's width is used — the effects in one row; a colour effect's two
@@ -139,16 +147,17 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
                     save(if (sameColour) p.copy(left = c, right = c) else if (editSide == 0) p.copy(left = c) else p.copy(right = c))
                 }
                 val picks = ColourPicks(sameColour, { on -> sameColour = on; if (on) save(p.copy(right = p.left)) }, editSide, { editSide = it })
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Effect")
+                Column(Modifier.fillMaxWidth().helpScope("lights:effect"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Effect", help = "lights:effect")
                     // dev build 17 (WP8): the segmented look — fill + check; the D-pad enters on the current effect. Build 18 (B19):
                     // one row of 7 where there's room (4 a row left a hole)
                     GlassSegmentedControl(LightMode.values().map { it.label }, LightMode.values().indexOf(p.mode), Modifier.fillMaxWidth(),
                         collapse = false, tight = wide, columns = if (wide) LightMode.values().size else 4) { save(p.copy(mode = LightMode.values()[it])) }
-                    // build 18 (GitHub #82): Spectrum's two rings in step, or opposite colours (as before)
-                    if (p.mode == LightMode.SPECTRUM) SettingCard("Same colour on both sticks",
+                    // build 18 (GitHub #82): Spectrum's two rings in step, or opposite colours (as before). 1.5-beta3 (R1): its
+                    // own name ("Same colour on both sticks" was the colour pick's too, below)
+                    if (p.mode == LightMode.SPECTRUM) SettingCard("Rings in step",
                         if (p.together) "Both rings show the same colour as it cycles" else "Opposite colours on the two rings",
-                        checked = p.together, onChecked = { save(p.copy(together = it)) })
+                        checked = p.together, onChecked = { save(p.copy(together = it)) }, help = "lights:together")
                     if (p.mode in COLOURED && wide) LightsSplit(p, picks, current, perRow, setColour, ::save)
                     else LightsColumn(p, picks, current, perRow, setColour, ::save)
                 }
@@ -157,7 +166,23 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
         // build 18 (B12 / B19, MORE-D15): where one game's own lights are — at the end, after the cards (the page opened on it,
         // a sentence pointing elsewhere). Review B12: Game controls' Performance — an app's page from the Hub no longer has a
         // Stick lights row (GC12)
+        // 1.5-beta4 item 14 (GitHub D#154): the low battery alert, global page only (never in a profile)
+        if (drives && pkg == null) LowBatteryCard()
         if (drives && pkg == null) Caption("To give one game its own lights: ${Say.path(NavCards.GC_LIGHTS)}.")
+    }
+}
+
+/** 1.5-beta4 item 14 (GitHub D#154): "Alerts" › Blink on low battery (on by default at LightAlert.LOW_DEFAULT) and
+ *  its level, one of LightAlert.LOW_CHOICES. A registry card: Search and the Y help find it. */
+@Composable
+private fun LowBatteryCard() {
+    val on = LightSettings.lowOn
+    val pct = LightSettings.lowLevel
+    Column(Modifier.fillMaxWidth().helpScope(NavCards.LIGHTS_LOW.id), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(LowBatteryWords.HEADER, help = NavCards.LIGHTS_LOW.id)
+        SettingCard(NavCards.LIGHTS_LOW, LowBatteryWords.line(on, pct), checked = on, onChecked = { LightSettings.chooseLowOn(it) })
+        if (on) GlassSegmentedControl(LightAlert.LOW_CHOICES.map { LowBatteryWords.choice(it) }, LightAlert.LOW_CHOICES.indexOf(pct),
+            Modifier.fillMaxWidth(), collapse = false, label = LowBatteryWords.LEVEL) { LightSettings.chooseLowLevel(LightAlert.LOW_CHOICES[it]) }
     }
 }
 
@@ -174,19 +199,19 @@ private class ColourPicks(val same: Boolean, val onSame: (Boolean) -> Unit, val 
 private fun ColourChoice(c: ColourPicks, current: Int, perRow: Int, setColour: (Int) -> Unit) {
     // build 18 (B12, V11): what the switch does, on and off
     SettingCard("Same colour on both sticks", if (c.same) "Both sticks: one colour" else "Left and right separately",
-        checked = c.same, onChecked = c.onSame)
+        checked = c.same, onChecked = c.onSame, help = "lights:same")
     if (!c.same) GlassSegmentedControl(listOf("Left stick", "Right stick"), c.side, Modifier.fillMaxWidth()) { c.onSide(it) }
-    SectionHeader("Colour")
+    SectionHeader("Colour", help = "lights:colour")
     // build 18 (B19, MORE-D12 / V11): the right stick steers the wheel as soon as it's focused; the wheel's own line says A's job
     Caption("Pick a colour, or point the right stick at the wheel.")
-    SwatchRows(current, perRow, setColour)
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().helpScope("lights:colour")) { SwatchRows(current, perRow, setColour) }
 }
 
 /** The wheel and its colour code under it — one column (B12: the D-pad goes wheel → code → brightness); the top screen's
  *  two columns put the code beside it ([WheelBesideCode]). */
 @Composable
 private fun WheelAndCode(current: Int, size: androidx.compose.ui.unit.Dp, setColour: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().helpScope("lights:colour"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         app.wayfinder.ui.ColorWheel(current, size, setColour)
         // 1.4 (GitHub #64): or type the colour
         HexColorField(current, setColour, previewSize = HEX_SQUARE, fieldWidth = 110.dp, textSize = 16.sp)
@@ -228,7 +253,7 @@ private val WIDE_WHEEL = 100.dp
  *  under a bigger wheel ([WheelAndCode]). */
 @Composable
 private fun WheelBesideCode(current: Int, size: androidx.compose.ui.unit.Dp, setColour: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().helpScope("lights:colour"), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top) {
         app.wayfinder.ui.ColorWheel(current, size, setColour)
         HexColorField(current, setColour, Modifier.padding(top = (size - HEX_SQUARE) / 2), previewSize = HEX_SQUARE, fieldWidth = 110.dp,
             textSize = 16.sp)
@@ -250,16 +275,16 @@ private fun LightsColumn(p: LightProfile, picks: ColourPicks, current: Int, perR
     if (p.mode != LightMode.AYN && p.mode != LightMode.OFF) LightsBrightness(p, word = p.mode in ANIMATED, save)
     if (p.mode == LightMode.SCREEN) {
         // QA2 (measured): the effect reads the screen several times a second — say what it costs. Build 18 (B12, pF22): short
-        Caption("Screen colour costs about 0.2–0.3 W more than the other effects: it reads the screen several times a second.")
+        Caption("Screen colour costs about 0.2 to 0.3 W more: it reads the screen several times a second.")
         // 1.3 (GitHub #15): like BiFrost — each ring its side of the screen
         SettingCard("Each stick its own side", if (p.split) "Left ring = the left half of the screen, right ring = the right half"
-            else "Both rings show the whole screen's main colour", checked = p.split, onChecked = { save(p.copy(split = it)) })
+            else "Both rings show the whole screen's main colour", checked = p.split, onChecked = { save(p.copy(split = it)) }, help = "lights:split")
         // 1.3 (GitHub #33): a DS game's bottom screen is menus — keep the colours on the top one
         SettingCard("Colour from", when (p.screenFrom) {
             1 -> "Always the top screen"
             2 -> "Always the bottom screen"
             else -> "The screen with the controller (a touch on the other screen moves it)"
-        }) {
+        }, help = "lights:from") {
             app.wayfinder.ui.GlassSegmentedControl(listOf("Controller's screen", "Top screen", "Bottom screen"), p.screenFrom,
                 Modifier.fillMaxWidth()) { save(p.copy(screenFrom = it)) }
         }
@@ -286,14 +311,14 @@ private fun LightsBrightness(p: LightProfile, word: Boolean, save: (LightProfile
     LevelRow(null, "Brightness", compact = false, value = "${(p.brightness * 100).toInt()} %", pos = p.brightness, iconSlot = false,
         trailing = if (word) ({ RowWord("") }) else null) { v -> save(p.copy(brightness = v.coerceAtLeast(0.01f))) }
     // 1.4 (Reddit). Build 18 (B3): a registry card (Search opens the page on it)
-    SettingCard(NavCards.LIGHTS_FOLLOW, if (p.followScreen) "The rings dim and brighten with the screens — the slider above is how bright they are with the screens at full"
-        else "Off — the rings stay at the brightness above", checked = p.followScreen, onChecked = { save(p.copy(followScreen = it)) })
+    SettingCard(NavCards.LIGHTS_FOLLOW, if (p.followScreen) "The rings dim and brighten with the screens. The slider above is how bright they are with the screens at full"
+        else "Off: the rings stay at the brightness above", checked = p.followScreen, onChecked = { save(p.copy(followScreen = it)) })
 }
 
 /** The word after a level row's value ("slower" / "faster"), in a slot of one width. */
 @Composable
 private fun RowWord(w: String) {
-    androidx.compose.material3.Text(w, color = app.wayfinder.ui.LocalGlass.current.textTertiary,
+    app.wayfinder.ui.Text(w, color = app.wayfinder.ui.LocalGlass.current.textTertiary,
         style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.width(56.dp))
 }
 
@@ -310,7 +335,8 @@ private fun SwatchRows(selected: Int, perRow: Int, onPick: (Int) -> Unit) {
 /** dev build 17 (WP8): selected = a check inside the colour (black on a light one) — a ring is focus's look. */
 @Composable
 private fun Swatch(c: Int, selected: Boolean, onClick: () -> Unit) {
-    FocusableGlass(onClick = onClick, radius = Radii.Swatch) {
+    // D-pass GSL-144: the header legend says "(A) choose · ◀▶ move" on a swatch, as on the keyboard's colour options
+    FocusableGlass(onClick = onClick, radius = Radii.Swatch, role = app.wayfinder.ui.FocusRole.OPTION) {
         Box(Modifier.padding(6.dp).size(36.dp).background(Color(c), CircleShape), contentAlignment = Alignment.Center) {
             if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = inkOn(c))
         }

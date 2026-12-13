@@ -255,6 +255,20 @@ static uint64_t tp_session(int on, int zero, int *nh) {
     return h;
 }
 
+/* 1.5-beta4 (GitHub #155): Joy-Con-style reports (controller 0) every [dt] ms from [t0] to [t1] (excluded), the sticks
+   at (lx ly rx ry) give or take [jit] (a stick at rest wanders a little) */
+static void jc_hold(long t0, long t1, long dt, int lx, int ly, int rx, int ry, int jit) {
+    long k = 0;
+    for (long t = t0; t < t1; t += dt, k++) {
+        int j = jit ? (int)(k % (2 * jit + 1)) - jit : 0;
+        at(t); jc(0, 0, 0, 0, lx + j, ly - j, rx + j, ry - j);
+    }
+}
+/* a HID pad whose sticks declare no range (Logical Min 0, Logical Max 0): X Y Z Rz 8-bit, then 8 buttons */
+static const uint8_t NORANGE[] = { 0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x15, 0x00, 0x25, 0x00, 0x75, 0x08, 0x95, 0x04,
+    0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35, 0x81, 0x02, 0x05, 0x09, 0x19, 0x01, 0x29, 0x08, 0x15, 0x00, 0x25, 0x01,
+    0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0xc0 };
+
 int main(void) {
     // ── the Nimbus+ descriptor ─────────────────────────────────────
     fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS);
@@ -614,6 +628,37 @@ int main(void) {
     CHECK(!KEY[WF_HOME] && KEY[0x133], "Home let go and X pressed in one report: X is the game's (Home's code first, as on the Thor)");
     nimbus(0, 0, 0, 0, 0, 0, 0);
 
+    // ── b19 (GitHub #96, `ms=1|2`): both sticks on one of the game's sticks (fx/wfmap.h), on a controller's own pad, and
+    //    docked (wfpad's engine with the Thor's game profile reads this pad) ──────────────────────────────────────────────
+    fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map(); nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(hx_profile("ms=1") == 0 && HX.wm.merge_sticks == 1, "#96 its own controls: ms=1 accepted");
+    nimbus(0, 0, 127, -127, 0, 0, 0);
+    CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_LY] == -32767 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0,
+          "#96 ...its right stick moves its pad's left stick, the right one rests (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+    nimbus(127, 0, 20, 0, 0, 0, 0);
+    CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0, "#96 ...its left stick pushed further: the left one's (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+    nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0, "#96 ...let go: centred, nothing stuck");
+    CHECK(hx_profile("ms=3") == -1 && HX.prof_bad && HX.wm.merge_sticks == 1, "#96 ...ms=3 refused, the one in use kept");
+    nimbus(0, 0, 127, 0, 0, 0, 0);
+    CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_RX] == 0, "#96 ...the right stick held (%d %d)", ABSV[WF_LX], ABSV[WF_RX]);
+    CHECK(hx_profile("") == 0 && ABSV[WF_RX] == 32767 && ABSV[WF_LX] == 0,
+          "#96 ...a profile without it while held: the right stick back on the right, the left centred (%d %d)", ABSV[WF_RX], ABSV[WF_LX]);
+    nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(hx_profile("ms=2") == 0, "#96 its own controls: ms=2 accepted");
+    nimbus(-127, 0, 0, 0, 0, 0, 0);
+    CHECK(ABSV[WF_RX] == -32767 && ABSV[WF_LX] == 0, "#96 ...ms=2: its left stick moves its pad's right stick (%d %d)", ABSV[WF_RX], ABSV[WF_LX]);
+    nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(hx_profile("") == 0, "#96 profile cleared");
+    // docked: its own pad passes its sticks as they are; wfpad's engine (the Thor's game profile, ms=1) merges them
+    dock_init(); CHECK(wf_parse(&DM, &D, "ms=1") == 0, "#96 docked: the Thor's game profile ms=1");
+    nevt = 0; nimbus(0, 0, 127, 0, 0, 0, 0); dock_feed();
+    CHECK(ABSV[WF_RX] == 32767 && DO.abs[WF_LX] == 32767 && DO.abs[WF_RX] == 0,
+          "#96 docked: its right stick moves the copy's left stick (%d %d %d)", ABSV[WF_RX], DO.abs[WF_LX], DO.abs[WF_RX]);
+    nevt = 0; nimbus(0, 0, 0, 0, 0, 0, 0); dock_feed();
+    CHECK(DO.abs[WF_LX] == 0 && DO.abs[WF_RX] == 0, "#96 docked: let go, both centred");
+    wf_map_reset(&DM);
+
     // ── buttons and sticks the game's controls give to Wayfinder (keys, actions, macros) ──
     fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map(); nimbus(0, 0, 0, 0, 0, 0, 0);
     CHECK(hx_profile("k0x130=65534 k0x220=65534 apl=1") == 0, "profile with Wayfinder's buttons and a Wayfinder stick");
@@ -633,6 +678,22 @@ int main(void) {
     CHECK(said("T 0 0 0"), "...its return to 0 at once");
     nimbus(0, 0, 0, 0, 0, 0, NB_2); nlines = 0; hx_release_all();
     CHECK(said("W 304 0"), "released everything: Wayfinder's held button too");
+    // 1.5-beta4 (Mouse mode, 2026-12-03): its profile (the triggers click, `tp=1`) on a pad whose triggers are values: R2
+    // pressed at 30 % of the pull, held down to 20 % (a held click drags), the game gets neither its key nor its pull
+    fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map(); nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(hx_profile("k0x138=65534 k0x139=65534 k0x131=65534 tp=1 apl=1 apr=1") == 0, "Mouse mode: its profile accepted (tp=1)");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 70, 0);
+    CHECK(!said("W 313"), "Mouse mode: R2 at 27 %%, no click yet");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 102, 0);
+    CHECK(said("W 313 1") && !KEY[0x139] && ABSV[WF_GAS] == 0, "Mouse mode: R2 at 40 %%: W 313 1, nothing to the game");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 60, 0);
+    CHECK(!said("W 313"), "Mouse mode: back to 24 %%: still held (a drag)");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 40, 0);
+    CHECK(said("W 313 0"), "Mouse mode: under 20 %%: let go");
+    nlines = 0; nimbus(0, 0, 0, 0, 120, 0, 0);
+    CHECK(said("W 312 1") && !KEY[0x138] && ABSV[WF_BRAKE] == 0, "Mouse mode: L2 the same: W 312 1");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(said("W 312 0"), "Mouse mode: L2 let go");
     nimbus(0, 0, 0, 0, 0, 0, 0);
     // held through a new profile (wfhid's P, dev build 14: swapped in place): still Wayfinder's — no second press (an
     // action twice), no release; no longer Wayfinder's — released to Wayfinder, the game gets it held
@@ -645,6 +706,24 @@ int main(void) {
     CHECK(hx_vpress(0, 0) == 0 && !KEY[0x131], "p 0 0 lets it go");
     CHECK(hx_vpress(WF_HOME, 1) != 0 && hx_vpress(0x999, 1) != 0, "Home or an unknown code refused");
     CHECK(hx_profile("") == 0, "profile cleared");
+    // ── b19 (H7, A0): "Game + combos" — its Home stays the Thor's (h 1); the app's game tap is a virtual MODE on this pad
+    //    (ButtonEngine, the service's gameHomeTap: "p 316 1", 60 ms, "p 316 0"). No production change: the path pinned ──
+    fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map(); nimbus(0, 0, 0, 0, 0, 0, 0);
+    { int has = 0; for (int i = 0; i < HX.ws.nk; i++) has |= HX.ws.keys[i] == 0x13c;
+      CHECK(HX.home_wf && has, "b19 H7: Home is the Thor's, and its pad has MODE (0x13c) all the same"); }
+    memset(KEYEV, 0, sizeof KEYEV);
+    nimbus(0, 0, 0, 0, 0, 0, NB_HOME); nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(KEYEV[WF_HOME] == 2 && !KEY[WF_HOME] && !KEYEV[0x13c], "b19 H7: a Home tap is KEY_HOME down and up, no MODE (%d %d)", KEYEV[WF_HOME], KEYEV[0x13c]);
+    CHECK(hx_vpress(0x13c, 1) == 0 && KEY[0x13c] && !KEY[WF_HOME], "b19 H7: p 316 1 after it: MODE down on its pad, no Home");
+    CHECK(hx_vpress(0x13c, 0) == 0 && !KEY[0x13c] && KEYEV[0x13c] == 2 && KEYEV[WF_HOME] == 2,
+          "b19 H7: p 316 0: MODE up, one tap = two edges, no Home edge (%d %d)", KEYEV[0x13c], KEYEV[WF_HOME]);
+    // a second Home press already down: the MODE waits silent under its gate, and is out at its release
+    nimbus(0, 0, 0, 0, 0, 0, NB_HOME); memset(KEYEV, 0, sizeof KEYEV);
+    CHECK(hx_vpress(0x13c, 1) == 0 && !KEY[0x13c] && !KEYEV[0x13c] && KEY[WF_HOME], "b19 H7: p 316 1 under a held Home: silent");
+    nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(!KEY[WF_HOME] && KEY[0x13c], "b19 H7: ...out at Home's release");
+    CHECK(hx_vpress(0, 0) == 0 && !KEY[0x13c], "b19 H7: p 0 0 lets it go (a MODE never stays held)");
+    CHECK(hx_vpress(WF_HOME, 1) != 0 && !KEY[WF_HOME], "b19 H7: a virtual Home is still refused");
 
     // ── the hold-to-shift button on an external controller ──────────
     CHECK(hx_profile("sh=0x13a") == 0, "profile: Select is the shift button");
@@ -680,6 +759,50 @@ int main(void) {
     CHECK(said("J 1 314 0") && !KEY[0x13a] && !HX.ws.gated, "...let go: J 1 314 0, no Select tap for the game");
     CHECK(hx_profile("") == 0, "profile cleared");
     nimbus(0, 0, 0, 0, 0, 0, 0);
+    // b19 (b18p side finding): the shift button's own job Wayfinder's: its lone tap said as W lines (fx/wfmap.h wf_shift_ext),
+    // its own press / release never
+    CHECK(hx_profile("k0x13a=0xfffe sh=0x13a") == 0, "b19 profile: Select the shift, its job Wayfinder's");
+    HX.ws.now_ms = HX.now_ms = 60000; nlines = 0; nimbus(0, 0, 0, 0, 0, 0, NB_SELECT);
+    CHECK(said("J 1 314 1") && !said("W 314"), "b19 shift held: J, no W");
+    HX.ws.now_ms = HX.now_ms = 60100; nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(said("J 1 314 0") && said("W 314 1") && !said("W 314 0") && !KEY[0x13a], "b19 lone release: W 314 1, no stray W 314 0, nothing for the game");
+    HX.ws.now_ms = HX.now_ms = 60200; nlines = 0; hx_flush();
+    CHECK(said("W 314 0") && !KEY[0x13a], "b19 ...60 ms on: W 314 0");
+    nlines = 0; hx_flush(); CHECK(!said("W 314"), "b19 ...said once");
+    CHECK(hx_profile("k0x13a=0xfffe") == 0, "b19 profile: Select Wayfinder's, no shift");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 0, NB_SELECT); CHECK(said("W 314 1"), "b19 Select pressed: W 314 1");
+    nlines = 0; CHECK(hx_profile("k0x13a=0xfffe sh=0x13a") == 0 && said("W 314 0"), "b19 ...a profile making it the shift: W 314 0 now");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0); CHECK(!said("W 314"), "b19 ...its release: no W line (no tap: used, hx_swap_map)");
+    // the shift held (its job Wayfinder's) through a profile without it: no stray W 314 0 (its press was never said)
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 0, NB_SELECT); CHECK(said("J 1 314 1") && !said("W 314"), "b19 the shift held again: J, no W");
+    nlines = 0; CHECK(hx_profile("") == 0 && !said("W 314"), "b19 ...a profile without it: no stray W 314 0");
+    nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0); CHECK(!said("W 314") && !KEY[0x13a], "b19 ...let go: no W line, nothing for the game");
+    // b19 review: a pad that reports only on change. The tap's last report flushed in its last ms, then wfhid.c's next turn
+    // past it with no report: the loop still wakes (hx_tap_timer), its flush lets the tap go, and the tap is forgotten
+    // (hx_tap_over: the loop sleeps again). Before, the wake stopped once the tap's end was not ahead of the loop's clock.
+    CHECK(hx_profile("k0x13a=0xfffe sh=0x13a") == 0, "b19 review profile: Select the shift, its job Wayfinder's");
+    at(61000); nimbus(0, 0, 0, 0, 0, 0, NB_SELECT);
+    at(61100); nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(said("W 314 1") && HX.ws.shift_tap_until == 61160 && hx_tap_timer(), "b19 review lone release: W 314 1, the loop wakes");
+    at(61150); nimbus(0, 0, 0, 0, 0, 0, NB_2);
+    at(61159); nlines = 0; nimbus(0, 0, 0, 0, 0, 0, 0); hx_tap_over();
+    CHECK(!said("W 314") && HX.ws.shift_tap_until == 61160, "b19 review ...A let go in the tap's last ms: nothing said, the tap kept");
+    at(61160); CHECK(hx_tap_timer(), "b19 review ...the loop's next turn, past it, no report: it still wakes");
+    nlines = 0; hx_flush(); hx_tap_over();
+    CHECK(said("W 314 0") && HX.ws.shift_tap_until == 0 && !hx_tap_timer(), "b19 review ...its flush: W 314 0, the tap forgotten, the loop sleeps");
+    at(61175); nlines = 0; hx_flush(); hx_tap_over(); CHECK(!said("W 314"), "b19 review ...said once");
+    // a game job on the shift: the same wake ends the copy's own tap
+    CHECK(hx_profile("sh=0x13a") == 0, "b19 review profile: Select the shift, its job the game's");
+    at(62000); nimbus(0, 0, 0, 0, 0, 0, NB_SELECT);
+    at(62100); nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(KEY[0x13a] && hx_tap_timer(), "b19 review lone release: the game's Select tap, the loop wakes");
+    at(62159); nimbus(0, 0, 0, 0, 0, 0, NB_2); hx_tap_over();
+    CHECK(KEY[0x13a] && KEY[0x130] && HX.ws.shift_tap_until == 62160, "b19 review ...A in the tap's last ms: the tap still on");
+    at(62160); CHECK(hx_tap_timer(), "b19 review ...past it, no report: the loop still wakes");
+    hx_flush(); hx_tap_over();
+    CHECK(!KEY[0x13a] && KEY[0x130] && !hx_tap_timer(), "b19 review ...its flush ends the game's tap, the loop sleeps");
+    nimbus(0, 0, 0, 0, 0, 0, 0);
+    CHECK(hx_profile("") == 0, "b19 review profile cleared");
 
     // ── a controller with no Home button: Select + Start held = Home ──
     CHECK(hx_parse_map("S=10 E=11 SE=20 ST=19 LX=0 LY=1") == 0, "a mapping without Home");
@@ -1778,6 +1901,320 @@ int main(void) {
         int left = 0; for (int d = WF_APP_LO; d <= WF_APP_HI; d++) left += st[d];
         CHECK(!bad && said1 > 50 && !left, "b18o TU fuzz: 4000 steps — well formed, each said held / let go in turn, the engine's count "
               "(bad %d, %d holds said), none left held once the controller went (%d)", bad, said1, left);
+    }
+
+    // 1.5-beta3 D-10: a controller's reader runs the same engine (fx/wfmap.h): a combo's game-button modifier (L1) holds back
+    // R2 (key and pull) and a flicked stick there too, echoed as "J" lines; L1 and the rest reach the game
+    {   fresh(); hx_add_source_bus(0, 3, 0x054c, 0x0ce6, 0, 0); hx_apply_map();
+        uint8_t ds[64]; memset(ds, 0, sizeof ds); ds[0] = 0x01; ds[1] = ds[2] = ds[3] = ds[4] = 128; ds[8] = 0x08; hx_report(0, ds, 64);
+        CHECK(hx_profile("cm0x136=10") == 0, "D10 profile: L1's combos take R2 and the right stick");
+        nlines = 0; ds[9] = 0x01; hx_report(0, ds, 64);
+        CHECK(KEY[0x136] && said("J 3 2 ") && said("J 3 5 ") && !said("J 1 "), "D10 L1 held: the game's; the right stick said where it is");
+        nlines = 0; ds[9] = 0x09; ds[6] = 200; hx_report(0, ds, 64);
+        CHECK(KEY[0x136] && !KEY[0x139] && ABSV[WF_GAS] == 0 && said("J 1 313 1") && said("J 3 9 "),
+              "D10 R2 under L1: key and pull echoed, nothing for the game (%d)", ABSV[WF_GAS]);
+        nlines = 0; ds[3] = 255; hx_report(0, ds, 64);
+        CHECK(said("J 3 2 ") && ABSV[WF_RX] == 0, "D10 a right-stick flick under L1: echoed, centred for the game (%d)", ABSV[WF_RX]);
+        nlines = 0; ds[3] = 128; ds[9] = 0x08; hx_report(0, ds, 64);
+        CHECK(!KEY[0x136] && !KEY[0x139] && ABSV[WF_GAS] == 0, "D10 L1 let go first: R2 still held back (consumed)");
+        nlines = 0; ds[9] = 0; ds[6] = 0; hx_report(0, ds, 64);
+        CHECK(said("J 1 313 0"), "D10 ...its release echoed");
+        nlines = 0; ds[9] = 0x08; ds[6] = 200; hx_report(0, ds, 64);
+        CHECK(KEY[0x139] && ABSV[WF_GAS] > 25000 && !said("J "), "D10 R2 alone after: the game's (%d)", ABSV[WF_GAS]);
+        ds[9] = 0; ds[6] = 0; hx_report(0, ds, 64);
+        // review: swapped triggers. The physical L2 is the copy's R2: held back under L1, said as R2 (313), press and release
+        CHECK(hx_profile("k0x138=0x139 k0x139=0x138 cm0x136=2") == 0, "D10 profile: swapped triggers, L1's combos take R2");
+        nlines = 0; ds[9] = 0x01; hx_report(0, ds, 64);
+        nlines = 0; ds[9] = 0x05; ds[5] = 200; hx_report(0, ds, 64);
+        CHECK(KEY[0x136] && !KEY[0x139] && ABSV[WF_GAS] == 0 && said("J 1 313 1") && !said("J 1 312 ") && said("J 3 9 ") && !said("J 3 10 "),
+              "D10 swapped: the physical L2 under L1 said as R2 (key and pull), nothing for the game (%d)", ABSV[WF_GAS]);
+        nlines = 0; ds[9] = 0x01; ds[5] = 0; hx_report(0, ds, 64);
+        CHECK(said("J 1 313 0"), "D10 ...its release said as R2 too");
+        ds[9] = 0; hx_report(0, ds, 64); hx_profile("");
+    }
+
+    // ── 1.5-beta4, GitHub #155: a stick centre taken from a reading that wasn't the rest (two 8BitDo pads on their
+    //    2.4 GHz receivers: both sticks stuck bottom-right until "Re-centre its sticks" or the next connect) ──
+    {
+        // a Nintendo-layout pad over USB (a receiver in Switch mode) whose first report is no rest (before its pad is linked)
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        int lx = HX.map_f[T_LX], ly = HX.map_f[T_LY], rx = HX.map_f[T_RX], ry = HX.map_f[T_RY];
+        CHECK(lx >= 0 && ly >= 0 && rx >= 0 && ry >= 0 && HX.map_inv[T_LY] && HX.map_inv[T_RY], "#155 Pro layout: four stick axes, Y inverted");
+        at(1000); jc(0, 0, 0, 0, 0, 4095, 0, 4095);
+        CHECK(HX.cen[lx] == 2047 && HX.cen[ly] == 2047 && HX.cen[rx] == 2047 && HX.cen[ry] == 2047,
+              "#155 Nintendo: a first reading far from the middle is no centre (%d %d %d %d)", HX.cen[lx], HX.cen[ly], HX.cen[rx], HX.cen[ry]);
+        at(1008); jc(0, 0, 0, 0, 2048, 2048, 2048, 2048);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0,
+              "#155 Nintendo: ...the rest after it reads centred at once (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        jc_hold(1016, 1400, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ly] && !HX.heal_arm[rx] && !HX.heal_arm[ry] && ABSV[WF_LX] == 0 && ABSV[WF_RY] == 0,
+              "#155 Nintendo: ...resting at its centre for 0.2 s: trusted, no more healing");
+        at(1400); jc(0, 0, 0, 0, 2048 - 1450, 2048 + 1450, 2048 + 1450, 2048 - 1450);
+        CHECK(ABSV[WF_LX] == -32767 && ABSV[WF_LY] == -32767 && ABSV[WF_RX] == 32767 && ABSV[WF_RY] == 32767,
+              "#155 Nintendo: ...a full push reads full (the first report's extremes forgotten) (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+
+        // its first report close to the middle but off the rest: taken, then healed after 1.5 s still at the rest
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        at(1000); jc(0, 0, 0, 0, 1700, 2400, 1650, 2450);
+        CHECK(HX.cen[lx] == 1700 && HX.cen[ly] == 2400 && HX.cen[rx] == 1650 && HX.cen[ry] == 2450,
+              "#155 Nintendo: a first reading within an eighth of the middle is the centre (%d %d)", HX.cen[lx], HX.cen[ly]);
+        jc_hold(1008, 2400, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] > 5000 && ABSV[WF_LY] > 5000 && ABSV[WF_RX] > 5000 && ABSV[WF_RY] > 5000,
+              "#155 Nintendo: ...at rest both sticks read bottom-right, 1.4 s in: not yet (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        jc_hold(2400, 2520, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0,
+              "#155 Nintendo: ...1.5 s still at a rest: healed (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        CHECK(HX.cen[lx] >= 2045 && HX.cen[lx] <= 2051 && HX.cen[ry] >= 2045 && HX.cen[ry] <= 2051 && HX.heal_arm[lx] == 2 && HX.heal_arm[ry] == 2,
+              "#155 Nintendo: ...its centre is the rest (%d %d), a reading: not trusted until the stick moves (review)", HX.cen[lx], HX.cen[ry]);
+        { long due; CHECK(!hx_heal_state(0, &due) && !hx_heal_state(1, &due), "#155 Nintendo: ...nothing due while it rests there (review)"); }
+        at(2600); jc(0, 0, 0, 0, 2048 + 1450, 2048 + 1450, 2048 - 1450, 2048 - 1450);
+        CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_LY] == -32767 && ABSV[WF_RX] == -32767 && ABSV[WF_RY] == 32767,
+              "#155 Nintendo: after the heal a full push reads full (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        at(2608); jc(0, 0, 0, 0, 2048 - 1450, 2048 - 1450, 2048 + 1450, 2048 + 1450);
+        CHECK(ABSV[WF_LX] == -32767 && ABSV[WF_LY] == 32767 && ABSV[WF_RX] == 32767 && ABSV[WF_RY] == -32767,
+              "#155 Nintendo: ...the other way too (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        jc_hold(2616, 2700, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0, "#155 Nintendo: ...let go: centred");
+        CHECK(HX.heal_arm[lx] == 1 && HX.heal_arm[rx] == 1, "#155 Nintendo: ...moved and back, 0.1 s: not yet trusted (review)");
+        jc_hold(2700, 2830, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ly] && !HX.heal_arm[rx] && !HX.heal_arm[ry] && HX.cen[lx] >= 2045 && HX.cen[lx] <= 2051,
+              "#155 Nintendo: ...resting 0.2 s after it moved: trusted (%d) (review)", HX.cen[lx]);
+        at(2840); jc(0, 0, 0, 0, 2048 + 725, 2048, 2048, 2048);
+        CHECK(ABSV[WF_LX] > 15500 && ABSV[WF_LX] < 17300, "#155 Nintendo: ...trusting keeps the scale its pushes taught it: a half push reads half (%d) (review)", ABSV[WF_LX]);
+
+        // a first report at a sane rest: its centre, no heal (a Joy-Con's own rest, which differs per unit)
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        at(1000); jc(0, 0, 0, 0, 2290, 1830, 1860, 2270);
+        jc_hold(1008, 4000, 8, 2290, 1830, 1860, 2270, 3);
+        CHECK(HX.cen[lx] == 2290 && HX.cen[ly] == 1830 && HX.cen[rx] == 1860 && HX.cen[ry] == 2270 && HX.heal_arm[lx] == 2 && HX.heal_arm[rx] == 2,
+              "#155 Nintendo: a first reading at a sane rest stays the centre, no heal (%d %d %d %d)", HX.cen[lx], HX.cen[ly], HX.cen[rx], HX.cen[ry]);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0, "#155 Nintendo: ...and reads centred");
+        { long due; CHECK(!hx_heal_state(0, &due) && !hx_heal_state(1, &due), "#155 Nintendo: ...nothing due until the sticks move (review)"); }
+        at(4000); jc(0, 0, 0, 0, 2290 + 1400, 1830 - 1400, 1860 + 1400, 2270 - 1400);
+        jc_hold(4008, 4300, 8, 2290, 1830, 1860, 2270, 3);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ly] && !HX.heal_arm[rx] && !HX.heal_arm[ry] && HX.cen[lx] >= 2287 && HX.cen[lx] <= 2293
+              && HX.cen[ry] >= 2267 && HX.cen[ry] <= 2273 && ABSV[WF_LX] == 0 && ABSV[WF_RY] == 0,
+              "#155 Nintendo: ...pushed and let go: trusted 0.2 s after, at its rest (%d %d) (review)", HX.cen[lx], HX.cen[ry]);
+
+        // a stick held at its edge from the connect: no centre from it, never healed there
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        jc_hold(1000, 4000, 8, 3500, 2048, 2048, 2048, 3);
+        CHECK(HX.cen[lx] == 2047 && ABSV[WF_LX] > 32000 && HX.heal_arm[lx],
+              "#155 Nintendo: held right from the connect: the middle is its centre, it reads full right for 3 s (%d %d)", HX.cen[lx], ABSV[WF_LX]);
+        jc_hold(4000, 4300, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] == 0 && !HX.heal_arm[lx], "#155 Nintendo: ...let go: centred, trusted");
+        jc_hold(4300, 7300, 8, 2048 + 400, 2048, 2048, 2048, 3);
+        CHECK(HX.cen[lx] >= 2045 && HX.cen[lx] <= 2051 && ABSV[WF_LX] > 5000, "#155 Nintendo: ...then held a little right 3 s: no heal once trusted (%d %d)", HX.cen[lx], ABSV[WF_LX]);
+
+        // a moving stick never heals (nor counts as resting), however long; it heals once still at the rest
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        at(1000); jc(0, 0, 0, 0, 1700, 2400, 2048, 2048);
+        for (long t = 1008, k = 0; t < 4000; t += 8, k++) {
+            at(t); jc(0, 0, 0, 0, 2048 + (int)((k * 211) % 601) - 300, 2048 + (int)((k * 307) % 601) - 300, 2048, 2048);
+        }
+        CHECK(HX.cen[lx] == 1700 && HX.cen[ly] == 2400 && HX.heal_arm[lx] && HX.heal_arm[ly],
+              "#155 Nintendo: a stick moving for 3 s: its centre untouched, still armed (%d %d)", HX.cen[lx], HX.cen[ly]);
+        jc_hold(4000, 5400, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(HX.cen[lx] == 1700 && ABSV[WF_LX] > 5000, "#155 Nintendo: ...still at the rest 1.4 s: not yet");
+        jc_hold(5400, 5600, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && HX.heal_arm[lx] == 2, "#155 Nintendo: ...1.5 s: healed (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+
+        // a HID pad that reports only on change: its first report within an eighth of the middle, off the rest
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        int gx = HX.map_f[T_LX], gy = HX.map_f[T_LY];
+        at(1000); nimbus(20, -20, 0, 0, 0, 0, 0);
+        CHECK(HX.cen[gx] == 20 && HX.cen[gy] == -20, "#155 HID: a first reading within an eighth of the middle is the centre (%d %d)", HX.cen[gx], HX.cen[gy]);
+        at(1010); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] < -3000 && ABSV[WF_LY] > 3000, "#155 HID: ...at rest it reads pushed (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+        at(1200); hx_tick();
+        { int w = hx_wait();
+          CHECK(w == 1310, "#155 HID: ...wfhid wakes for the heal though no report comes (%d ms)", w); }
+        at(2500); hx_tick();
+        CHECK(ABSV[WF_LX] < -3000 && HX.cen[gx] == 20, "#155 HID: ...not before 1.5 s still");
+        at(2510); hx_tick();
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && HX.cen[gx] == 0 && HX.cen[gy] == 0,
+              "#155 HID: ...1.5 s still at a rest: healed, sent with no new report (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+        CHECK(hx_wait() < 0, "#155 HID: ...then nothing more to wait for (%d)", hx_wait());
+        at(2600); nimbus(127, 127, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_LY] == 32767, "#155 HID: after the heal a full push reads full (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+        at(2610); nimbus(-127, -127, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] == -32767 && ABSV[WF_LY] == -32767, "#155 HID: ...the other way too (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+        at(2620); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0, "#155 HID: ...let go: centred");
+        { int w = hx_wait(); CHECK(w == 200, "#155 HID: ...wfhid wakes to trust it (%d ms) (review)", w); }
+        at(2820); hx_tick();
+        CHECK(!HX.heal_arm[gx] && !HX.heal_arm[gy] && hx_wait() < 0, "#155 HID: ...trusted with no new report (review)");
+
+        // the next connect arms it again
+        hx_detach(); hx_attach_begin(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_attach_end(1);
+        at(3000); nimbus(-25, 25, 0, 0, 0, 0, 0); at(3010); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(HX.cen[gx] == -25 && ABSV[WF_LX] > 3000, "#155 HID: reconnected, off the rest again (%d %d)", HX.cen[gx], ABSV[WF_LX]);
+        at(3210); hx_tick(); at(4510); hx_tick();
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && HX.cen[gx] == 0, "#155 HID: ...healed again after the reconnect");
+
+        // re-centre ("c") works as before: the reading at once
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        at(1000); nimbus(20, -20, 0, 0, 0, 0, 0); at(1010); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] < -3000, "#155 re-centre: stuck off");
+        HX.recentre = 1;
+        { long due; CHECK(!hx_heal_state(0, &due) && !hx_heal_state(1, &due), "#155 re-centre: no heal while it waits for its report"); }
+        at(1020); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && HX.cen[gx] == 0 && HX.cen[gy] == 0 && !HX.recentre,
+              "#155 re-centre: the reading is the centre at once (%d %d)", ABSV[WF_LX], ABSV[WF_LY]);
+        at(1030); nimbus(64, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] > 10000, "#155 re-centre: ...and the stick drives (%d)", ABSV[WF_LX]);
+
+        // held at the edge from the connect (a pad reporting only on change): never healed there
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        at(1000); nimbus(127, 0, 0, 0, 0, 0, 0);
+        at(1200); hx_tick(); at(5000); hx_tick();
+        CHECK(HX.cen[gx] == 0 && ABSV[WF_LX] == 32767 && hx_wait() < 0, "#155 HID: held right from the connect: full right, no heal, nothing due (%d %d)", HX.cen[gx], ABSV[WF_LX]);
+        at(5000); nimbus(0, 0, 0, 0, 0, 0, 0); at(5200); hx_tick();
+        CHECK(ABSV[WF_LX] == 0 && !HX.heal_arm[gx], "#155 HID: ...let go: centred, trusted");
+        at(5300); nimbus(25, 0, 0, 0, 0, 0, 0); at(9000); hx_tick();
+        CHECK(HX.cen[gx] == 0 && ABSV[WF_LX] > 5000, "#155 HID: ...then held a little right: no heal once trusted (%d)", ABSV[WF_LX]);
+
+        // only one axis still: no heal (both must be)
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        at(1000); nimbus(20, 0, 0, 0, 0, 0, 0);
+        for (long t = 1010, k = 0; t < 4000; t += 16, k++) { at(t); nimbus(0, (int)((k * 37) % 61) - 30, 0, 0, 0, 0, 0); hx_tick(); }
+        CHECK(HX.cen[gx] == 20 && HX.heal_arm[gx], "#155 HID: X still, Y moving for 3 s: no heal (%d)", HX.cen[gx]);
+        at(4000); nimbus(0, 0, 0, 0, 0, 0, 0); at(5600); hx_tick();
+        CHECK(HX.cen[gx] == 0 && ABSV[WF_LX] == 0, "#155 HID: ...both still at the rest 1.5 s: healed");
+
+        // ── review of the #155 change: a placeholder that LASTS (a receiver repeating it before its pad is linked, or sending
+        //    it once and going silent) must not be trusted by resting at it; a far placeholder's stretched scale must not
+        //    make an off-middle rest count as "at the centre"
+        // Nintendo: a placeholder within an eighth of the middle, repeated for 1 s (exactly the same bytes each time)
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        jc_hold(1000, 2000, 8, 1700, 2400, 1650, 2450, 0);
+        CHECK(HX.cen[lx] == 1700 && HX.cen[ry] == 2450 && HX.heal_arm[lx] == 2 && HX.heal_arm[ly] == 2 && HX.heal_arm[rx] == 2 && HX.heal_arm[ry] == 2,
+              "#155 review: a placeholder repeated 1 s: its centre, still armed (%d %d %d %d)", HX.heal_arm[lx], HX.heal_arm[ly], HX.heal_arm[rx], HX.heal_arm[ry]);
+        { long due; CHECK(!hx_heal_state(0, &due) && !hx_heal_state(1, &due), "#155 review: ...nothing due while it lasts"); }
+        jc_hold(2000, 3400, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] > 5000 && ABSV[WF_LY] > 5000 && ABSV[WF_RX] > 5000 && ABSV[WF_RY] > 5000,
+              "#155 review: ...the pad linked, its rest 1.4 s: not yet (%d %d %d %d)", ABSV[WF_LX], ABSV[WF_LY], ABSV[WF_RX], ABSV[WF_RY]);
+        jc_hold(3400, 3520, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0 && HX.cen[lx] >= 2045 && HX.cen[lx] <= 2051
+              && HX.cen[ry] >= 2045 && HX.cen[ry] <= 2051,
+              "#155 review: ...1.5 s: healed to the rest (%d %d; the old change trusted 1700 / 2450 after 0.2 s)", HX.cen[lx], HX.cen[ry]);
+        at(3600); jc(0, 0, 0, 0, 2048 + 1450, 2048 + 1450, 2048 - 1450, 2048 - 1450);
+        CHECK(ABSV[WF_LX] == 32767 && ABSV[WF_LY] == -32767 && ABSV[WF_RX] == -32767 && ABSV[WF_RY] == 32767, "#155 review: ...a full push reads full");
+        jc_hold(3608, 3900, 8, 2048, 2048, 2048, 2048, 3);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ry] && ABSV[WF_LX] == 0 && ABSV[WF_RY] == 0, "#155 review: ...let go: trusted");
+
+        // Nintendo: a placeholder that lasts, then a rest within the dead zone of it (48 raw off): trusted at the rest itself
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        jc_hold(1000, 2000, 8, 2000, 2096, 2000, 2096, 0);
+        jc_hold(2000, 2300, 8, 2048, 2048, 2048, 2048, 0);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ly] && HX.cen[lx] == 2048 && HX.cen[ly] == 2048 && HX.cen[rx] == 2048 && HX.cen[ry] == 2048 && ABSV[WF_LX] == 0,
+              "#155 review: a placeholder close to the rest, then the rest: trusted 0.2 s after, the rest is the centre (%d %d)", HX.cen[lx], HX.cen[ly]);
+
+        // HID reporting only on change: its placeholder sent once, then silence for 2 s
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        at(1000); nimbus(20, -20, 0, 0, 0, 0, 0);
+        at(1200); hx_tick(); at(3000); hx_tick();
+        CHECK(HX.cen[gx] == 20 && HX.cen[gy] == -20 && HX.heal_arm[gx] == 2 && HX.heal_arm[gy] == 2 && hx_wait() < 0,
+              "#155 review: HID, a placeholder sent once then silence 2 s: still armed, nothing due (wait %d)", hx_wait());
+        at(3000); nimbus(0, 0, 0, 0, 0, 0, 0);
+        CHECK(ABSV[WF_LX] < -3000 && hx_wait() == 1500, "#155 review: ...its rest at last: reads pushed, heal due in 1.5 s (%d)", hx_wait());
+        at(4500); hx_tick();
+        CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && HX.cen[gx] == 0 && HX.cen[gy] == 0, "#155 review: ...healed with no new report");
+
+        // Nintendo: a far placeholder (X 0) stretches the scale; the real rest 120 below the middle is no rest "at" the middle
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        at(1000); jc(0, 0, 0, 0, 0, 2048, 2048, 2048);
+        CHECK(HX.cen[lx] == 2047 && HX.lo[lx] == 0 && HX.heal_arm[lx] == 1, "#155 review: a first X at 0: the middle, its scale stretched to 0");
+        jc_hold(1008, 1400, 8, 1927, 2048, 2048, 2048, 3);
+        CHECK(HX.heal_arm[lx] == 1 && HX.cen[lx] == 2047 && ABSV[WF_LX] > -2500,
+              "#155 review: ...its rest 1927 for 0.4 s: not trusted at the middle (armed %d, centre %d; the old change trusted 2047 and read -3570 for good)", HX.heal_arm[lx], HX.cen[lx]);
+        jc_hold(1400, 2600, 8, 1927, 2048, 2048, 2048, 3);
+        CHECK(HX.cen[lx] >= 1924 && HX.cen[lx] <= 1930 && ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0,
+              "#155 review: ...1.5 s at its rest: healed there (%d %d)", HX.cen[lx], ABSV[WF_LX]);
+        at(2700); jc(0, 0, 0, 0, 1927 - 1450, 2048, 2048, 2048);
+        CHECK(ABSV[WF_LX] == -32767, "#155 review: ...a full push left reads full (%d)", ABSV[WF_LX]);
+        at(2708); jc(0, 0, 0, 0, 1927 + 1450, 2048, 2048, 2048);
+        CHECK(ABSV[WF_LX] == 32767, "#155 review: ...and right (%d)", ABSV[WF_LX]);
+        jc_hold(2716, 3000, 8, 1927, 2048, 2048, 2048, 3);
+        CHECK(!HX.heal_arm[lx] && ABSV[WF_LX] == 0, "#155 review: ...let go: trusted, centred");
+
+        // a far placeholder, then a rest inside the dead zone of the middle (50 above): trusted at the rest itself
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        at(1000); jc(0, 0, 0, 0, 0, 2048, 2048, 2048);
+        jc_hold(1008, 1300, 8, 2097, 2048, 2048, 2048, 0);
+        CHECK(!HX.heal_arm[lx] && HX.cen[lx] == 2097 && HX.lo[lx] == 2097 - 1100 && ABSV[WF_LX] == 0,
+              "#155 review: ...a rest 50 above the middle: trusted 0.2 s after, at 2097, its scale started again (%d %d)", HX.cen[lx], HX.lo[lx]);
+        at(1300); jc(0, 0, 0, 0, 2097 - 1100, 2048, 2048, 2048);
+        CHECK(ABSV[WF_LX] == -32767, "#155 review: ...the placeholder's stretch forgotten: 1100 left reads full (%d)", ABSV[WF_LX]);
+
+        // held at 3500 from the connect, let go to 80 above the middle: no longer trusted at the middle on the stretched scale
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        jc_hold(1000, 3000, 8, 3500, 2048, 2048, 2048, 3);
+        jc_hold(3000, 3300, 8, 2127, 2048, 2048, 2048, 3);
+        CHECK(HX.heal_arm[lx] == 1 && HX.cen[lx] == 2047 && ABSV[WF_LX] == 0,
+              "#155 review: held right, let go to 2127: not trusted at 2047 after 0.3 s (%d %d; the old change read +7%% for good)", HX.heal_arm[lx], HX.cen[lx]);
+        jc_hold(3300, 4600, 8, 2127, 2048, 2048, 2048, 3);
+        CHECK(HX.cen[lx] >= 2124 && HX.cen[lx] <= 2130 && ABSV[WF_LX] == 0, "#155 review: ...healed at its rest (%d)", HX.cen[lx]);
+
+        // the price, never for good: a pad whose first reading IS its rest, first touched by a steady small hold (1.6 s)
+        // heals there (the hold reads centred), and heals back to the rest 1.5 s after it is let go; then trusted
+        fresh(); hx_add_source_bus(0, 3, 0x057e, 0x2009, NULL, 0); hx_apply_map();
+        jc_hold(1000, 2000, 8, 2290, 1830, 1860, 2270, 3);
+        jc_hold(2000, 3600, 8, 2290 + 200, 1830, 1860, 2270, 3);
+        CHECK(HX.cen[lx] >= 2487 && HX.cen[lx] <= 2493 && ABSV[WF_LX] == 0, "#155 review: a steady first hold 1.6 s: taken as the rest (%d)", HX.cen[lx]);
+        jc_hold(3600, 4900, 8, 2290, 1830, 1860, 2270, 3);
+        CHECK(ABSV[WF_LX] < -5000, "#155 review: ...let go: reads left for now (%d)", ABSV[WF_LX]);
+        jc_hold(4900, 5200, 8, 2290, 1830, 1860, 2270, 3);
+        CHECK(HX.cen[lx] >= 2287 && HX.cen[lx] <= 2293 && ABSV[WF_LX] == 0 && HX.heal_arm[lx] == 2, "#155 review: ...1.5 s after: back at its rest (%d)", HX.cen[lx]);
+        at(5200); jc(0, 0, 0, 0, 2290 + 1400, 1830, 1860, 2270);
+        jc_hold(5208, 5500, 8, 2290, 1830, 1860, 2270, 3);
+        CHECK(!HX.heal_arm[lx] && !HX.heal_arm[ly] && ABSV[WF_LX] == 0, "#155 review: ...pushed and let go: trusted");
+        jc_hold(5500, 8500, 8, 2290 + 200, 1830, 1860, 2270, 3);
+        CHECK(HX.cen[lx] >= 2287 && HX.cen[lx] <= 2293 && ABSV[WF_LX] > 3000, "#155 review: ...now a steady hold is a hold, for good (%d %d)", HX.cen[lx], ABSV[WF_LX]);
+
+        // sticks with no declared range (lmax <= lmin): the middle of their bits, not the first reading
+        fresh(); hx_add_source(0, 0x1234, 0x0001, NORANGE, sizeof NORANGE); hx_apply_map();
+        { int nx = HX.map_f[T_LX], nry = HX.map_f[T_RY];
+          CHECK(nx >= 0 && nry >= 0 && HX.F[nx].kind == K_AXIS && HX.F[nx].lmax <= HX.F[nx].lmin, "#155 no range: its sticks found");
+          uint8_t r[5] = { 0, 255, 0, 255, 0 };
+          at(1000); hx_report(0, r, 5);
+          CHECK(nx >= 0 && HX.cen[nx] == 128 && HX.cen[nry] == 128, "#155 no range: a first reading at the edge: the bits' middle (%d)", nx >= 0 ? HX.cen[nx] : -1);
+          r[0] = r[1] = r[2] = r[3] = 128; at(1010); hx_report(0, r, 5);
+          CHECK(ABSV[WF_LX] == 0 && ABSV[WF_LY] == 0 && ABSV[WF_RX] == 0 && ABSV[WF_RY] == 0, "#155 no range: ...the rest reads centred");
+          r[0] = 255; at(1020); hx_report(0, r, 5);
+          CHECK(ABSV[WF_LX] == 32767, "#155 no range: ...a full push reads full (%d)", ABSV[WF_LX]); }
+    }
+
+    // ── 1.5-beta4 (GitHub #152, H11 a): the Thor's motor mirrored ("r <strong> <weak>") ──
+    {
+        int s = -1, w = -1;
+        CHECK(hx_mirror_arg("32767 32767", &s, &w) == 0 && s == 32767 && w == 32767, "#152 r: two values taken");
+        CHECK(hx_mirror_arg("0 0", &s, &w) == 0 && s == 0 && w == 0, "#152 r 0 0: taken (the stop)");
+        s = w = 7;
+        CHECK(hx_mirror_arg("65536 0", &s, &w) != 0 && hx_mirror_arg("-1 5", &s, &w) != 0 && s == 7 && w == 7, "#152 r: out of range refused, nothing changed");
+        CHECK(hx_mirror_arg("5", &s, &w) != 0 && hx_mirror_arg("5 6 7", &s, &w) != 0 && hx_mirror_arg("a b", &s, &w) != 0 && hx_mirror_arg("", &s, &w) != 0,
+              "#152 r: one value, three values, words, nothing: refused");
+        int lo = 1000, hi = 50000;
+        hx_mirror_mix(&lo, &hi, 32767, 32767, 2000, 1500);
+        CHECK(lo == 32767 && hi == 50000, "#152 mix: the game's own stronger rumble kept, the weaker raised (%d %d)", lo, hi);
+        lo = hi = 0; hx_mirror_mix(&lo, &hi, 32767, 32767, 2000, 2000);
+        CHECK(lo == 0 && hi == 0, "#152 mix: past its time (no refresh in HX_MIRROR_MS) it stops by itself");
+        lo = hi = 0; hx_mirror_mix(&lo, &hi, 0, 0, 0, 10);
+        CHECK(lo == 0 && hi == 0, "#152 mix: r 0 0 = nothing");
+        CHECK(HX_MIRROR_MS >= 2 * 500, "#152 watchdog: at least two of the helper's 0.5 s refreshes");
+    }
+
+    // ── 1.5-beta4 (O-Y-2, H10 A): our pad's hello ("y") ──
+    {
+        fresh(); hx_add_source(0, 0x000d, 0x0000, NIMBUS, sizeof NIMBUS); hx_apply_map();
+        int a = -1, n = -1, v = -1;
+        nevt = 0;
+        CHECK(hx_hello(&a, &n, &v) == 1 && a == WF_BRAKE && v == 0 && n == 1, "O-Y-2 hello: L2's analog 0 → 1 → 0 (%d %d %d)", a, n, v);
+        int before = nevt; hx_flush();
+        CHECK(nevt == before, "O-Y-2 hello: the engine's state untouched (nothing new to write after it)");
+        HX.idle = 1; CHECK(hx_hello(&a, &n, &v) == 0, "O-Y-2 hello: nothing while the controller is away"); HX.idle = 0;
+        HX.pad_down = 1; CHECK(hx_hello(&a, &n, &v) == 0, "O-Y-2 hello: nothing while its pad is down"); HX.pad_down = 0;
+        hx_emit = NULL; CHECK(hx_hello(&a, &n, &v) == 0, "O-Y-2 hello: nothing without a pad"); hx_emit = emit;
     }
 
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "OK", checks, fails);

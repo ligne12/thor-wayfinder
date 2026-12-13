@@ -30,7 +30,15 @@ data class DeckKey(
     val shifted: String? = null,
     /** Modifiers baked into this key (custom combos like Ctrl+S). */
     val meta: Int = 0,
+    /** b3zc (O-Y2-4): one stray press of it writes over the game's saved states (RetroArch's save / load state): the light
+     *  never lands on it by itself, only when the user moves it there ([DeckNav.onTab]). */
+    val careful: Boolean = false,
 )
+
+/** 1.5-beta4 (D#128 P4, H6 a): its label is the key's own name as printed ("Esc", "Tab", "Del", a modifier's "Ctrl"),
+ *  kept in every language; a label for what it does in an app ("Menu" on F1, "Pause" on P, "Save") is a word, translated. */
+val DeckKey.labelIsKeyName: Boolean get() = modifier != null || (action == DeckAction.NONE && text == null && meta == 0 && code != 0 &&
+    app.wayfinder.RemapTarget.keyName(code).let { n -> label == n || label in n.split(' ') || (label.length >= 3 && n.startsWith(label)) })
 
 data class DeckPad(val id: String, val name: String, val rows: List<List<DeckKey>>) {
     val isTrackpad get() = id == PAD_TRACKPAD
@@ -97,7 +105,8 @@ val NUMPAD = DeckPad(
 val EMU_PAD = DeckPad(
     PAD_EMU, "Emulator",
     listOf(
-        listOf(k("Menu", K.KEYCODE_F1, caption = "F1"), k("Save", K.KEYCODE_F2, caption = "F2 · state"), k("Load", K.KEYCODE_F4, caption = "F4 · state"),
+        listOf(k("Menu", K.KEYCODE_F1, caption = "F1"), k("Save", K.KEYCODE_F2, caption = "F2 · state").copy(careful = true),
+            k("Load", K.KEYCODE_F4, caption = "F4 · state").copy(careful = true),
             k("Slot −", K.KEYCODE_F6, caption = "F6"), k("Slot +", K.KEYCODE_F7, caption = "F7")),
         listOf(k("Fast ⏩", K.KEYCODE_SPACE, caption = "toggle"), k("Hold ⏩", K.KEYCODE_L, caption = "hold L"), k("Rewind ⏪", K.KEYCODE_R, caption = "hold R"),
             k("Slow", K.KEYCODE_E, caption = "hold E"), k("Pause", K.KEYCODE_P, caption = "P")),
