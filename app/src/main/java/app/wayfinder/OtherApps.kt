@@ -31,7 +31,7 @@ object OtherApps {
 
     /** The ones on this Thor right now. */
     fun detected(ctx: Context): List<App> = buildList {
-        Tuners.installed(ctx)?.let { t ->
+        Tuners.all(ctx).forEach { t ->   // iiSU fork: each tuner installed, both if both
             add(App(if (t == "Pulse") "com.kei.pulse" else "com.aure.clustertune", t, true,
                 if (t == "Pulse") "Wayfinder leaves the CPU, GPU, fan and refresh rate to it: no per-game performance, fan or refresh rate, " +
                     "and the quick panel's Performance tile changes nothing."

@@ -336,7 +336,7 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     val fan = runCatching { Settings.System.getInt(cr, "fan_mode", FanMode.SMART.value) }.getOrDefault(FanMode.SMART.value)
     val hz120 = runCatching { Settings.System.getFloat(cr, "peak_refresh_rate", 60f) }.getOrDefault(60f) > PerfWords.HZ_SPLIT
     val tuner = remember { Tuners.installed(ctx) }
-    val pulse = tuner == "Pulse"
+    val pulse = remember { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
     // root writes land a moment later: read again, as the tiles do (AYN may also move the fan after a performance change)
     fun again(vararg ms: Long) { for (m in ms) { env.refresh(m); ForegroundAppService.later(m) { tick++ } } }
     fun pill(s: String) = Overlays.pill(s, Overlays.panelOrigin())
@@ -576,8 +576,8 @@ internal object PerfWords {
     fun tunerLine(tuner: String): String = "$tuner manages the CPU"
     /** 1.5-beta4 (H26 a): [ctTile] ClusterTune 1.5 or later answers: the pill points to the ClusterTune tile. */
     fun tunerPill(tuner: String, ctTile: Boolean = false): String = tunerPillBase(tuner).let { base ->
-        if (ctTile && tuner == "ClusterTune") "$base. $CT_POINTER" else base }
-    private fun tunerPillBase(tuner: String): String = "$tuner manages the CPU: Wayfinder leaves performance to it"
+        if (ctTile && "ClusterTune" in tuner) "$base. $CT_POINTER" else base }
+    private fun tunerPillBase(tuner: String): String = TunerRules.manages(tuner)   // iiSU fork: one tuner or both
     const val CT_POINTER = "Add the ClusterTune tile to switch its profiles"
 }
 

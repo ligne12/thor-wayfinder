@@ -150,7 +150,7 @@ object PerfProfiles {
             // ClusterTune / Pulse installed: never write performance (AYN's Medium / High raise the CPU floors above
             // the tuner's limits); with Pulse not the fan or the refresh rate either — not even "back to the usual"
             val tuner = Tuners.installed(ctx)
-            val pulse = tuner == "Pulse"
+            val pulse = Tuners.ownsFanAndHz(ctx)   // iiSU fork: Pulse alone or with ClusterTune
             // Remember the user's own values the moment an override starts.
             // Both, even for a performance-only override: AYN's perf→fan link can move the fan.
             if ((want.first != null || want.second != null) && !p.contains("base_perf"))

@@ -488,7 +488,7 @@ internal fun NowPlaying(placeholder: Boolean = false, showEmpty: Boolean = false
     val title = game?.title ?: label
     // what a tuner (ClusterTune / Pulse) owns isn't applied: not listed
     val tuner = remember { Tuners.installed(ctx) }
-    val pulse = tuner == "Pulse"
+    val pulse = remember { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
     val ownText = listOfNotNull(own.perf?.takeIf { tuner == null }?.label, own.fan?.takeIf { !pulse }?.let { "fan ${it.label.lowercase()}" },
         own.hz?.takeIf { !pulse }?.let { "$it Hz" },
         "bottom off".takeIf { own.second == SecondScreenPolicy.BLANK }).joinToString(" · ")
