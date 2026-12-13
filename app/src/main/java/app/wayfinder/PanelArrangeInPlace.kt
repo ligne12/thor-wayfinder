@@ -384,10 +384,12 @@ internal fun ArrangeSheets(ui: PanelUi, layout: PanelLayout, page: Int, blocked:
     val spot = ui.addAt
     val options = ui.options
     // final review: the bottom screen's Add page draws its shortcuts from ONE tile map (each built its own whole map)
-    val tiles = rememberPanelTiles(close, need = spot != null && !sideArea)
+    val tiles = rememberPanelTiles(close, need = (spot != null || ui.addAnywhere) && !sideArea)
     CompositionLocalProvider(LocalPageTiles provides tiles) {
         when {
             spot != null -> AddList(ui, layout, page, spot, blocked, sideArea, onAdded, draw)
+            // iiSU fork (part 7): the header's (+): everything not on the panel, here or on a new page
+            ui.addAnywhere -> AddList(ui, layout, page, null, blocked, sideArea, onAdded, draw)
             // b3x: under Details' "What it shows…" sheet the options wait (not drawn: that sheet's B is the only one)
             options != null -> if (!ui.choose) OptionsSheet(ui, layout, page, options, sideArea, onAdded)
             ui.topRow -> TopRowSheet(ui, sideArea)
@@ -465,24 +467,38 @@ internal fun addSections(choices: List<PanelCell>): List<Pair<String, List<Panel
  * choice drawn live at its real size. A or a tap places it (saved), the list closes, the focus is on the new one.
  */
 @Composable
-private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot, blocked: Set<Int>, sideArea: Boolean,
+private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot?, blocked: Set<Int>, sideArea: Boolean,
                     onAdded: () -> Unit, draw: @Composable (PanelCell) -> Unit) {
     val g = LocalGlass.current
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
     var picking by remember { mutableStateOf<String?>(null) }
-    val choices = remember(layout, page, spot) {
-        PanelGridRules.addable(layout, page, spot.col, spot.row, PanelShortcuts.CATALOG.keys.filter { PanelShortcuts.offered(ctx, it) })
+    val offered = remember { PanelShortcuts.CATALOG.keys.filter { PanelShortcuts.offered(ctx, it) } }
+    // iiSU fork (part 7): no spot = the header's (+): every widget and shortcut not on the panel, each with where it goes
+    val anywhere = remember(layout, page, spot) { if (spot == null) PanelGridRules.addableAnywhere(layout, page, offered) else emptyList() }
+    val where = remember(anywhere) { anywhere.associate { it.cell.id to it.where } }
+    val choices = remember(layout, page, spot, anywhere) {
+        if (spot == null) anywhere.map { it.cell } else PanelGridRules.addable(layout, page, spot.col, spot.row, offered)
     }
+    val mark: (PanelCell) -> AddWhere? = { c -> where[c.id]?.takeIf { it != AddWhere.HERE } }
     val sections = remember(choices) { addSections(choices).map { AddSection(it.first, it.second) } }
-    fun dismiss() { ui.addAt = null; ui.preview = null; ui.focusTo = spot.key }
+    fun dismiss() { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.focusTo = spot?.key }
+    fun placeAnywhere(choice: AddChoice) {
+        val (next, at) = PanelGridRules.placeChoice(PanelPages.layout, page, choice) ?: run { panelPill(PanelWords.NO_ROOM); return }
+        PanelPages.set(ctx, next)
+        ui.addAt = null; ui.addAnywhere = false; ui.preview = null
+        if (at != page) PanelPages.setPage(ctx, at)   // a new page: shown, with the new one on it (the panel's page count is a frame behind)
+        ui.focusTo = choice.cell.id
+        onAdded()
+    }
     fun place(cell: PanelCell) {
+        if (spot == null) { placeAnywhere(AddChoice(cell, where[cell.id] ?: AddWhere.NO_ROOM)); return }
         val l = PanelPages.layout
         val p = l.pages.getOrNull(page) ?: return
         val next = PanelGridRules.add(p, cell, PanelGridRules.blocked(l))
         if (next == null) { panelPill(PanelWords.NO_ROOM); return }
         PanelPages.set(ctx, PanelGridRules.withPage(l, page, next))
-        ui.addAt = null; ui.preview = null; ui.focusTo = cell.id
+        ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.focusTo = cell.id
         onAdded()
     }
     val kind = picking
@@ -493,8 +509,10 @@ private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot, blo
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 OpenPicker(kind, onCancel = { picking = null }) { id ->
                     picking = null
-                    if (!PanelPages.onPanel(PanelCell.SHORTCUT + id)) place(PanelCell.shortcut(id, spot.col, spot.row))
-                    else dismiss()
+                    if (PanelPages.onPanel(PanelCell.SHORTCUT + id)) dismiss()
+                    else if (spot != null) place(PanelCell.shortcut(id, spot.col, spot.row))
+                    else PanelGridRules.addableAnywhere(PanelPages.layout, page, listOf(id))
+                        .firstOrNull { it.cell.id == PanelCell.SHORTCUT + id }?.let { placeAnywhere(it) } ?: dismiss()
                 }
             }
             return@ArrangeSheetFrame
@@ -520,9 +538,9 @@ private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot, blo
                     AddItems.Kind.TITLE -> Text(sections[it.section].title, color = g.textSecondary,
                         style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
                     AddItems.Kind.ROW -> cellsOf.getOrNull(it.at.first())?.let { c ->
-                        AddRow(ctx, c, req, onFocus = { ui.preview = c }) { place(c) }
+                        AddRow(ctx, c, req, mark(c), onFocus = { ui.preview = c.takeIf { mark(c) == null } }) { place(c) }
                     }
-                    AddItems.Kind.REAL -> AddRealRow(it.at.mapNotNull { k -> cellsOf.getOrNull(k) }, req, draw) { c -> place(c) }
+                    AddItems.Kind.REAL -> AddRealRow(it.at.mapNotNull { k -> cellsOf.getOrNull(k) }, req, draw, mark) { c -> place(c) }
                     AddItems.Kind.OPENS -> Text(PanelWords.OPENS, color = g.textSecondary, style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(top = 6.dp))
                     AddItems.Kind.OPEN -> OPEN_KINDS.getOrNull(it.at.first())?.let { (k, name) ->
@@ -562,11 +580,12 @@ internal object AddItems {
 
 /** A row of the top screen's Add list: its icon, its title, its line (2 lines at most; TalkBack reads it all). */
 @Composable
-private fun AddRow(ctx: android.content.Context, cell: PanelCell, req: FocusRequester?, onFocus: () -> Unit, onPick: () -> Unit) {
+private fun AddRow(ctx: android.content.Context, cell: PanelCell, req: FocusRequester?, mark: AddWhere?, onFocus: () -> Unit, onPick: () -> Unit) {
     val g = LocalGlass.current
     val info = if (cell.isShortcut) PanelShortcuts.info(ctx, cell.name) else null
     val spec = WidgetCatalog.ALL[cell.name]
-    val why = if (cell.isShortcut) PanelShortcuts.blocked(cell.name) else null
+    // iiSU fork (part 7): a (+) choice that goes elsewhere says so, one with no room is dimmed
+    val why = AddWords.of(mark) ?: if (cell.isShortcut) PanelShortcuts.blocked(cell.name) else null
     val title = info?.name ?: spec?.title ?: cell.name
     val line = why ?: info?.what ?: spec?.line ?: ""
     FocusableGlass(onClick = onPick, modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
@@ -587,11 +606,19 @@ private fun AddRow(ctx: android.content.Context, cell: PanelCell, req: FocusRequ
 
 private const val NOTICE_DIM = 0.55f
 
+/** iiSU fork (part 7): the (+) list's words for a choice that doesn't go on the page in view. */
+internal object AddWords {
+    const val NEW_PAGE = "On a new page"
+    const val NO_ROOM = "No room"
+    fun of(where: AddWhere?): String? = when (where) { AddWhere.NEW_PAGE -> NEW_PAGE; AddWhere.NO_ROOM -> NO_ROOM; else -> null }
+}
+
 /** One row of the bottom screen's Add page: each choice live at its real size (cells of the panel's size, 4 columns), its
  *  title under. The choice is drawn under a touch layer that takes A and every touch (final review: the pick sat on the
  *  parent, so the widget under the finger acted: a tap on Sleep put the Thor to sleep, a drag on Brightness changed it). */
 @Composable
-private fun AddRealRow(cells: List<PanelCell>, first: FocusRequester?, draw: @Composable (PanelCell) -> Unit, onPick: (PanelCell) -> Unit) {
+private fun AddRealRow(cells: List<PanelCell>, first: FocusRequester?, draw: @Composable (PanelCell) -> Unit,
+                       mark: (PanelCell) -> AddWhere? = { null }, onPick: (PanelCell) -> Unit) {
     val g = LocalGlass.current
     val ctx = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -604,7 +631,8 @@ private fun AddRealRow(cells: List<PanelCell>, first: FocusRequester?, draw: @Co
                 val h: Dp = cellH * c.size.h + gap * (c.size.h - 1)
                 val title = remember(c.name) { cellTitle(ctx, c) }
                 val pick by rememberUpdatedState { onPick(c) }
-                Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val m = mark(c)
+                Column(Modifier.width(w).alpha(if (m == AddWhere.NO_ROOM) NOTICE_DIM else 1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // the focus stop holds the choice (its own controls stay out of reach); the touch is the layer's on top
                     Box(Modifier.width(w).height(h).pickable(if (i == 0) first else null, title, touch = false) { pick() }) {
                         Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
@@ -612,8 +640,8 @@ private fun AddRealRow(cells: List<PanelCell>, first: FocusRequester?, draw: @Co
                         }
                         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { pick() } })
                     }
-                    Text(title, color = g.textSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
+                    Text(AddWords.of(m)?.let { "$title · $it" } ?: title, color = g.textSecondary, style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

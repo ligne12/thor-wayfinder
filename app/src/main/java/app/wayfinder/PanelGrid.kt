@@ -300,6 +300,8 @@ internal class PanelUi {
     var lift by mutableStateOf<Lift?>(null)
     var working by mutableStateOf<PanelLayout?>(null)
     var addAt by mutableStateOf<Spot?>(null)
+    /** iiSU fork (part 7): the header's (+) list is open (every widget and shortcut not on the panel). */
+    var addAnywhere by mutableStateOf(false)
     var options by mutableStateOf<String?>(null)
     var topRow by mutableStateOf(false)
     var details by mutableStateOf(false)
@@ -316,7 +318,7 @@ internal class PanelUi {
     var inRow by mutableStateOf(false)
     /** A touch drag going on. */
     var drag by mutableStateOf<ArrangeDrag?>(null)
-    val sheetOpen: Boolean get() = addAt != null || options != null || topRow || details || choose ||
+    val sheetOpen: Boolean get() = addAt != null || addAnywhere || options != null || topRow || details || choose ||
         PanelShortcuts.pairsOpen || PanelShortcuts.shotAskOpen || ClusterTune.listOpen
 }
 
@@ -372,7 +374,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
     }
     fun done() {
         cancelLift()
-        ui.addAt = null; ui.options = null; ui.topRow = false; ui.preview = null
+        ui.addAt = null; ui.addAnywhere = false; ui.options = null; ui.topRow = false; ui.preview = null
         // b3x: the store's one rule, also run when the panel closes in Arrange (and at every load)
         PanelPages.dropEmptyPages(ctx)
         ui.arranging = false
@@ -418,8 +420,8 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
             ui.focusTo = at?.let { Spot(it.col, it.row).key } ?: FOCUS_FIRST
         },
         // one of Arrange's sheets at a time (final review: on the top screen a hidden one queued behind the other)
-        options = { id -> ui.addAt = null; ui.preview = null; ui.topRow = false; ui.backToOptions = false; ui.options = id },
-        add = { spot -> ui.options = null; ui.topRow = false; ui.addAt = spot },
+        options = { id -> ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.topRow = false; ui.backToOptions = false; ui.options = id },
+        add = { spot -> ui.options = null; ui.topRow = false; ui.addAnywhere = false; ui.addAt = spot },
         page = { dir -> goPage(page + dir) },
         done = { done() },
         place = { p, next ->
@@ -531,7 +533,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
     }
 
     // the top screen's side area (SPEC 2.5): the window spans the screen while side content shows
-    val sideWanted = sheet && (ui.addAt != null || (ui.options != null && !ui.choose) || ui.topRow || tour.running)
+    val sideWanted = sheet && (ui.addAt != null || ui.addAnywhere || (ui.options != null && !ui.choose) || ui.topRow || tour.running)
     // final review: on the top screen the side content waits for the wide window (it flashed in the panel for a frame);
     // drawn in the panel only on the bottom screen, or when the window couldn't be widened
     var wideFailed by remember { mutableStateOf(false) }
@@ -560,9 +562,9 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                     ui.inRow = it.hasFocus; if (it.hasFocus) ui.focused = null }) {
                     PanelPageRow(layout, page, ui, takes, touch, header, close, stats,
                         // a page name tapped beside the top screen's Add list or options: they are this page's, they close
-                        onPage = { if (it != page) { ui.addAt = null; ui.preview = null; ui.options = null }; goPage(it) },
+                        onPage = { if (it != page) { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.options = null }; goPage(it) },
                         onArrange = { if (ui.arranging) done() else startArrange() },
-                        onTopRow = { ui.addAt = null; ui.options = null; ui.preview = null; ui.topRow = true },
+                        onTopRow = { ui.addAt = null; ui.addAnywhere = false; ui.options = null; ui.preview = null; ui.topRow = true },
                         chip = tour.offered && !tour.running, onChip = { tour.offered = false; tour.begin() }, targets = targets)
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)
@@ -611,9 +613,9 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                 }
             }
             // the guide, last: its card and its target's ring, its B layer above all of the panel's (SPEC 10)
-            if (tour.running && inPanel && ui.addAt == null && ui.options == null && !ui.topRow) PanelTourLayer(tour, layout, ui, sheetSide = false, touch = touch, targets = targets,
+            if (tour.running && inPanel && ui.addAt == null && !ui.addAnywhere && ui.options == null && !ui.topRow) PanelTourLayer(tour, layout, ui, sheetSide = false, touch = touch, targets = targets,
                 onNext = { tourNext(tour, ui, ::startArrange, ::done) }, onLeave = { tourLeave(tour, ui, ::cancelLift, ::done) })
-            if (PanelTourRules.ringShown(tour.running, sheetOpen = ui.addAt != null || ui.options != null || ui.topRow)) PanelTourRing(tour, ui, targets)
+            if (PanelTourRules.ringShown(tour.running, sheetOpen = ui.addAt != null || ui.addAnywhere || ui.options != null || ui.topRow)) PanelTourRing(tour, ui, targets)
         }
         }
         }
@@ -625,7 +627,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                         onAdded = { tour.note(PanelTourRules.Event.ADD_REMOVE) }, draw = { c -> PanelCellBody(c, close, ui) })
                 }
             }
-            if (tour.running && ui.addAt == null && ui.options == null && !ui.topRow) PanelTourLayer(tour, layout, ui, sheetSide = true, touch = touch,
+            if (tour.running && ui.addAt == null && !ui.addAnywhere && ui.options == null && !ui.topRow) PanelTourLayer(tour, layout, ui, sheetSide = true, touch = touch,
                 targets = targets, onNext = { tourNext(tour, ui, ::startArrange, ::done) },
                 onLeave = { tourLeave(tour, ui, ::cancelLift, ::done) })
         }
@@ -663,7 +665,7 @@ private fun tourNext(tour: PanelTourState, ui: PanelUi, startArrange: () -> Unit
 private fun tourLeave(tour: PanelTourState, ui: PanelUi, cancelLift: () -> Unit, done: () -> Unit) {
     val last = tour.current() == PanelTourRules.Step.DONE
     cancelLift()
-    ui.addAt = null; ui.options = null; ui.topRow = false; ui.preview = null
+    ui.addAt = null; ui.addAnywhere = false; ui.options = null; ui.topRow = false; ui.preview = null
     tour.finish()
     if (last && ui.arranging) done()
 }
@@ -758,7 +760,7 @@ private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, widthPx: Float, 
         GridLayer(geo) {
             if (ui.arranging) {
                 val free = PanelGridRules.free(PanelPage(pageData.name, cells), blocked)
-                val hole = ui.preview?.takeIf { ui.addAt != null }
+                val hole = ui.preview?.takeIf { ui.addAt != null || ui.addAnywhere }
                 for (i in free.indices) if (free[i]) {
                     val spot = Spot(i % PanelGridRules.COLS, i / PanelGridRules.COLS)
                     if (hole != null && hole.covers(spot.col, spot.row)) continue
