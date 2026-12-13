@@ -519,7 +519,7 @@ private fun AddList(ui: PanelUi, layout: PanelLayout, page: Int, spot: Spot?, bl
         }
         // b3z (O-Y6): the controller's way out named beside the title (the bottom screen's full page covers the key line)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PanelWords.ADD_HERE, Modifier.weight(1f), color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
+            Text(if (spot == null) AddWords.TITLE else PanelWords.ADD_HERE, Modifier.weight(1f), color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
             PanelWords.addKeys(app.wayfinder.ui.InputMode.lastWasTouch)?.let {
                 app.wayfinder.ui.GlyphText(it, color = g.textSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
@@ -608,6 +608,7 @@ private const val NOTICE_DIM = 0.55f
 
 /** iiSU fork (part 7): the (+) list's words for a choice that doesn't go on the page in view. */
 internal object AddWords {
+    const val TITLE = "Add"
     const val NEW_PAGE = "On a new page"
     const val NO_ROOM = "No room"
     fun of(where: AddWhere?): String? = when (where) { AddWhere.NEW_PAGE -> NEW_PAGE; AddWhere.NO_ROOM -> NO_ROOM; else -> null }
@@ -636,7 +637,8 @@ private fun AddRealRow(cells: List<PanelCell>, first: FocusRequester?, draw: @Co
                     // the focus stop holds the choice (its own controls stay out of reach); the touch is the layer's on top
                     Box(Modifier.width(w).height(h).pickable(if (i == 0) first else null, title, touch = false) { pick() }) {
                         Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-                            CompositionLocalProvider(LocalCellSize provides c.size, LocalArranging provides true) { draw(c) }
+                            CompositionLocalProvider(LocalCellSize provides c.size, LocalArranging provides true,
+                                LocalSectionTitles provides false) { draw(c) }   // iiSU fork: its caption names it
                         }
                         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { pick() } })
                     }

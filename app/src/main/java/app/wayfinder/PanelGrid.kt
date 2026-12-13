@@ -880,7 +880,7 @@ internal fun PanelCellBody(cell: PanelCell, close: () -> Unit, ui: PanelUi) {
     } }
     // iiSU fork (part 7): a full-width widget under iiSU's section title, as the control center's sections were
     val spec = WidgetCatalog.ALL[cell.name]
-    if (spec != null && SectionTitles.shown(cell.name, cell.size)) Column(fill, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (spec != null && LocalSectionTitles.current && SectionTitles.shown(cell.name, cell.size)) Column(fill, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         app.wayfinder.ui.IisuSectionTitle(widgetIcon(cell.name), spec.title)
         Box(Modifier.fillMaxWidth().weight(1f)) { face() }
     } else face()
@@ -888,8 +888,11 @@ internal fun PanelCellBody(cell: PanelCell, close: () -> Unit, ui: PanelUi) {
 
 /** iiSU fork (part 7): which widgets get iiSU's section title (pure, SectionTitlesTest): the full-width ones, but Screen modes
  *  (its face carries its own) and any a title would crowd ([EXCEPTIONS], from the device pass). */
+/** iiSU fork (part 7): false where a cell is a preview with its own caption (the Add list): no section title there. */
+internal val LocalSectionTitles = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 internal object SectionTitles {
-    private val EXCEPTIONS = emptySet<String>()
+    private val EXCEPTIONS = setOf("temps", "fps")   // device pass 2026-12-13: their numbers and labels clipped under a title
     fun shown(name: String, size: CellSize): Boolean = size.w == PanelGridRules.COLS && name != "screens" && name !in EXCEPTIONS
 }
 
@@ -1000,7 +1003,7 @@ internal object PanelHeaderFit {
 }
 
 /** The least room the readouts and the key line are worth showing in (their words shrink below it). */
-private const val READOUTS_MIN_DP = 160f
+private const val READOUTS_MIN_DP = 220f   // device pass: at 160 the clock was cut ("16")
 private const val KEY_LINE_MIN_DP = 180f
 /** An L1 / R1 badge's width beside the names. */
 private const val PAD_BADGE_DP = 30f
