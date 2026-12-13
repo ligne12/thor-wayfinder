@@ -131,6 +131,8 @@ object IisuLookSource {
     @Volatile private var fontLoaded: androidx.compose.ui.text.font.FontFamily? = null
 
     private const val FILE = "/data/data/com.iisulauncher/files/datastore/launcher_settings.preferences_pb"
+    /** Bytes per read: 60000 chars of base64, under the service's 65535. */
+    private const val PIECE = 45000
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var lastStamp = ""
 
@@ -162,9 +164,20 @@ object IisuLookSource {
                 val stamp = app.wayfinder.PServiceBridge.exec("stat -c %Y-%s-%i $FILE")?.trim().orEmpty()
                 if (stamp.isEmpty()) { log("no iiSU settings"); lastStamp = ""; toSystem(); return@Thread }
                 if (stamp == lastStamp) return@Thread
-                val b64 = app.wayfinder.PServiceBridge.exec("base64 -w 0 $FILE") ?: return@Thread   // -w 0: the service returns the first line only
-                log("read ${b64.length} chars")
-                val bytes = runCatching { java.util.Base64.getMimeDecoder().decode(b64.trim()) }.getOrNull() ?: return@Thread
+                // the service answers 65535 chars at most (iiSU's file passed 48 KB): read in pieces, each one line of base64
+                // (-w 0: the service returns the first line only)
+                val size = stamp.split('-').getOrNull(1)?.toIntOrNull() ?: return@Thread
+                val got = java.io.ByteArrayOutputStream()
+                var piece = 0
+                while (piece * PIECE < size) {
+                    val b64 = app.wayfinder.PServiceBridge.exec("dd if=$FILE bs=$PIECE skip=$piece count=1 2>/dev/null | base64 -w 0") ?: return@Thread
+                    got.write(runCatching { java.util.Base64.getMimeDecoder().decode(b64.trim()) }.getOrNull() ?: return@Thread)
+                    piece++
+                }
+                val bytes = got.toByteArray()
+                log("read ${bytes.size} of $size bytes")
+                // a file replaced between the pieces: read whole at the next look
+                if (bytes.size != size) return@Thread
                 val look = IisuLookParser.parseOrNull(bytes) ?: run { log("not a preferences file (${bytes.size} bytes)"); return@Thread }
                 log("look $look")
                 lastStamp = stamp
