@@ -1,13 +1,10 @@
 package app.wayfinder
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,9 +58,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
@@ -92,6 +88,7 @@ import app.wayfinder.ui.Radii
 import app.wayfinder.ui.Text
 import app.wayfinder.ui.requestAfterLayout
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * 1.5-beta3 (panel rework; 2026-11-28: "it needs to be simple"): the quick panel as pages that fit one
@@ -267,19 +264,6 @@ internal object PageRowFit {
         widths.sum() + gap * (widths.size - 1).coerceAtLeast(0) <= room
 }
 
-/** A swipe on the page area (pure). */
-internal object PanelSwipeRules {
-    /** -1 = the previous page (a swipe to the right), +1 = the next one, 0 = none: a page change at [PanelDims.SWIPE_DP] or
-     *  at [PanelDims.SWIPE_VELOCITY_DPS] in the drag's own direction. */
-    fun page(dxDp: Float, vxDps: Float): Int {
-        if (dxDp == 0f) return 0
-        val dir = if (dxDp < 0) 1 else -1
-        val far = kotlin.math.abs(dxDp) >= PanelDims.SWIPE_DP
-        val fast = kotlin.math.abs(vxDps) >= PanelDims.SWIPE_VELOCITY_DPS && (vxDps < 0) == (dxDp < 0)
-        return if (far || fast) dir else 0
-    }
-}
-
 /** Where a cell is in the grid (its layout id). */
 private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int)
 
@@ -335,6 +319,7 @@ internal class PanelUi {
  * The new panel (SPEC 2): the page row, then the page in view (only its widgets are composed), the pinned Details over the
  * page area, the sheets, Arrange's layers, the guide last.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: () -> Unit, takes: Boolean, sheet: Boolean) {
     val ctx = LocalContext.current
@@ -497,10 +482,23 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
     // b3w (device pass V, C3): A with a widget lifted drops it wherever the focus is ([go]: its release, else only "taken")
     val dropKey by rememberUpdatedState<(Boolean) -> Boolean>({ go ->
         ArrangeKeys.windowTakesA(ui.lift != null, sheetUp()).also { if (it && go) arrange.drop() } })
-    // a swipe on the page area (SPEC 2.4): in Arrange too while nothing is lifted or dragged (a touch's only plain way across);
-    // read when it ends (its gesture outlives this composition's page)
-    val swipe by rememberUpdatedState<(Int) -> Unit>({ dir ->
-        if (!sheetUp() && (!ui.arranging || (ui.lift == null && ui.drag == null))) goPage(page + dir) })
+    // a swipe on the page area (SPEC 2.4): in Arrange too while nothing is lifted or dragged (a touch's only plain way across).
+    // iiSU fork (Thomas: the slide to the next page wasn't smooth): a pager, the page follows the finger. The store's page
+    // stays the truth: L1 / R1, a tab or a carry scroll the pager there; a drag that settles on a page is goPage (the guide,
+    // the focus), a page the pager only passed while the store moved it (R1 pressed twice) is not
+    val canSwipe = !sheetUp() && (!ui.arranging || (ui.lift == null && ui.drag == null))
+    val pager = rememberPagerState(initialPage = page) { pageCount }
+    val settle by rememberUpdatedState<(Int) -> Unit>({ goPage(it) })
+    LaunchedEffect(pager) {
+        var dragged = false
+        launch { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragged = true } }
+        snapshotFlow { pager.isScrollInProgress }.collect { moving ->
+            if (!moving && dragged) { dragged = false; settle(pager.currentPage) }
+        }
+    }
+    LaunchedEffect(page, pageCount) {
+        if (pager.currentPage != page || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(page)
+    }
     DisposableEffect(Unit) {
         PanelKeys.shoulder = { shoulder(it) }
         PanelKeys.start = { startKey() }
@@ -580,8 +578,7 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                         targets = targets)
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)
-                    .onGloballyPositioned { targets[TARGET_PAGE] = it }
-                    .pageSwipe { swipe(it) }) {
+                    .onGloballyPositioned { targets[TARGET_PAGE] = it }) {
                     val density = LocalDensity.current
                     val geo = with(density) {
                         val gap = PanelDims.GAP_DP.dp.toPx()
@@ -589,11 +586,8 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                             PanelGeometry.rowHeight(maxHeight.value).dp.toPx(), gap)
                     }
                     val widthPx = with(density) { maxWidth.toPx() }
-                    AnimatedContent(page, label = "page", transitionSpec = {
-                        val dir = if (targetState > initialState) 1 else -1
-                        slideInHorizontally(tween(PanelDims.PAGE_ANIM_MS)) { it / 5 * dir } togetherWith
-                            slideOutHorizontally(tween(PanelDims.PAGE_ANIM_MS)) { -it / 5 * dir }
-                    }) { p ->
+                    HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = (2 * PanelGeometry.PAD_H).dp,
+                        userScrollEnabled = canSwipe) { p ->
                         val shown = (ui.working ?: PanelPages.layout).let { l -> l.pages.getOrNull(p) }
                         if (shown != null) PageGrid(shown, p, geo, widthPx, ui, arrange, blocked, close, ::req, targets, tour, header)
                     }
@@ -703,37 +697,6 @@ internal class ArrangeActions(
     /** TalkBack's moves: one cell over, saved at once. */
     val stepNow: (String, Int, Int) -> Unit,
 )
-
-/** A horizontal swipe on the page area that no child took (a slider keeps its own drags): the page before or after. */
-private fun Modifier.pageSwipe(onPage: (Int) -> Unit): Modifier = this.pointerInput(Unit) {
-    val slop = viewConfiguration.touchSlop
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var swiping = false
-        var taken = false
-        var last = down.position
-        while (true) {
-            val e = awaitPointerEvent(PointerEventPass.Final)
-            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-            if (!ch.pressed) { last = ch.position; break }
-            if (!swiping && ch.isConsumed) { taken = true }
-            tracker.addPosition(ch.uptimeMillis, ch.position)
-            last = ch.position
-            val d = ch.position - down.position
-            if (!taken && !swiping && kotlin.math.abs(d.x) > slop && kotlin.math.abs(d.x) > kotlin.math.abs(d.y)) swiping = true
-            // swiping: the move is the page's (a tile under the finger no longer takes the tap)
-            if (swiping) ch.consume()
-        }
-        if (swiping && !taken) {
-            val dxDp = (last.x - down.position.x) / density
-            val vxDps = tracker.calculateVelocity().x / density
-            val dir = PanelSwipeRules.page(dxDp, vxDps)
-            if (dir != 0) onPage(dir)
-        }
-    }
-}
 
 /** A grid of whole cells: each child carries its [GridSpot] as its layout id. */
 @Composable

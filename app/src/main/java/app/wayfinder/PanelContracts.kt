@@ -22,8 +22,6 @@ internal object PanelDims {
     const val PAGE_ANIM_MS = 200
     /** b3w (device pass V, C3): how long a lifted widget keeps asking for the focus it lost (a page's slide, twice). */
     const val LIFT_CLAIM_MS = 2L * PAGE_ANIM_MS
-    const val SWIPE_DP = 56
-    const val SWIPE_VELOCITY_DPS = 600
     const val EDGE_DP = 24
     const val EDGE_HOLD_MS = 500L
     const val MAX_ROW_NUMBERS = 2
