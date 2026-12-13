@@ -3362,6 +3362,7 @@ class ForegroundAppService : AccessibilityService() {
         // fix round 12-03f: the first battery check after AppSettings.init (it loads Features): lowWatch reads the sticky
         // reading at once, and before it Features.lights was still its default (on), so Stick lights off got a red flash
         lowWatch()
+        DirectAtFullWatch.start(this)                  // iiSU fork: Direct power once full on the charger
         ControlsStore.init(this)
         buttonEngine = ButtonEngine(buttonHost)  // settings available even if the UI was never opened
         AppConfigStore.init(this)
@@ -3516,6 +3517,7 @@ class ForegroundAppService : AccessibilityService() {
             // killed its linked volume, and its lights — review 2026-09-25)
             LinkedVolume.stop()
             WifiScanGuard.stop()                                         // 1.5-beta4 review: no root look, no moved thread, no Restart once off
+            DirectAtFullWatch.stop(this)                                 // iiSU fork: only here (a newer instance may own it)
             // 1.5-beta4 (D#154): the low battery alert ends first (only here: a newer instance may be running it)
             LightSettings.onLowChanged = null
             app.wayfinder.lights.StickLights.alertOff()
