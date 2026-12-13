@@ -955,6 +955,12 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
             Text(PanelWords.SHOW_ME, color = g.accent, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
         }
+        // Arrange: the clock as a chip, the Top row options (what the line shows)
+        else if (arranging) FocusableGlass(onClick = onTopRow, radius = Radii.Chip, strong = false,
+            modifier = Modifier.semantics { contentDescription = app.wayfinder.ui.tr(PanelWords.TOP_ROW) + ": " + stats.time }) {
+            Text(if (PanelPages.rowClock) stats.time.ifEmpty { PanelWords.CLOCK } else PanelWords.TOP_ROW, color = g.textPrimary,
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+        }
         app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Add, "Add", onAdd)
         // Arrange / Done: one button, the focus fallback (the header requester)
         Box(Modifier.onGloballyPositioned { targets[TARGET_ARRANGE] = it }) {
@@ -970,7 +976,6 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
             app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Close, "Close", close)
         }
     }
-    @Suppress("UNUSED_EXPRESSION") onTopRow
 }
 
 /** iiSU fork (part 7): what the page row gives up for the page names (pure, PanelHeaderFitTest). [roomDp]: the line's width
