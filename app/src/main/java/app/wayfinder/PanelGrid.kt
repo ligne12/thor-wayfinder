@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
@@ -565,7 +568,10 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                         onPage = { if (it != page) { ui.addAt = null; ui.addAnywhere = false; ui.preview = null; ui.options = null }; goPage(it) },
                         onArrange = { if (ui.arranging) done() else startArrange() },
                         onTopRow = { ui.addAt = null; ui.addAnywhere = false; ui.options = null; ui.preview = null; ui.topRow = true },
-                        chip = tour.offered && !tour.running, onChip = { tour.offered = false; tour.begin() }, targets = targets)
+                        chip = tour.offered && !tour.running, onChip = { tour.offered = false; tour.begin() },
+                        // iiSU fork (part 7): the (+) list, one sheet at a time
+                        onAdd = { ui.addAt = null; ui.options = null; ui.topRow = false; ui.preview = null; ui.addAnywhere = true },
+                        targets = targets)
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)
                     .onGloballyPositioned { targets[TARGET_PAGE] = it }
@@ -899,67 +905,97 @@ private const val NOTICE_ALPHA = 0.6f
 @Composable
 private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boolean, touch: Boolean, header: FocusRequester,
                          close: () -> Unit, stats: PanelStats, onPage: (Int) -> Unit, onArrange: () -> Unit,
-                         onTopRow: () -> Unit, chip: Boolean, onChip: () -> Unit,
+                         onTopRow: () -> Unit, chip: Boolean, onChip: () -> Unit, onAdd: () -> Unit,
                          targets: HashMap<String, LayoutCoordinates>) {
     val g = LocalGlass.current
     val ctx = LocalContext.current
     val arranging = ui.arranging
     val pad = !app.wayfinder.ui.InputMode.lastWasTouch && takes
     val count = layout.pages.size
+    // iiSU fork (part 7): one line, the page names first (they never turn into dots): the readouts yield, then Arrange's key
+    // line ([PanelHeaderFit]); then the names scroll. iiSU's round buttons: (+), Arrange (Done while arranging), the compass, close
+    val tabs = pageTabsWidthDp(layout) + (if (pad) 2 * PAD_BADGE_DP + 16f else 0f)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (pad) GlyphText(Say.key(ThorButton.L1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
-        // the names take as much room as the key line in Arrange (final review: at 0.6 two names fell to dots there); TalkBack
-        // turns the page from here
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { targets[TARGET_NAMES] = it }
-            .semantics {
-                if (count > 1) customActions = listOfNotNull(
-                    CustomAccessibilityAction(PanelWords.NEXT_PAGE) { onPage(page + 1); true }.takeIf { page + 1 < count },
-                    CustomAccessibilityAction(PanelWords.PREVIOUS_PAGE) { onPage(page - 1); true }.takeIf { page > 0 })
-            },
-            contentAlignment = Alignment.CenterStart) {
-            PageNamesRow(layout, page, maxWidth.value, onPage)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+            val room = maxWidth.value
+            val adjusting = app.wayfinder.ui.LocalSliderAdjust.current?.on == true
+            val trailing = when {
+                arranging -> PanelHeaderFit.keyLine(room, tabs, KEY_LINE_MIN_DP)
+                adjusting -> PanelHeaderFit.keyLine(room, tabs, KEY_LINE_MIN_DP)
+                else -> PanelHeaderFit.readouts(room, tabs, READOUTS_MIN_DP)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pad) GlyphText(Say.key(ThorButton.L1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
+                // TalkBack turns the page from here
+                Box(Modifier.widthIn(max = (room - (if (pad) 2 * PAD_BADGE_DP + 16f else 0f)).coerceAtLeast(0f).dp)
+                    .onGloballyPositioned { targets[TARGET_NAMES] = it }
+                    .semantics {
+                        if (count > 1) customActions = listOfNotNull(
+                            CustomAccessibilityAction(PanelWords.NEXT_PAGE) { onPage(page + 1); true }.takeIf { page + 1 < count },
+                            CustomAccessibilityAction(PanelWords.PREVIOUS_PAGE) { onPage(page - 1); true }.takeIf { page > 0 })
+                    }) {
+                    PageNamesRow(layout, page, room, onPage)
+                }
+                if (pad) GlyphText(Say.key(ThorButton.R1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
+                if (trailing) Box(Modifier.weight(1f, fill = false)) {
+                    // Arrange's key line, read here (a focus move draws only this row again); the panel's touch
+                    if (arranging) KeyLine(PanelWords.keyLine(touch, ui.lift != null, ui.focused?.startsWith("free:") == true,
+                            ui.focused?.let { ArrangeKeys.hasOptions(it) } == true, onCell = ui.focused != null || ui.lift != null),
+                        Modifier, whole = touch)
+                    // 1.5-beta3 b3zb (T39): while a slider is adjusted (after A), its keys in the numbers' place
+                    else if (adjusting) KeyLine(PanelWords.adjustKeys(adjusting = true), Modifier)
+                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TopNumbers(stats)
+                        if (PanelPages.rowClock) Text(stats.time, color = g.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                }
+            }
         }
-        if (pad) GlyphText(Say.key(ThorButton.R1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
-        // Arrange's key line, read here (a focus move draws only this row again); the panel's touch (final review: a panel
-        // that doesn't take the controller never named its keys)
-        if (arranging) KeyLine(PanelWords.keyLine(touch, ui.lift != null, ui.focused?.startsWith("free:") == true,
-                ui.focused?.let { ArrangeKeys.hasOptions(it) } == true, onCell = ui.focused != null || ui.lift != null),
-            Modifier.weight(1f), whole = touch)
-        // 1.5-beta3 b3zb (T39): while a slider is adjusted (after A), its keys in the numbers' place
-        else if (app.wayfinder.ui.LocalSliderAdjust.current?.on == true) KeyLine(PanelWords.adjustKeys(adjusting = true), Modifier.weight(1f))
-        else TopNumbers(stats)
         if (chip && !arranging) FocusableGlass(onClick = onChip, radius = Radii.Chip, strong = false) {
             Text(PanelWords.SHOW_ME, color = g.accent, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
         }
-        else if (arranging) FocusableGlass(onClick = onTopRow, radius = Radii.Chip, strong = false,
-            modifier = Modifier.semantics { contentDescription = app.wayfinder.ui.tr(PanelWords.TOP_ROW) + ": " + stats.time }) {
-            Text(if (PanelPages.rowClock) stats.time.ifEmpty { PanelWords.CLOCK } else PanelWords.TOP_ROW, color = g.textPrimary,
-                style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-        }
-        else if (PanelPages.rowClock) Text(stats.time, color = g.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Add, "Add", onAdd)
         // Arrange / Done: one button, the focus fallback (the header requester)
         Box(Modifier.onGloballyPositioned { targets[TARGET_ARRANGE] = it }) {
-            FocusableGlass(onClick = onArrange, radius = Radii.Control, focusRequester = header) {
-                if (arranging) Text(PanelWords.DONE, color = g.accent, style = MaterialTheme.typography.labelLarge,
+            if (arranging) FocusableGlass(onClick = onArrange, radius = Radii.Control, focusRequester = header) {
+                Text(PanelWords.DONE, color = g.accent, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                else Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Edit, null, tint = g.textSecondary, modifier = Modifier.size(20.dp))
-                    Text(PanelWords.ARRANGE, color = g.textSecondary, style = MaterialTheme.typography.labelLarge)
-                }
             }
+            else app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Edit, PanelWords.ARRANGE, onArrange, header)
         }
         // the compass and close step aside while arranging (B and the AYN button still close)
         if (!arranging) {
-            FocusableGlass(onClick = { PanelShortcuts.openWayfinder(ctx); close() }, radius = Radii.Control) {
-                Icon(Icons.Rounded.Explore, "Open Wayfinder", tint = g.textSecondary, modifier = Modifier.padding(6.dp).size(22.dp))
-            }
-            FocusableGlass(onClick = close, radius = Radii.Control) {
-                Icon(Icons.Rounded.Close, "Close", tint = g.textSecondary, modifier = Modifier.padding(6.dp).size(22.dp))
-            }
+            app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Explore, "Open Wayfinder", { PanelShortcuts.openWayfinder(ctx); close() })
+            app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Close, "Close", close)
         }
     }
+    @Suppress("UNUSED_EXPRESSION") onTopRow
+}
+
+/** iiSU fork (part 7): what the page row gives up for the page names (pure, PanelHeaderFitTest). [roomDp]: the line's width
+ *  left of the round buttons; [tabsDp]: the names (and L1 / R1) as wide as they draw. True = it shows, or the names scroll. */
+internal object PanelHeaderFit {
+    fun readouts(roomDp: Float, tabsDp: Float, readoutsDp: Float): Boolean = roomDp - tabsDp >= readoutsDp
+    fun keyLine(roomDp: Float, tabsDp: Float, keyLineDp: Float): Boolean = roomDp - tabsDp >= keyLineDp
+    fun tabsScroll(roomDp: Float, tabsDp: Float): Boolean = tabsDp > roomDp
+}
+
+/** The least room the readouts and the key line are worth showing in (their words shrink below it). */
+private const val READOUTS_MIN_DP = 160f
+private const val KEY_LINE_MIN_DP = 180f
+/** An L1 / R1 badge's width beside the names. */
+private const val PAD_BADGE_DP = 30f
+
+/** The page names' width as [PageNamesRow] draws them (dp). */
+@Composable
+private fun pageTabsWidthDp(layout: PanelLayout): Float {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val names = layout.pages.indices.map { PageNames.title(layout, it) }
+    return names.sumOf { n -> with(density) { measurer.measure(app.wayfinder.ui.tr(n), style).size.width.toDp().value.toDouble() } + TAB_PAD_DP * 2 }
+        .toFloat() + TAB_GAP_DP * (names.size - 1).coerceAtLeast(0)
 }
 
 /**
@@ -994,34 +1030,23 @@ private fun KeyLine(line: String, modifier: Modifier, whole: Boolean = false) {
 /** The room between two groups of the key line (they had " · " between them on one line). */
 private const val KEY_GAP_DP = 10
 
-/** One tab per page when they fit ([PageRowFit]), else the page in view's name and a dot per page. */
+/** One tab per page (iiSU fork, part 7: always, never the name and dots); they scroll when wider than [room], the page in
+ *  view brought into sight. */
 @Composable
 private fun PageNamesRow(layout: PanelLayout, page: Int, room: Float, onPage: (Int) -> Unit) {
-    val g = LocalGlass.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val names = layout.pages.indices.map { PageNames.title(layout, it) }
     val widths = names.map { n -> with(density) { measurer.measure(app.wayfinder.ui.tr(n), style).size.width.toDp().value } + TAB_PAD_DP * 2 }
-    if (names.size <= 1 || PageRowFit.showNames(room, widths, TAB_GAP_DP.toFloat())) {
-        Row(horizontalArrangement = Arrangement.spacedBy(TAB_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-            names.forEachIndexed { i, n -> PageTab(n, i == page, i, names.size) { onPage(i) } }
-        }
+    val scrolls = PanelHeaderFit.tabsScroll(room, widths.sum() + TAB_GAP_DP * (names.size - 1).coerceAtLeast(0))
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(page, scrolls) {
+        if (scrolls) scroll.animateScrollTo(with(density) { (widths.take(page).sum() + TAB_GAP_DP * page).dp.roundToPx() })
     }
-    // the name and a dot per page: ONE button, a tap or A goes to the next page (after the last, the first). Final review:
-    // it was plain text, so a touch had no page to tap
-    else FocusableGlass(onClick = { onPage((page + 1) % names.size) }, radius = Radii.Chip, strong = false,
-        modifier = Modifier.semantics {
-            contentDescription = app.wayfinder.ui.tr(names.getOrElse(page) { "" }) + ", " + app.wayfinder.ui.tr(PanelWords.pageOf(page, names.size))
-        }) {
-        Row(Modifier.clearAndSetSemantics { }.padding(horizontal = TAB_PAD_DP.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(names.getOrElse(page) { "" }, color = g.textPrimary, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false))
-            names.indices.forEach { k ->
-                Box(Modifier.size(if (k == page) 8.dp else 6.dp).background(if (k == page) g.accent else g.textTertiary.copy(alpha = 0.5f), CircleShape))
-            }
-        }
+    Row(Modifier.then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(TAB_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+        names.forEachIndexed { i, n -> PageTab(n, i == page, i, names.size) { onPage(i) } }
     }
 }
 
