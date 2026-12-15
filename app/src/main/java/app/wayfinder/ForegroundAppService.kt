@@ -3211,6 +3211,7 @@ class ForegroundAppService : AccessibilityService() {
             ?: run { Thread.sleep(400); run() }
         if (out?.contains("OK") == true) {
             Log.i(TAG, "Clear background apps: $out")
+            RecentsSource.sweepAsync(this, RecentsModel.listed(out, "removed"))   // iiSU fork: their processes too
         } else {
             // No privileged backend: best-effort background-process kill (weak; a
             // no-op against other apps on Android 14+, but harmless).

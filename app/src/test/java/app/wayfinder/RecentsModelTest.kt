@@ -56,4 +56,31 @@ class RecentsModelTest {
         assertEquals(setOf("tracked.a", "shown.b", "home.c"),
             RecentsModel.clearKeep(emptySet(), listOf("tracked.a", "shown.b"), setOf("home.c")))
     }
+
+    @Test fun listed_readsTheToolsAnswer() {
+        val out = "OK removed=2 kept=1 | removed:[com.droiddeck.launcher com.android.settings] kept:[com.iisulauncher]"
+        assertEquals(setOf("com.droiddeck.launcher", "com.android.settings"), RecentsModel.listed(out, "removed"))
+        assertEquals(setOf("com.iisulauncher"), RecentsModel.listed(out, "kept"))
+        assertEquals(emptySet<String>(), RecentsModel.listed("OK killed:[] left:[]", "left"))
+        assertEquals(setOf("app.a"), RecentsModel.listed("OK removed:[? app.a a;reboot]", "removed"))   // only names reach the shell
+        assertEquals(emptySet<String>(), RecentsModel.listed("ERR activity_task unavailable", "removed"))
+        assertEquals(emptySet<String>(), RecentsModel.listed(null, "removed"))
+    }
+
+    @Test fun sweepable_onlyWhatIsClosedAndAtRest() {
+        val closed = setOf("steam.deck", "music.app", "game.again", "gone.app")
+        // at work (DroidDeck ending its Steam session, music playing): not yet; opened again meanwhile: never
+        assertEquals(setOf("gone.app"), RecentsModel.sweepable(closed, open = setOf("game.again"), busy = setOf("steam.deck", "music.app", "other.app")))
+        assertEquals(setOf("steam.deck", "gone.app"), RecentsModel.sweepable(closed, open = setOf("game.again"), busy = setOf("music.app")))
+        assertEquals(emptySet<String>(), RecentsModel.sweepable(emptySet(), emptySet(), setOf("x.y")))
+    }
+
+    @Test fun runsElsewhere_notAnAppThatOnlyShowsItsPanelThere() {
+        val tasks = listOf(t(1, "steam.deck", 5, d = 0), t(2, "both.app", 6, d = 0), t(3, "both.app", 7, d = 4), t(4, "game.below", 8, d = 4))
+        // DroidDeck's game on the top screen puts its panel on the bottom one: "Clear all" on top kept it
+        assertEquals(listOf("both.app", "game.below"), RecentsModel.runsElsewhere(listOf("steam.deck", "both.app", "game.below"), tasks, here = 0))
+        // no task listed for it (list not read, or lagging): no proof, kept
+        assertEquals(listOf("un.known"), RecentsModel.runsElsewhere(listOf("un.known"), tasks, here = 0))
+        assertEquals(listOf("steam.deck"), RecentsModel.runsElsewhere(listOf("steam.deck"), emptyList(), here = 0))
+    }
 }

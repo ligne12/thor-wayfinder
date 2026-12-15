@@ -255,7 +255,7 @@ object RecentsScreen {
         val rest = cards
         selectedId = rest.getOrNull(i.coerceAtMost(rest.lastIndex))?.taskId ?: -1
         RecentsSource.forget(t.taskId)
-        val remove = { PServiceBridge.exec("am stack remove ${t.taskId}") }
+        val remove = { PServiceBridge.exec("am stack remove ${t.taskId}"); RecentsSource.sweepAsync(s, setOf(t.pkg)) }
         if (rest.isEmpty()) leaveVia { remove(); goHome(s, here) }   // the last card: its home, once it is gone
         else bg { remove() }
     }
@@ -269,10 +269,12 @@ object RecentsScreen {
     fun clearAll() {
         val s = service ?: return
         val here = shownOn ?: return
-        val keep = RecentsModel.clearKeep(AppSettings.recentsLocked, otherScreenApps(), always).joinToString(",")
+        val elsewhere = RecentsModel.runsElsewhere(otherScreenApps(), RecentsSource.tasks.orEmpty(), here)
+        val keep = RecentsModel.clearKeep(AppSettings.recentsLocked, elsewhere, always).joinToString(",")
         leaveVia {
             // the tool ends the swipe's animation itself (one root call less than [goHome]: the home comes sooner)
-            PServiceBridge.runEntryPoint(s, "RecentsTool", keep); PServiceBridge.goHomeOnDisplay(here, animate = false)
+            val out = PServiceBridge.runEntryPoint(s, "RecentsTool", keep); PServiceBridge.goHomeOnDisplay(here, animate = false)
+            RecentsSource.sweepAsync(s, RecentsModel.listed(out, "removed"))
             main.post { RecentsSource.refreshAsync(s) }   // the next open starts from what is left
         }
     }

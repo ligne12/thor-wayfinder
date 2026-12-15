@@ -42,4 +42,24 @@ object RecentsModel {
     /** What "Clear all" keeps: the locked apps, every app seen on the other screen, and [always] (the homes, Wayfinder). */
     fun clearKeep(locked: Set<String>, otherScreenApps: Collection<String>, always: Set<String>): Set<String> =
         locked + always + otherScreenApps
+
+    /**
+     * Of the apps [seen] on the other screen, those that run there. One whose tasks are all on this screen ([here]) only puts a
+     * window there (DroidDeck's panel under its game): kept as "the other screen's app", it could not be cleared. No task listed
+     * for it: no proof, it stays.
+     */
+    fun runsElsewhere(seen: Collection<String>, tasks: List<RecentTask>, here: Int): List<String> =
+        seen.filter { p -> tasks.filter { it.pkg == p }.let { own -> own.isEmpty() || own.any { it.display != here } } }
+
+    /** The packages [RecentsTool] lists under [key] in its answer (`OK … | removed:[a b] kept:[c]`); none if it failed. */
+    fun listed(out: String?, key: String): Set<String> {
+        if (out?.startsWith("OK") != true) return emptySet()
+        return Regex("$key:\\[([^\\]]*)]").find(out)?.groupValues?.get(1).orEmpty().split(' ').filter { PKG.matches(it) && '.' in it }.toSet()
+    }
+
+    /**
+     * The [closed] apps whose leftover processes can go: not opened again ([open]: a task), nothing of theirs still at work
+     * ([busy]: music, a download, DroidDeck ending its Steam session — it uploads the saves, ~8 s).
+     */
+    fun sweepable(closed: Set<String>, open: Set<String>, busy: Set<String>): Set<String> = closed - open - busy
 }

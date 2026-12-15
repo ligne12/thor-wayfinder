@@ -28,6 +28,7 @@ object RecentsTool {
             "shot" -> return try { shot(args[1].toInt(), java.io.File(args[2])) } catch (t: Throwable) { fail(chain(t)) }
             "open" -> return try { open(args[1].toInt(), args[2].toInt()) } catch (t: Throwable) { fail(chain(t)) }
             "cancel" -> return try { cancelGesture() } catch (t: Throwable) { fail(chain(t)) }
+            "sweep" -> return try { sweep(args[1].split(",").filter { it.isNotEmpty() }.toSet()) } catch (t: Throwable) { fail(chain(t)) }
         }
         val keep = (args.getOrNull(0) ?: "")
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toHashSet()
@@ -177,6 +178,29 @@ object RecentsTool {
         val out = java.io.File(dir, "shot.jpg")
         src.copyTo(out, overwrite = true); out.setReadable(true, false)
         println("OK"); halt(0)
+    }
+
+    /**
+     * `sweep <pkgs>`: what closing a task leaves behind (its card gone, its processes cached — with the native ones they
+     * started: DroidDeck's Steam kept 1.9 GB and 4 threads of shader work). Android's own background kill, never a force-stop:
+     * that one also cuts an app's notifications and alarms until it is opened again. Prints those that still had a process:
+     * look again later ([RecentsSource.sweepAsync]).
+     */
+    private fun sweep(closed: Set<String>) {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+            .invoke(null, "activity") as? IBinder ?: return fail("activity unavailable")
+        val am = Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        val kill = am.javaClass.methods.firstOrNull { it.name == "killBackgroundProcesses" && it.parameterTypes.size == 2 }
+            ?: return fail("killBackgroundProcesses not found; " + sig(am, "kill"))
+        val running = (am.javaClass.getMethod("getRunningAppProcesses").invoke(am) as? List<*>).orEmpty()
+            .filterIsInstance<ActivityManager.RunningAppProcessInfo>()
+        val open = recentTasks().mapNotNull { t -> t.baseActivity?.packageName ?: t.topActivity?.packageName ?: t.baseIntent?.component?.packageName }.toSet()
+        val busy = running.filter { it.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE }.flatMap { it.pkgList.orEmpty().toList() }.toSet()
+        val alive = running.flatMap { it.pkgList.orEmpty().toList() }.toSet()
+        val killed = RecentsModel.sweepable(closed, open, busy) intersect alive
+        for (p in killed) kill.invoke(am, p, 0)
+        println("OK killed:[${killed.joinToString(" ")}] left:[${((closed - open) intersect alive).joinToString(" ")}]")
+        halt(0)
     }
 
     private fun sig(obj: Any, needle: String): String =

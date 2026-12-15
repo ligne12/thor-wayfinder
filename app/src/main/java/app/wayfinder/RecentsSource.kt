@@ -41,6 +41,28 @@ object RecentsSource {
         }.apply { isDaemon = true; name = "recents-list" }.start()
     }
 
+    /** Waits before each look at the closed apps, about 50 s in all: DroidDeck ends its Steam session (cloud saves) first. */
+    private val SWEEP_WAITS = longArrayOf(2_000, 6_000, 8_000, 14_000, 20_000)
+
+    /** Ends what the [closed] apps left running, once they are at rest ([RecentsTool]'s sweep mode). Off the main thread. */
+    fun sweepAsync(ctx: Context, closed: Set<String>) {
+        if (closed.isEmpty()) return
+        val app = ctx.applicationContext
+        Thread {
+            var left = closed
+            for (wait in SWEEP_WAITS) {
+                Thread.sleep(wait)
+                val csv = left.joinToString(",")
+                val out = if (PServiceBridge.isAvailable()) PServiceBridge.runEntryPoint(app, "RecentsTool", "sweep", csv)
+                    else if (RootHelper.isAvailable()) RootHelper.runEntryPoint(app, "RecentsTool", "sweep", csv) else return@Thread
+                android.util.Log.i("ThorRecents", "sweep: $out")
+                if (out?.startsWith("OK") != true) continue   // the bridge was busy: the next look
+                left = RecentsModel.listed(out, "left")
+                if (left.isEmpty()) return@Thread
+            }
+        }.apply { isDaemon = true; name = "recents-sweep" }.start()
+    }
+
     /** A card just closed: out of the list at once (the next open would show it until the list is read again). Main thread. */
     fun forget(taskId: Int) { tasks = tasks?.filter { it.taskId != taskId } }
 
