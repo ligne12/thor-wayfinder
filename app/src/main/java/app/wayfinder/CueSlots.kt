@@ -23,10 +23,17 @@ enum class CueKind { PILL, TIP, HELD }
 /** A held list's token. [maxMs]: never on screen longer (a missed release). Critique K12: one list per controller — its
  *  [key] carries the controller, so one's release never hides another's (two held lists on one screen stack). */
 enum class Held(val maxMs: Long) {
-    CHORDS(8000), SHIFT(8000), RECENTS(5000);
+    CHORDS(8000), SHIFT(8000), RECENTS(5000),
+    /** b19 (MORE-D21): Hints & pop-ups' Show it, a hint shown before it is chosen. Its own key: Recents' exit and a combo's
+     *  release never take it down, and it never hides a real list (one held meanwhile covers it). Its time is the hint's own
+     *  ([Overlays.held]'s limitMs), never more than this. */
+    PREVIEW(7000);
     /** [src]: the controller, as its presses count (0: the Thor, or a list about no controller — Recents). */
     fun key(src: Int = 0) = "$name@$src"
 }
+
+/** b19 (MORE-D21): the hint a Show it button shows ([ForegroundAppService.showPreview]): the Recents line or the combo list. */
+enum class HintPreview { RECENTS, COMBOS }
 
 sealed class CueContent {
     data class Line(val text: String) : CueContent()
@@ -34,7 +41,10 @@ sealed class CueContent {
      *  4 bottom right; [compact] one slim row (Recents). Build 18 (E12): [footer] rows under the cells, as wide as the table
      *  (wrapped there — a long cell among the others widened its column and folded the list into one tall column). */
     data class Table(val title: List<String>, val cells: List<Pair<String, String>>, val at: Int = 0,
-                     val compact: Boolean = false, val footer: List<Pair<String, String>> = emptyList()) : CueContent()
+                     val compact: Boolean = false, val footer: List<Pair<String, String>> = emptyList(),
+                     /** 1.5-beta3 step M (F27): non-null = the combo list (its look and See-through, Hints & pop-ups): each
+                      *  cell's action (its icon in the Cards look), null for a line that is no combo's ("keep holding"). */
+                     val actions: List<ThorAction?>? = null) : CueContent()
     /** Everything it says, for its reading time. */
     fun words(): String = when (this) {
         is Line -> text
@@ -62,12 +72,14 @@ data class CueSpot(val at: Int, val yDp: Int, val enterDp: Int) {
         /** A table where it asks ([CueContent.Table.at]; bottom corners above Recents' own row of buttons, a slim one hugging
          *  the top edge). A pill: on the companion's screen under its cards; from a Wayfinder window ([Cue.fromWindow]) at the
          *  bottom centre, sliding up — top centre it covered the Hub's Search and Ko-fi, Game controls' title and face pills;
-         *  over a game (any other origin) top centre, as before. */
-        fun of(content: CueContent, fromWindow: Boolean, underCompanion: Boolean): CueSpot = when (content) {
+         *  over a game (any other origin) top centre, as before. 1.5-beta3 dfix (HUB-180): [overWindow], a Wayfinder window
+         *  in front on the pill's screen, counts as from it: a combo's pill over the Hub ("Controller on the top screen")
+         *  sat at the top centre on the Ko-fi button. */
+        fun of(content: CueContent, fromWindow: Boolean, underCompanion: Boolean, overWindow: Boolean = false): CueSpot = when (content) {
             is CueContent.Table -> CueSpot(content.at, if (content.at >= 3) 96 else if (content.compact) 6 else 22, -8)
             is CueContent.Line -> when {
                 underCompanion -> CueSpot(0, COMPANION_HEADER_DP, -8)
-                fromWindow -> CueSpot(5, WINDOW_PILL_DP, 8)
+                fromWindow || overWindow -> CueSpot(5, WINDOW_PILL_DP, 8)
                 else -> CueSpot(0, 22, -8)
             }
         }

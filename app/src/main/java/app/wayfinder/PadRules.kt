@@ -86,9 +86,11 @@ object PadRules {
     // ── one spelling of a controller's own controls (X8) ──
 
     /** The engine's token order — build 15's own-controls order (ExtCtl.tokens), extended: a moved entry comes out byte for
-     *  byte as build 15 sent it, and one profile always sends one line (PadRemap.fire's JSON order no longer changes it). */
-    private val ORDER = listOf("L", "k", "f", "tr", "sw", "dl", "il", "ir", "xl", "xr", "td", "dzl", "dzr", "ozl", "cvl", "ozr", "cvr",
-        "tlo", "thi", "sh", "apl", "apr", "bg")
+     *  byte as build 15 sent it, and one profile always sends one line (PadRemap.fire's JSON order no longer changes it).
+     *  b19 (GitHub #96): "ms" in the swap's place (PadRemap.engineTokens). Every name fx/wfmap.h's wf_parse knows is here
+     *  (PadRulesTest reads the engine's source for it), else a controller's line would keep it out of order at its end. */
+    internal val ORDER = listOf("L", "k", "f", "tr", "sw", "ms", "dl", "il", "ir", "xl", "xr", "td", "dzl", "dzr", "ozl", "cvl", "ozr", "cvr",
+        "tlo", "thi", "sh", "apl", "apr", "bg", "tp")
     private val DEC = Regex("^[1-9][0-9]{0,8}$")
     private val HEX = Regex("^0x[0-9a-fA-F]{1,8}$")
     /** A number as wf_parse reads it (strtol base 0) — hex "0x…" or plain decimal; null for anything else, a leading 0 too
@@ -286,8 +288,8 @@ object PadRules {
             val b = by[s]
             when {
                 d == WAYFINDER -> when {
-                    b == null -> notes += "k${hex(s)}: the Thor's job on a part the Thor hasn't — itself"
-                    thor == null -> notes += "k${hex(s)}: the Thor's job in every game — itself"
+                    b == null -> notes += "k${hex(s)}: the Thor's job on a part the Thor hasn't (itself)"
+                    thor == null -> notes += "k${hex(s)}: the Thor's job in every game (itself)"
                     else -> { thor.buttons[b]?.let { buttons[b] = it }; thor.fire[b]?.let { fire[b] = it }; thor.alt[b]?.let { alt[b] = it }; theThors += b }
                 }
                 b != null && (d == 0xffff || by[d] != null) -> buttons[b] = if (d == 0xffff) RemapTarget.None else RemapTarget.Button(by[d]!!)
@@ -327,7 +329,7 @@ object PadRules {
                     else {
                         // its shift layer's jobs were the Thor's (ExtEngine fell back to them): a copy when it's the same button
                         r = r.copy(shift = b, shifted = thor?.takeIf { it.shift == b }?.shifted.orEmpty())
-                        if (thor?.shift != b) notes += "$t: the Thor's shift button differs here — no jobs with it held"
+                        if (thor?.shift != b) notes += "$t: the Thor's shift button differs here, no jobs with it held"
                     }
                 }
                 "apl", "apr" -> {
@@ -339,7 +341,7 @@ object PadRules {
             }
         }
         // a part given the Thor's job that the copy no longer gives the app: its reader runs it now (same effect, other bytes)
-        for (b in theThors) if (!r.byApp(b)) notes += "${b.name}: the Thor's job there is ${buttons[b]?.token() ?: "itself"} — run by its reader"
+        for (b in theThors) if (!r.byApp(b)) notes += "${b.name}: the Thor's job there is ${buttons[b]?.token() ?: "itself"}, run by its reader"
         val cfg = AppConfig(face = c.face, remap = r.takeIf { !it.isEmpty }, backToGame = bg)
         if (notes.isEmpty() && ownSpec(cfg) != spec) notes += "spelled differently"
         return Legacy(cfg, notes)

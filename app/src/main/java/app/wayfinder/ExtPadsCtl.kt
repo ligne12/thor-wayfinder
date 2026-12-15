@@ -33,7 +33,8 @@ object ExtPadsCtl {
         @Volatile var charging = false
         @Volatile var profileRefused = false
         @Volatile var rumbles = false     // wfhid's "U 1"
-        /** dev build 15 (C4): its controller went away ("S 0") — its pad stays, at rest, its place kept 30 minutes. */
+        /** dev build 15 (C4): its controller went away ("S 0") — its pad stays, at rest, its place kept 30 minutes (1.5-beta3
+         *  b3zb: or as [keepPlace] says). */
         @Volatile var away = false
         /** dev build 16 (theme F): just connected — not a reader the helper only tells again (an app or helper restart,
          *  "Z - R"), nor one made again at once: its first player number shows the ready pill ([PadPill.READY]), once. */
@@ -179,6 +180,7 @@ object ExtPadsCtl {
     fun setThorNamed(ctx: Context, on: Boolean) {
         init(ctx); prefs?.edit()?.putBoolean("thor_named", on)?.apply()
         InputMonitor.send("G name ${if (on) 1 else 0}")
+        version.intValue++                                       // step C review: the "What games see" strips say the new name
     }
 
     fun savedMap(ctx: Context, key: String, sideways: Boolean = false): String? {
@@ -200,6 +202,28 @@ object ExtPadsCtl {
         init(ctx); prefs?.edit()?.apply { if (on) remove("homeg_$key") else putBoolean("homeg_$key", true) }?.apply()
         InputMonitor.send("E home $key ${if (on) 1 else 0}")
         version.intValue++                                       // review H-STATUS-STALE-HOME: its page's header, its stand-ins, the words follow
+    }
+    /** b19 (H7, ps-F9): [key]'s Home role ([ExtRules.homeRole]): Home (the default), Game + combos or Game only. [homeIsThors]
+     *  keeps meaning "its Home holds Wayfinder's combos": true for Home and Game + combos, so every older caller stays right. */
+    internal fun homeRole(ctx: Context, key: String): ExtRules.HomeRole {
+        init(ctx)
+        val pr = prefs ?: return ExtRules.HomeRole.HOME
+        val all = mapOf("homeg_$key" to pr.getBoolean("homeg_$key", false), "homet_$key" to pr.getBoolean("homet_$key", false))
+        return ExtRules.homeRole(all, key, pads.values.firstOrNull { it.key == key }?.mapping)
+    }
+    /** b19 (H7): its page's choice. Game only is today's switch off ("homeg_", "E home <key> 0"); Home and Game + combos are
+     *  its switch on, Game + combos with "homet_" too. Nothing new goes to its reader: the app decides where a tap goes. */
+    internal fun setHomeRole(ctx: Context, key: String, role: ExtRules.HomeRole) {
+        init(ctx)
+        prefs?.edit()?.apply { if (role == ExtRules.HomeRole.SPLIT) putBoolean("homet_$key", true) else remove("homet_$key") }?.apply()
+        setHomeIsThors(ctx, key, role != ExtRules.HomeRole.GAME)
+    }
+    /** b19 (H7): at a Home press of controller [src] (its source as its keys count: > 0, its own pad), whether its tap goes to
+     *  the game ([ExtRules.homeTapToGame]). [wayfinderOnTop] / [tour]: a Wayfinder window or the tour has the controller. */
+    fun homeTapsToGame(ctx: Context, src: Int, wayfinderOnTop: Boolean, tour: Boolean): Boolean {
+        if (src <= 0) return false
+        val pad = pads["hidraw${src - 1}"]?.takeIf { it.key.isNotEmpty() } ?: return false
+        return ExtRules.homeTapToGame(homeRole(ctx, pad.key), ExtRules.ownHome(pad.mapping), canPress(src), wayfinderOnTop, tour)
     }
 
     /** Build 18 review (C): the controller being set up (its key; null: none) — learning, its presses answer the wizard and
@@ -244,13 +268,25 @@ object ExtPadsCtl {
         val style = appCtx?.let { padStyle(it, key) } ?: ButtonNames.thorStyle
         return PadLook(kind.print ?: style, outXbox(key), kind, pad?.pid?.toIntOrNull(16) ?: ControllerKind.pidOfKey(key),
             sideways = pad?.sideways == true && kind.single, noHome = pad?.noHome == true,
-            back = pad?.let { ownSpareName(it, "BK") }, ayn = pad?.let { ownSpareName(it, "AY") })
+            back = pad?.let { ownSpareName(it, "BK") }, ayn = pad?.let { ownSpareName(it, "AY") }, home = pad?.let { movedHome(it) })
     }
     /** Build 18 (A15): the name of [pad]'s own button that its mapping gives [target] ("BK" Back, "AY" AYN) — as [spares]'
      *  Own reads it (its field's [Vocab.spareName]); null = none of its own, or a field without a known name ([spares] says
      *  "its own button" there: in a combo the job's name, "Back", reads better). */
     private fun ownSpareName(pad: Pad, target: String): String? = ExtRules.mapTargets(pad.mapping)[target]?.let { f ->
-        runCatching { pad.fields.firstOrNull { it.idx == f } }.getOrNull()?.let { Vocab.spareName(it.page, it.usage) }
+        runCatching { pad.fields.firstOrNull { it.idx == f } }.getOrNull()?.let { Vocab.spareName(it.page, it.usage, pad.kind) }
+    }
+    /** 1.5-beta2 (GitHub #137): the name of the button [pad]'s mapping moved Home to ("touchpad click" after its PS took Back);
+     *  null = Home on its own Home button, or a field without a known name (fix round b4i: a numbered button too, unless
+     *  the pad's own Home field is another one: [Vocab.movedHomeName]). */
+    private fun movedHome(pad: Pad): String? = ExtRules.mapTargets(pad.mapping)["HO"]?.let { f ->
+        runCatching {
+            val kind = pad.kind
+            val fields = pad.fields.toList()
+            fields.firstOrNull { it.idx == f }?.let { h ->
+                Vocab.movedHomeName(h.page, h.usage, kind, fields.any { it.idx != f && Vocab.homeField(it.page, it.usage, kind) })
+            }
+        }.getOrNull()
     }
     /** Game controls' header on its tab: the positions it has in [gameKey] without a face of its own there. */
     fun usualXbox(key: String, gameKey: String): Boolean {
@@ -270,6 +306,13 @@ object ExtPadsCtl {
     fun liveKeyOfSrc(src: Int): String? = pads["hidraw${src - 1}"]?.takeIf { !it.away }?.key?.takeIf { it.isNotEmpty() }
     /** dev build 18f: [seatPad] is the docked one (the Thor's own buttons are off) — false: by its switch, merged. */
     val seatDocked: Boolean get() = dockedPad() != null
+    /** 1.5-beta4 (item 6, H8 (i) a): the docked controller's face of its own choosing (Nintendo, Xbox or PlayStation,
+     *  [FaceRules.ownWhenDocked]); null = none docked, or Automatic / Like the Thor (the Thor's face). The copy's profile
+     *  carries it ([FaceRules.dockedCopy]); the rename way's reader sends it. */
+    fun dockedOwnFace(): FaceStyle? {
+        val key = dockedPad()?.key?.takeIf { it.isNotEmpty() } ?: return null
+        return appCtx?.let { FaceRules.ownWhenDocked(faceChoice(it, key)) }
+    }
     /** dev build 17 (review G-ENG-1): the controller playing as the Thor's own reader, as a raw source ([press]) — only while
      *  its keys count as the Thor's (it feeds the copy, or plays under the Thor's name); null otherwise. dev build 18f: by its
      *  switch too ([seatPad]). */
@@ -361,15 +404,32 @@ object ExtPadsCtl {
         InputMonitor.send("E combine ${if (on) 1 else 0}")
     }
 
+    /** 1.5-beta3 b3zb (T16, 2026-11-29): "Keep a player's place" (Settings for every controller) — how long a controller
+     *  that goes away keeps its player place: [KeepPlace.MINUTES] ([ExtPads.IDLE_MS], the default), until the game it was
+     *  playing closes, or not at all. Stored "keep_away" = [KeepPlace.pref] ("game" / "none"), absent = the default; the
+     *  helper decides ([ExtRules.awayGoes]), told "E keep" here and by [apply]. */
+    fun keepPlace(ctx: Context): KeepPlace { init(ctx); return KeepPlace.ofPref(prefs?.getString("keep_away", null)) }
+    fun setKeepPlace(ctx: Context, k: KeepPlace) {
+        init(ctx)
+        prefs?.edit()?.apply { val v = k.pref; if (v == null) remove("keep_away") else putString("keep_away", v) }?.apply()
+        InputMonitor.send(ExtRules.keepLine(k))
+        version.intValue++                                      // the away rows and pages say the new keep
+    }
+
     /** Aim with motion: stick (0 off · 1 left · 2 right), sensitivity 1..50, flags (1 invert x · 2 invert y · 4 swap).
      *  dev build 16 (WP4): a data class — its page's value ([gyro]) or one game's / app's ([gyroFor], critique M4). */
-    data class Gyro(val stick: Int = 0, val sens: Int = 10, val flags: Int = 0) {
+    /** Aim with motion's sensitivity: its range and the value before any change; 1.5-beta3 step H0 (HELP_OVERHAUL_PLAN 2.4): a named constant, so the help text reads it (never typed). */
+    const val GYRO_MIN = 1
+    const val GYRO_MAX = 50
+    const val GYRO_DEFAULT = 10
+    data class Gyro(val stick: Int = 0, val sens: Int = GYRO_DEFAULT, val flags: Int = 0) {
         /** As stored ("gyro_<key>") and sent ("E gyro <key> <wire>"). */
         val wire get() = "$stick $sens $flags"
         companion object {
-            /** A stored "stick sens flags", clamped; null = none, or not three numbers. */
-            fun parse(s: String?): Gyro? = s?.split(' ')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 3 }
-                ?.let { v -> Gyro(v[0].coerceIn(0, 2), v[1].coerceIn(1, 50), v[2].coerceIn(0, 7)) }
+            /** A stored "stick sens flags", clamped; null = none, or not three numbers. 1.5-beta3 (CTL-078): every word must be
+             *  a number ("1 x 25 3" dropped its "x" and read as 1 25 3): the words are counted before any is read. */
+            fun parse(s: String?): Gyro? = s?.split(' ')?.map { it.toIntOrNull() }?.takeIf { it.size == 3 && null !in it }
+                ?.filterNotNull()?.let { v -> Gyro(v[0].coerceIn(0, 2), v[1].coerceIn(GYRO_MIN, GYRO_MAX), v[2].coerceIn(0, 7)) }
         }
     }
     /** Its page's motion aim (every app, every game without its own). */
@@ -417,18 +477,18 @@ object ExtPadsCtl {
             ?: if (extFirst(ctx)) listOf("*", "thor") else listOf("thor", "*")
     }
     /** The order as the page shows it: the Thor and the controllers connected now (the others keep their place). */
-    fun orderList(ctx: Context): List<String> {
-        val r = rank(ctx)
-        val keys = byPlayer().map { it.key }      // dev build 16 (WP7): the one player order (keyed, distinct)
-        val out = ArrayList<String>()
-        val others = keys.filter { it !in r }
-        val withStar = if ("*" in r) r else r.indexOf("thor").let { t -> if (t > 0) r.subList(0, t) + "*" + r.subList(t, r.size) else r + "*" }
-        for (t in withStar) when (t) {
-            "thor" -> out += "thor"
-            "*" -> out += others
-            else -> if (t in keys) out += t
-        }
-        return out.distinct()
+    fun orderList(ctx: Context): List<String> =
+        ReadyRules.expand(rank(ctx), byPlayer().map { it.key })      // dev build 16 (WP7): the one player order (keyed, distinct)
+    /** D-pass CTL-130: the ready pill's player number — [Pad.number], or 0 (left out) when the order the helper was sent
+     *  ([sentRank]: a game's own choice included) puts this controller at another place: the order is about to be made again
+     *  and its own pill says the new number ("WFT DualSense ready · player 2" came a second before "player 1. The Thor is
+     *  player 2"). The same place every row reads ([playerNo]: the controller playing as the Thor's left out, away ones after
+     *  the Thor). */
+    private fun readyNumber(ctx: Context, pad: Pad): Int {
+        val r = sentRank?.split(',')?.filter { it.isNotEmpty() }?.takeIf { "thor" in it } ?: rank(ctx)
+        val shown = awayAfterThor(ControllerRules.shownOrder(ReadyRules.expand(r, byPlayer().map { it.key }),
+            seatPad()?.takeIf { !seatDocked }?.key))
+        return ReadyRules.player(pad.key, pad.number, shown, layerOff = order == "nolayer")
     }
     /** dev build 18f (review): [orderList] as games number it — without the controller playing as the Thor's by its switch
      *  (undocked: its own controller is hidden, its number is the copy's). The order card, the Thor's row and the Thor's
@@ -519,7 +579,9 @@ object ExtPadsCtl {
         val docked = seatPad()?.key                             // dev build 18f: by its switch too — the Thor's controls
         for (p in pads.values.filter { it.key.isNotEmpty() }) {
             val k = p.key
-            val src = PadControls.resolve(ctx, gameKey, k, docked = k == docked)
+            // 1.5-beta4 (item 8, H9 iv a): Mouse mode on, every controller plays the Thor's controls (Mouse mode's), its own
+            // controls back once it ends ([ForegroundAppService]'s toggle calls this again)
+            val src = if (MouseMode.on) PadSource.Thor else PadControls.resolve(ctx, gameKey, k, docked = k == docked)
             // ExtEngine: its own keys / macros / mouse sticks; plain: nothing of the Thor's either; else the Thor's
             when (src) {
                 is PadSource.Own -> ownRemaps[srcOf(p.node)] = PadProfiles.get(src.key).remap ?: PadRemap()
@@ -597,6 +659,7 @@ object ExtPadsCtl {
         // on, a reader that just started waits for the app's word on its seat ([adoptKindSettings], the "K" line)
         InputMonitor.send(ExtRules.seatNewLine(prefs?.all.orEmpty()))
         InputMonitor.send("E combine ${if (combine(ctx)) 1 else 0}")
+        InputMonitor.send(ExtRules.keepLine(keepPlace(ctx)))         // 1.5-beta3 b3zb (T16): always said, as "E combine"
         sentOrder = null; sentRank = null; follow(ctx, lastKey)
         sentProfile?.let { InputMonitor.send("E prof $it".trimEnd()) }
         refreshOwn(ctx)                                          // the connected ones: their real state, where it differs
@@ -699,17 +762,18 @@ object ExtPadsCtl {
     fun standsIn(ctx: Context, src: Int, b: ThorButton): Boolean =
         standInsOf(ctx, src)?.let { if (b == ThorButton.BACK) it.back else b == ThorButton.AYN && it.ayn } == true
     /** Its Back and its AYN button — for its page, its status, the tour. */
-    data class Spares(val back: Say.Spare, val ayn: Say.Spare)
+    data class Spares(val back: Say.Spare, val ayn: Say.Spare, val home: String? = null)   // home: 1.5-beta2 (#137), [movedHome]
     fun spares(ctx: Context, pad: Pad): Spares {
         val t = ExtRules.mapTargets(pad.mapping)
         fun own(target: String): Say.Spare? = t[target]?.let { f ->
             val field = runCatching { pad.fields.firstOrNull { it.idx == f } }.getOrNull()
-            Say.Spare.Own(field?.let { Vocab.spareName(it.page, it.usage) } ?: "its own button")
+            Say.Spare.Own(field?.let { Vocab.spareName(it.page, it.usage, pad.kind) } ?: "its own button")
         }
         val si = ExtRules.standIns(pad.mapping, homeIsThors(ctx, pad.key))
         return Spares(
             own("BK") ?: if (si.back) Say.Spare.StandIn(Trigger(ThorButton.SELECT, modifier = ThorButton.HOME)) else Say.Spare.None,
-            own("AY") ?: if (si.ayn) Say.Spare.StandIn(Trigger(ThorButton.START, modifier = ThorButton.HOME)) else Say.Spare.None)
+            own("AY") ?: if (si.ayn) Say.Spare.StandIn(Trigger(ThorButton.START, modifier = ThorButton.HOME)) else Say.Spare.None,
+            movedHome(pad))
     }
     /** dev build 18f (review): [pad]'s Back is its touchpad's press ([ExtRules.backIsTouchClick]) — the touchpad card's words. */
     fun backIsTouchClick(pad: Pad): Boolean = ExtRules.backIsTouchClick(pad.mapping) { f ->
@@ -751,7 +815,7 @@ object ExtPadsCtl {
                     return
                 }
                 val combo = if (homeIsThors(c, pad.key)) Say.combo(ThorAction.GAME_CONTROLS, padLook(pad.key), gameKey) else null
-                Overlays.pill(Say.ready(name, pad.number, combo), CueOrigin.Pad(pad.key))
+                Overlays.pill(Say.ready(name, readyNumber(c, pad), combo), CueOrigin.Pad(pad.key))
             }
             // dev build 17 (theme G): its Home + Back held 5 s — its own controls off, in its names ("PS + touchpad click")
             PadPill.MUTED -> {
@@ -790,7 +854,7 @@ object ExtPadsCtl {
             e.putBoolean("seat_$key", true)
         // no unit: nothing of a kind to adopt (the key IS the kind's) — only its mark and its seat
         if (kind == null) { e.apply(); return }
-        for (pre in listOf("map_", "smap_", "side_", "gyro_", "own_", "homeg_", "sdz_")) {
+        for (pre in listOf("map_", "smap_", "side_", "gyro_", "own_", "homeg_", "homet_", "sdz_")) {
             val v = pr.all["$pre$kind"] ?: continue
             if (pr.contains("$pre$key")) continue
             when (v) { is String -> e.putString("$pre$key", v); is Boolean -> e.putBoolean("$pre$key", v) }
@@ -916,7 +980,7 @@ object ExtPadsCtl {
         val moved = pads.values.filter { p -> p.number > 0 && p.node != seatSlot && madeFrom[p.node]?.let { it != p.number } == true }.sortedBy { it.number }
         when {
             moved.size == 1 -> moved[0].let { Overlays.pill(
-                if (it.number == 1) "${it.name}: player 1 — the Thor is player 2" else "${it.name}: player ${it.number} — the Thor is player 1",
+                if (it.number == 1) "${it.name}: player 1. The Thor is player 2" else "${it.name}: player ${it.number}. The Thor is player 1",
                 CueOrigin.Pad(it.key), group = "order") }
             moved.size > 1 -> Overlays.pill("Player order: " + moved.joinToString(" · ") { "${it.name} player ${it.number}" }, CueOrigin.Pad(null), group = "order")
         }
@@ -943,7 +1007,7 @@ object ExtPadsCtl {
                 }
                 if (order == "dock" && was != "dock") {
                     val docked = dockSlot?.let { pads[it] } ?: pads.values.firstOrNull()
-                    Overlays.pill("Docked — ${docked?.name ?: "A connected controller"} is the Thor's controller now (player 1)",
+                    Overlays.pill("Docked: ${docked?.name ?: "A connected controller"} is the Thor's controller now (player 1)",
                         CueOrigin.Pad(docked?.key), group = "dock")
                 } else if (was == "dock" && order == "thor") {
                     // dev build 18f: undocked in place, the docked one still plays as the Thor's by its switch ("T" came first)
@@ -970,7 +1034,7 @@ object ExtPadsCtl {
             }
             if (p[2] == "C" && p.getOrNull(3) == "1") {            // L + R on two Joy-Cons: combined, remembered
                 prefs?.edit()?.putBoolean("combine", true)?.apply(); version.intValue++
-                Overlays.pill("Joy-Cons combined (L + R) — one controller", CueOrigin.Pad(null))
+                Overlays.pill("Joy-Cons combined (L + R): one controller", CueOrigin.Pad(null))
             }
             // dev build 14: the input layer flips AYN's style to rebuild its pad (1) and has put it back (0) — the style
             // observer leaves that flip alone; the style is read again a second after, in case it really changed meanwhile
@@ -1064,7 +1128,7 @@ object ExtPadsCtl {
                 if (n > 0 && pad.fresh) padPill(PadPill.READY, pad)
                 // (dev build 18f: never for the one playing as the Thor's by its switch — its number is the copy's)
                 else if (n > 0 && was > 0 && n != was && !replaying && order != "dock" && !orderSettling() && node != seatSlot) Overlays.pill(
-                    if (n == 1) "${pad.name}: player 1 — the Thor is player 2" else "${pad.name}: player $n — the Thor is player 1",
+                    if (n == 1) "${pad.name}: player 1. The Thor is player 2" else "${pad.name}: player $n. The Thor is player 1",
                     CueOrigin.Pad(pad.key), group = "order")
             }
             "O" -> pads[node]?.let { pad ->
@@ -1188,3 +1252,28 @@ object ExtPadsCtl {
  *  it (AYN's 0x0111 when it can't), [ExtPadsCtl] tells its presses apart by it. Top level: the root helper can use it
  *  without starting [ExtPadsCtl] (its init hooks [ExtEngine]). */
 fun extPadProduct(key: String): Int = 0xF000 or (key.hashCode() and 0x0FFF)
+
+/** Pure (JVM test, ReadyRulesTest): the player order as rows and the connect pill read it. */
+object ReadyRules {
+    /** The order [r] ("thor", controllers' keys, "*" = any other one; player 1 first) over the controllers connected now
+     *  ([keys], by player): a controller not named takes the "*" place (just before the Thor when the Thor isn't first, else
+     *  at the end). */
+    fun expand(r: List<String>, keys: List<String>): List<String> {
+        val out = ArrayList<String>()
+        val others = keys.filter { it !in r }
+        val withStar = if ("*" in r) r else r.indexOf("thor").let { t -> if (t > 0) r.subList(0, t) + "*" + r.subList(t, r.size) else r + "*" }
+        for (t in withStar) when (t) {
+            "thor" -> out += "thor"
+            "*" -> out += others
+            else -> if (t in keys) out += t
+        }
+        return out.distinct()
+    }
+
+    /** D-pass CTL-130: the ready pill's player number — [now], or 0 (the pill leaves it out) when [shown], the order asked,
+     *  gives [key] another place: the order is made again a moment later and that pill says the number. [layerOff]: the Thor
+     *  can't be held back, it stays first ([ControllerRules.playerNo]). */
+    fun player(key: String, now: Int, shown: List<String>, layerOff: Boolean): Int =
+        if (ControllerRules.playerNo(key, now, shown, waits = true, docked = false, layerOff = layerOff, thorRow = false).after != 0) 0
+        else now
+}

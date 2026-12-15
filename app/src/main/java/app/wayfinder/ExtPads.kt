@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * External controllers — runs INSIDE the root input helper ([InputMonitorTool], uid 0).
@@ -20,6 +21,8 @@ import java.util.concurrent.TimeUnit
  * dev build 15: a controller that goes away keeps its pad (at rest) for 30 minutes and takes it again when it is back
  * (C4); AYN's hold list keeps AYN off our pads (C1, [AynHold]); our pads stay listed after the Thor's devices (C3); the
  * player order re-makes pads in place, never while a game runs (C5).
+ * 1.5-beta3 b3zb (T16, 2026-11-29): how long it keeps its place is the user's choice ("Keep a player's place",
+ * [KeepPlace], `E keep <m|g|n>`: 30 minutes, the default · until the game it was playing closes · not kept), [dropAway].
  *
  * Commands (from the app): `E on` · `E off` · `E map <key> <spec>` · `E learn <key> <0|1>` · `E center <key>` ·
  * `E face <n|x>` (the Thor's face-button layout) · `E side <key> <0|1>` (a single Joy-Con sideways) ·
@@ -125,8 +128,14 @@ object ExtPads {
         @Volatile var shown = ""
         /** dev build 15 (C4): its controller went away ("S 0") at — 0 = here. Its pad stays, at rest. */
         @Volatile var idleSince = 0L
+        /** 1.5-beta3 b3zb (T16): the game it was playing when it went ([lastGame] then; null = none) — "Until the game
+         *  closes" keeps its place while that game runs ([dropAway]). */
+        @Volatile var awayGame: String? = null
         /** The controller back: the nodes given to wfhid ("a"), until "S 1" / "E attach …". */
         @Volatile var attaching: List<String>? = null
+        /** b3zb review (T16): when [attaching] was set (wall clock): [dropAway] spares a reconnect for [ATTACH_SPARE_MS] only,
+         *  so an answer that never comes can't keep a place for ever. */
+        @Volatile var attachAt = 0L
         @Volatile var attachingNames: List<String> = emptyList()
         @Volatile var attachingHids: Set<String> = emptySet()
         /** wfhid refused to take it back (another layout / ids): the next scan makes a fresh pad for it. */
@@ -188,7 +197,10 @@ object ExtPads {
      *  the Thor's. Docked (feeding the copy, or under the Thor's name) always the Thor's: the copy's engine reads a fed pad's
      *  codes as AYN's pad's (wfpad's wf_event on the source, wfmap's wf_in with the source's xbox flag) — with a face of its
      *  own, position combos and per-game remaps landed on the mirror button (Home + top became Home + left, critique R12). */
-    private fun faceFor(r: Runner) = FaceRules.reader(choiceOf(r.key), ControllerKind.ofKey(r.key), face.single(), r.feeding || r.asThor)
+    private fun faceFor(r: Runner) = FaceRules.reader(choiceOf(r.key), ControllerKind.ofKey(r.key), face.single(), thorFace(r))
+    /** 1.5-beta4 (item 6, H8): it plays the Thor's face — feeding the copy always (the copy takes a docked face of its own),
+     *  the rename way unless it has one ([FaceRules.readsAsThor]). */
+    private fun thorFace(r: Runner) = FaceRules.readsAsThor(choiceOf(r.key), r.feeding, r.asThor)
     /** Its face and the controls that go with it ([tellProfile]'s "L=" depends on its face) — x then P: wfhid swaps in
      *  place, one output change at most. */
     private fun faceTo(r: Runner) { tell(r, "x ${faceFor(r)}"); tellProfile(r) }
@@ -217,6 +229,9 @@ object ExtPads {
     /** b18m: "New controllers play as Thor's" ("E seatnew"): a reader that just started waits for the app's word on its seat
      *  ([Runner.seatAsk]). Off by default (and for a Thor-only user: no reader, nothing waits). */
     @Volatile private var seatNew = false
+    /** 1.5-beta3 b3zb (T16, 2026-11-29): how long an away controller keeps its place ("E keep"; the default until the
+     *  app says, as before b3zb). */
+    @Volatile private var keepPlace = KeepPlace.MINUTES
     /** dev build 18f: the keys whose touchpad moves NO pointer ("E tpad <key> 0" / "E tpadoff"): on by default. */
     private val tpadOff = ConcurrentHashMap.newKeySet<String>()
     /** Every dock change (enter / keep / exit / Thor back) under one lock: the loop's enterDock and an undock from the
@@ -238,7 +253,8 @@ object ExtPads {
 
     /** A controller's pad product id: from the table (what an emulator mapped), else 0xF000 + 12 bits of its key
      *  ([extPadProduct] — the id Eden already has), the next free one when another controller has it. Android finds its
-     *  buttons layout in /data/system/devices/keylayout (a copy of AYN's, written once); without it, 0x0111. */
+     *  buttons layout in /data/system/devices/keylayout (a copy of AYN's, written once; b19: removed when handling is
+     *  turned off and at uninstall, [removeLayouts]); without it, 0x0111. */
     private fun pidFor(ident: String, key: String): Int {
         val want = idents[ident]?.pid ?: run {
             val used = idents.filterKeys { it != ident }.values.map { it.pid }.toMutableSet()
@@ -247,9 +263,13 @@ object ExtPads {
         }
         return if (ensureLayout(want)) want else 0x0111
     }
-    /** AYN's buttons layout (of [from]: 0x0111 Nintendo, 0x0112 Xbox) copied as 2020:[pid]'s, once. */
-    internal fun ensureLayout(pid: Int, from: Int = 0x0111): Boolean = runCatching {
-        val dir = File("/data/system/devices/keylayout")
+    private const val LAYOUT_DIR = "/data/system/devices/keylayout"
+    /** b19: a layout being written is never removed meanwhile ([ensureLayout] and [removeLayouts] take it). */
+    private val layoutLock = Any()
+    /** AYN's buttons layout (of [from]: 0x0111 Nintendo, 0x0112 Xbox) copied as 2020:[pid]'s, once. Its first line is
+     *  [ExtRules.LAYOUT_MARK] (the same bytes as 1.5-beta1's): what [removeLayouts] knows it by. */
+    internal fun ensureLayout(pid: Int, from: Int = 0x0111): Boolean = synchronized(layoutLock) { runCatching {
+        val dir = File(LAYOUT_DIR)
         val f = File(dir, String.format("Vendor_2020_Product_%04x.kl", pid))
         if (f.isFile && f.length() > 0) return true
         val name = String.format("Vendor_2020_Product_%04x.kl", from)
@@ -257,11 +277,37 @@ object ExtPads {
             .map { File(it) }.firstOrNull { it.isFile } ?: return false
         if (!dir.isDirectory) dir.mkdirs()
         for (d in listOf(dir.parentFile!!, dir)) { d.setReadable(true, false); d.setExecutable(true, false) }
-        f.writeText("# Thor Wayfinder: a connected controller's pad, under its own id — the same layout as AYN's controller\n" + src.readText())
+        f.writeText(ExtRules.LAYOUT_MARK + " a connected controller's pad, under its own id — the same layout as AYN's controller\n" + src.readText())
         f.setReadable(true, false)
         Log.w(TAG, "buttons layout for 2020:${String.format("%04x", pid)} written")
         true
-    }.getOrDefault(false)
+    }.getOrDefault(false) }
+
+    /** b19 (SECURITY.md): our buttons layouts go when "Wayfinder handles controllers" is turned off ("E off") and when
+     *  Wayfinder is uninstalled ([InputMonitorTool]). Only regular files with our name AND our first line
+     *  ([ExtRules.isOurLayout]): nothing else in the folder, never through a link, only names we write are opened. Never
+     *  while handling is on: [on] is read under the lock [ensureLayout] holds, so a layout just written for a starting
+     *  reader stays (an "on" right after the removal writes it again before that reader starts). Folders stay as they
+     *  are. A pad still running keeps its layout (Android reads one when it opens the device). Returns how many went. */
+    internal fun removeLayouts(dir: File = File(LAYOUT_DIR), on: () -> Boolean = { wanted }): Int = synchronized(layoutLock) {
+        if (on() || !java.nio.file.Files.isDirectory(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) 0 else {
+            var n = 0
+            for (f in dir.listFiles().orEmpty()) {
+                if (!ExtRules.isLayoutName(f.name)) continue
+                if (!java.nio.file.Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue
+                if (ExtRules.isOurLayout(f.name, layoutFirstLine(f)) && f.delete()) n++
+            }
+            if (n > 0) Log.w(TAG, "buttons layouts removed: $n")
+            n
+        }
+    }
+    /** A layout's first line, read no further than its first 64 bytes (the mark needs 17). null = unreadable. */
+    private fun layoutFirstLine(f: File): String? = runCatching {
+        f.inputStream().use { s ->
+            val b = ByteArray(64); val n = s.read(b)
+            if (n <= 0) "" else String(b, 0, n, Charsets.UTF_8).substringBefore('\n')
+        }
+    }.getOrNull()
 
     // ── dev build 15 (C1): AYN's hold list ──
     /** Names AYN's list has (the app confirmed them). */
@@ -325,6 +371,8 @@ object ExtPads {
                 wanted = false
                 holdOk.clear(); holdOff = false                     // the app takes our names off AYN's list now; "on" tells again
                 Thread { runCatching { synchronized(dockLock) { thorBack() } } }.apply { isDaemon = true; start() }; stopAll()
+                // b19 (SECURITY.md): our buttons layouts go too (sent at every connect while off: a 1.5-beta1 user's go)
+                work.execute { runCatching { removeLayouts() }.onFailure { Log.w(TAG, "layouts: ${it.javaClass.simpleName}") } }
             }
             "map" -> {
                 val key = p.getOrNull(2) ?: return
@@ -393,6 +441,13 @@ object ExtPads {
                 if (on == seatNew) return                               // (apply() says it every time: a Thor-only user's "0")
                 seatNew = on
                 if (!on) runners.values.forEach { it.seatAsk = false }
+                wake()
+            }
+            // 1.5-beta3 b3zb (T16): "Keep a player's place" — the next pass applies it to the controllers away now too
+            "keep" -> {
+                val k = KeepPlace.ofWire(p.getOrNull(2)) ?: return
+                if (k == keepPlace) return                              // (apply() says it every time)
+                keepPlace = k
                 wake()
             }
             "seats" -> {
@@ -539,6 +594,8 @@ object ExtPads {
                 val key = p.getOrNull(2) ?: return
                 runners.values.filter { it.key == key }.forEach { tell(it, "b 400") }
             }
+            // 1.5-beta4 (O-Y-2, H10 A): the app is about to write AYN's screen lock — every pad says hello, player 1 first
+            "hello" -> if (p.size == 2) hello(true)
             // dev build 15 (C4): the saved identity table — a controller keeps its pad's id, name and settings across
             // links (Bluetooth / USB) and reconnects
             "ident" -> {
@@ -570,7 +627,7 @@ object ExtPads {
                     a == "@wf" -> { fg = null; fgWayfinder = true }
                     a.length <= 200 && GameDetector.PKG.matches(a) -> {
                         if (a != fg) gameStartAt = 0L
-                        fg = a; fgWayfinder = false
+                        fg = a; fgWayfinder = false; lastGame = a        // b3zb (T16): kept over Wayfinder and a launcher
                         // review H9: never refused (the 21st game wasn't kept, and could be re-made under) — the dead ones
                         // go in keepOrder ([pruneHolders]); a hard cap, the oldest out, only past 64
                         synchronized(holders) { if (a !in holders) { if (holders.size >= 64) holders.remove(holders.keys.first()); holders[a] = now } }
@@ -596,6 +653,47 @@ object ExtPads {
      *  "W" / "T" lines, the shift button's layer as tagged "J" lines — played as that controller (ExtEngine sources). */
     private fun forExternal(spec: String): String = spec.split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
+    /** 1.5-beta4 (O-Y-2, "player 1 speaks first"): after AYN's lock write the game (RetroArch, ...) may deal its ports
+     *  again by each pad's first event, and AYN's own "keyevent 60" comes from its virtual keyboard 130-660 ms later. So
+     *  just before the write, every pad games see says a harmless hello (a 1-step trigger nudge, wfpad / wfhid "y"),
+     *  [HelloRules.GAP_MS] apart, in player order ([HelloRules.order]); then Android's focused task is watched
+     *  [HelloRules.WATCH_MS] and a change (the game came to the front) gets the round once more. A newer round ends an
+     *  older one. Screen off: none. */
+    private val helloGen = AtomicInteger()
+    private fun hello(watchAfter: Boolean) {
+        if (!screenOn) return
+        val gen = helloGen.incrementAndGet()
+        val pads = runners.values.filter { it.ourPath != null && !it.feeding && !it.dockAway && !it.away && !it.stopping && !it.seatAsk }
+        val bySlot = pads.associateBy { it.slot }
+        val order = HelloRules.order(pads.map { it.slot to it.number }, lastThorNo, PadLayer.copyRunning)
+        order.forEachIndexed { i, id ->
+            val say = Runnable { if (helloGen.get() == gen) { if (id == HelloRules.COPY) PadLayer.hello() else bySlot[id]?.let { tell(it, "y") } } }
+            if (i == 0) say.run() else later.schedule(say, i * HelloRules.GAP_MS, TimeUnit.MILLISECONDS)
+        }
+        if (!watchAfter) return
+        val from = runCatching { RootInjector.focusedTask() }.getOrNull() ?: return
+        val until = System.currentTimeMillis() + HelloRules.WATCH_MS
+        fun look() {
+            if (helloGen.get() != gen) return
+            val now = runCatching { RootInjector.focusedTask() }.getOrNull()
+            if (HelloRules.moved(from, now)) { hello(false); return }
+            if (System.currentTimeMillis() < until) later.schedule(Runnable { look() }, HelloRules.GAP_MS, TimeUnit.MILLISECONDS)
+        }
+        later.schedule(Runnable { look() }, HelloRules.GAP_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** 1.5-beta4 (#152, H11 a): the controller that rumbles with the Thor ([RumbleMirror]) — only while a game has the
+     *  controllers and the screen is on. A new target (or none) stops the last one ("r 0 0"). */
+    @Volatile private var rumbleTo: Runner? = null
+    internal fun rumble(on: Boolean) {
+        fun playing(r: Runner?) = r?.takeIf { it.ourPath != null && !it.away && !it.dockAway && !it.stopping }
+        val t = if (on && fg != null && screenOn) RumbleRules.pick(docked, playing(dockRunner), playing(seat)?.takeIf { it.feeding }) else null
+        val was = rumbleTo
+        if (was != null && was !== t) tell(was, "r 0 0")
+        rumbleTo = t
+        t?.let { tell(it, "r ${RumbleRules.STRENGTH} ${RumbleRules.STRENGTH}") }
+    }
+
     private fun tell(r: Runner, line: String) =
         runCatching { synchronized(r.proc) { r.proc.outputStream.write("$line\n".toByteArray()); r.proc.outputStream.flush() } }
 
@@ -610,10 +708,12 @@ object ExtPads {
             // Wayfinder (the Test page measures raw) or docked as the Thor's controller
             // dev build 17 (critique F2): feeding, its Back never gates ([ExtRules.FEEDING_SPEC]); plain or its own controls,
             // the game's "Back goes to the game" all the same ([FaceRules.withGameBack])
+            // 1.5-beta3 D-10: and the game's combo tokens ("cm": a game-button modifier holds back R2's pull / a flick's stick) on
+            // its own controls and plain buttons too, as "bg=1" ([ChordHoldRules.withGameCombos]); feeding, the copy does it
             val own = ownSpecs[r.key]; val plain = r.key in ownControls
-            val spec = if (r.feeding) ExtRules.FEEDING_SPEC else ExtRules.withPadDeadzone(FaceRules.profileFor(own, plain, profile,
-                choiceOf(r.key), ControllerKind.ofKey(r.key), r.asThor), padDz[r.key], dzBase, plain = own == null && plain,
-                raw = fgWayfinder || r.asThor)
+            val spec = if (r.feeding) ExtRules.FEEDING_SPEC else ChordHoldRules.withGameCombos(ExtRules.withPadDeadzone(FaceRules.profileFor(own, plain, profile,
+                choiceOf(r.key), ControllerKind.ofKey(r.key), thorFace(r)), padDz[r.key], dzBase, plain = own == null && plain,
+                raw = fgWayfinder || r.asThor), profile)
             if (spec == r.toldProfile) return
             r.toldProfile = spec
             tell(r, "P $spec".trimEnd())
@@ -948,7 +1048,8 @@ object ExtPads {
             runners.remove(slot, r)
             // dev build 15 (C2): a real give-back unless it is made again at once (a Joy-Con pair, the dock) — AYN's copy,
             // its own node, its touchpad back; one that can't be put back is said (the app: "turn it off and on").
-            // Review P4: up to 10 s (a node can take mknod 3 s + restorecon 3 s + 1 s for Android); later still, said
+            // Review P4: up to 10 s (b19 G3: the staged way takes one mknod + up to 1 s for Android to list the node;
+            // the direct way, its fallback, mknod 3 s + restorecon 3 s + 1 s); later still, said
             // after the "X" (the app keeps a gone controller 15 s for it) — never unbounded (dumpsys has no timeout)
             if (!r.keepNodes) ExtNodes.giveBack(r.hids, waitMs = 10_000, late = { l -> l.forEach { out(slot, "E restore $it") } })
                 .forEach { out(slot, "E restore $it") }
@@ -999,11 +1100,15 @@ object ExtPads {
         when {
             // dev build 15 (C4): the controller went away — its pad stays (at rest) so games keep it and its place;
             // docked, the Thor's own controller takes over at once (the loop is woken)
-            line == "S 0" -> { r.idleSince = System.currentTimeMillis(); r.nodes = emptyList(); r.battery = ""; wake() }
+            // 1.5-beta3 b3zb (T16): and the game it was playing ("Until the game closes" keeps its place while it runs)
+            line == "S 0" -> {
+                r.awayGame = lastGame; gameSeen.clear()
+                r.idleSince = System.currentTimeMillis(); r.nodes = emptyList(); r.battery = ""; wake()
+            }
             // …the same controller back ("a"): it drives the kept pad again
             line == "S 1" -> {
                 r.attaching?.let { r.nodes = it; r.names = r.attachingNames; r.hids = r.attachingHids }
-                r.attaching = null; r.idleSince = 0L; r.attachRefused = false; r.attachFails = 0
+                r.attaching = null; r.idleSince = 0L; r.awayGame = null; r.attachRefused = false; r.attachFails = 0
                 ExtNodes.claimAll(); wake()
             }
             // refused (another layout or ids): still away — the next scan makes it a fresh pad. Review P1: open / info /
@@ -1045,6 +1150,7 @@ object ExtPads {
         if (hids != r.attachFailHids) { r.attachFails = 0; r.attachFailHids = hids }   // (P1: counted per HID device)
         r.attachingNames = names
         r.attachingHids = hids
+        r.attachAt = System.currentTimeMillis()
         r.attaching = nodes
         r.told.removeIf { it.startsWith("I ") || it.startsWith("F ") }   // it says them again
         pending.keys.removeAll(r.attachingHids)
@@ -1108,6 +1214,8 @@ object ExtPads {
      * second = combine them. Turns "Combine Joy-Cons" on (the app keeps it, "Z - C 1"); both readers stop and the next
      * scan starts one for the pair. Sideways Joy-Cons don't use L / R, so two players holding them can do it too.
      */
+    /** Two single Joy-Cons' L and R held this long together combine them; 1.5-beta3 step H0 (HELP_OVERHAUL_PLAN 2.4): a named constant, so the help text reads it (never typed). */
+    const val SHOULDER_MS = 1_000L
     private fun shoulder(r: Runner, down: Boolean) {
         r.shoulderSince = if (down) System.currentTimeMillis() else 0L
         if (!down || combine) return
@@ -1117,7 +1225,7 @@ object ExtPads {
         if (side != "2006" && side != "2007") return
         val a0 = r.shoulderSince; val b0 = other.shoulderSince
         Thread {
-            Thread.sleep(1000)
+            Thread.sleep(SHOULDER_MS)
             // both still held — and not let go in between (a new press would have moved its time)
             if (r.shoulderSince != a0 || other.shoulderSince != b0 || combine) return@Thread
             Log.w(TAG, "L + R: combining two Joy-Cons")
@@ -1390,22 +1498,54 @@ object ExtPads {
     }
 
     /** dev build 15 (C4): a kept pad whose controller stayed away 30 minutes goes (debug builds:
-     *  `setprop debug.wayfinder.extidle <seconds>`). wfhid quits → "X 0" → the app forgets it. */
+     *  `setprop debug.wayfinder.extidle <seconds>`). wfhid quits → "X 0" → the app forgets it.
+     *  1.5-beta3 b3zb (T16, 2026-11-29): when it goes is "Keep a player's place" ([keepPlace], [ExtRules.awayGoes]):
+     *  after that time, once the game it was playing is no longer running, or at once. One whose controller is being taken
+     *  back right now ([Runner.attaching]) waits for the answer ("S 1", or a refusal: then the next pass). */
     private fun dropAway() {
         val ms = idleMs(); val now = System.currentTimeMillis()
-        for (r in runners.values) if (r.away && !r.stopping && now - r.idleSince > ms) {
+        val keep = keepPlace
+        for (r in runners.values) {
+            if (!r.away || r.stopping) continue
+            // a reconnect in progress is never cut (b3zb review: for a few seconds; wfhid answers "S 1" or "E attach" at once)
+            if (r.attaching != null && now - r.attachAt in 0L until ATTACH_SPARE_MS) continue
+            val game = r.awayGame
+            val runs = keep == KeepPlace.GAME && game != null && gameRuns(game, now)
+            if (!ExtRules.awayGoes(keep, now - r.idleSince, ms, runs, GAME_KEEP_MS)) continue
             r.stopping = true
-            Log.w(TAG, "${r.slot}: away for ${ms / 1000} s — its pad goes")
+            Log.w(TAG, "${r.slot}: away for ${(now - r.idleSince) / 1000} s (keep ${keep.wire}) — its pad goes")
             work.execute { stop(r) }
         }
     }
+    /** b3zb (T16): when each game was last looked for and whether it ran ([gameRuns]); cleared as a controller goes. */
+    private val gameSeen = ConcurrentHashMap<String, Pair<Long, Boolean>>()
+    /** b3zb (T16): [pkg] still runs — in front, or a process of its app (GameDetector, a /proc pass: one every
+     *  [GAME_LOOK_MS] at most per game, the loop passes every 2 s). */
+    private fun gameRuns(pkg: String, now: Long): Boolean {
+        if (pkg == fg) return true
+        gameSeen[pkg]?.let { (at, runs) -> if (now - at in 0L until GAME_LOOK_MS) return runs }
+        val runs = runCatching { GameDetector.pidsOf(pkg).isNotEmpty() }.getOrDefault(true)   // unreadable: kept (the safe side)
+        gameSeen[pkg] = now to runs
+        return runs
+    }
+    private const val GAME_LOOK_MS = 5_000L
+    /** b3zb review (T16): how long a reconnect in progress ([Runner.attaching]) is spared by [dropAway]. */
+    private const val ATTACH_SPARE_MS = 10_000L
+    /** b3zb (T16): the last game that had the controllers ("E fg <pkg>"), kept while Wayfinder or a launcher is in front. */
+    @Volatile private var lastGame: String? = null
     private fun idleMs(): Long {
         if (BuildConfig.DEBUG) runCatching {
             (Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.wayfinder.extidle") as String)
                 .toLongOrNull()?.takeIf { it in 5..86_400 }?.let { return it * 1000 }
         }
-        return 30 * 60_000L
+        return IDLE_MS
     }
+    /** A controller gone this long is forgotten (its place kept meanwhile); 1.5-beta3 step H0 (HELP_OVERHAUL_PLAN 2.4): a named constant, so the help text reads it (never typed). */
+    const val IDLE_MS = 30 * 60_000L
+    /** 1.5-beta3 b3zb review (T16): "Until the game closes" keeps a place this long at most, so a game that looks alive for
+     *  ever (a background service of its app, a /proc pass that can't be read, a stale "E fg") never keeps it for ever. Named,
+     *  so the help text and the card read it (never typed). */
+    const val GAME_KEEP_MS = 12 * 60 * 60_000L
 
     /** While a controller is ours: our pad stays enabled (hidden while it feeds the Thor's copy), its player number is
      *  said, and [ExtNodes] takes out of Android's list what it shows for it besides our pad (re-checked each pass). */
@@ -1611,8 +1751,8 @@ object ExtPads {
         if (orderTries >= 2 || now - orderTriedAt < 20_000) return
         orderTries++; orderTriedAt = now
         Log.w(TAG, "order: ${want.joinToString(" ")} (was ${actual.joinToString(" ")}, try $orderTries)" +
-            (if (seatLate) " — ${sat!!.slot} plays as the Thor's: made again after the copy" else "") +
-            if (awayOrder.moved.isNotEmpty()) " — away, kept after the Thor: ${awayOrder.moved.joinToString(" ")}" else "")
+            (if (seatLate) ": ${sat!!.slot} plays as the Thor's: made again after the copy" else "") +
+            if (awayOrder.moved.isNotEmpty()) ": away, kept after the Thor: ${awayOrder.moved.joinToString(" ")}" else "")
         send?.invoke("Z - M 1\n")
         try { synchronized(remakeLock) { remakeOrder(want, live, layer, actual.firstOrNull() == "thor", sat?.takeIf { seatLate }) } }
         finally { send?.invoke("Z - M 0\n") }

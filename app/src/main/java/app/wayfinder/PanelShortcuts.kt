@@ -20,9 +20,12 @@ import app.wayfinder.lights.StickLights
  * Every shortcut the quick panel can show (Controller → Quick panel shortcuts): Wayfinder's
  * own, Android's quick settings, and the Thor switches AYN's drawer has. The user picks
  * which, and in what order. Switches that Android or AYN apply by themselves are written
- * through root (`settings put …`, `cmd …`) — the same keys their own tiles write.
+ * through root (`settings put …`, `cmd …`) — the same keys their own tiles write (see
+ * the platform notes for the AYN keys).
  */
 object PanelShortcuts {
+    /** 1.5-beta3 step H1: the Volume boost tile's steps (dB), then off; the help text reads them. */
+    val BOOST_TILE_STEPS = listOf(6, 12)
     enum class Group(val title: String) { WAYFINDER("Wayfinder"), ANDROID("Android"), THOR("Thor"), OPEN("Your shortcut") }
 
     /** [pkg]: an app tile — its own icon is drawn instead of [icon]. */
@@ -30,9 +33,18 @@ object PanelShortcuts {
 
     /** Wayfinder on [page] — the "Wayfinder" tile and the panel's compass (the Hub's main screen), "Stick lights". Device pass
      *  (d3 N2): always with a page — with none, the running Wayfinder came forward as it was: Game controls open over a game, a
-     *  page deep in More — not "Wayfinder's main screen" (MainActivity.onNewIntent turns Game controls into the Hub). */
+     *  page deep in More — not "Wayfinder's main screen" (MainActivity.onNewIntent turns Game controls into the Hub).
+     *  b19 (V02): opened from the panel over an app, the page is marked (before the panel's close clears what it was opened
+     *  over): one B on it goes back to that app ([BackToApp]). NO_USER_ACTION as for every activity Wayfinder opens over an
+     *  app (A2: else a video app goes into picture-in-picture). */
     fun openWayfinder(ctx: Context, page: String = HubPage.HOME) {
-        ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra("page", page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val n = if (!QuickPanelWindow.isOpen) null else BackToApp.ask(page, ForegroundAppService.panelBack(),
+            ForegroundAppService.panelApp(), MainActivity.inFront(), android.os.SystemClock.uptimeMillis())
+        val i = Intent(ctx, MainActivity::class.java).putExtra("page", page).apply { if (n != null) putExtra(BackToApp.EXTRA, n) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        // dfix2 (F3, R1 step 3): on the Hub's screen (Where Wayfinder opens), as an "Open Wayfinder" combo opens it. With no
+        // screen named, the Hub in front on the bottom (a link moved it there) stayed there with Where = Top
+        ctx.startActivity(i, MainActivity.placed(ctx, i))
     }
 
     /** 1.4 (Reddit): a tile that opens an app, an app pair or a Wayfinder page — its id is the "Open…" target. */
@@ -51,7 +63,7 @@ object PanelShortcuts {
             Info(Icons.Rounded.Apps, it, if (route == Route.ANY) "Opens $it on the screen with the controller."
                 else "Opens $it on the ${route.label.lowercase()} screen, as its “Opens on” says.", Group.OPEN, OpenTargets.appPkg(id)) }
         id.startsWith("pair:") -> Info(Icons.Rounded.ViewAgenda, OpenTargets.label(ctx, id).removePrefix("Open the pair "),
-            "Opens this app pair — each app on its screen.", Group.OPEN)
+            "Opens this app pair, each app on its screen.", Group.OPEN)
         // build 18 (round 2): a page tile is named by the page registry, as its picker lists it — not by trimming the combo's
         // label (C10 made the home page's "Open Wayfinder", which had no prefix to trim). Home reads as the "hub" tile does.
         else -> id.removePrefix("page:").let { pid ->
@@ -65,27 +77,27 @@ object PanelShortcuts {
      *  the tile's value, the name changed ("Bottom screen" · On). */
     val CATALOG: Map<String, Info> = linkedMapOf(
         // ── Wayfinder
-        "swap" to Info(Icons.Rounded.SwapVert, "Move / swap apps", "Moves the app on the controller's screen to the other screen — or swaps the two apps when both screens have one.", Group.WAYFINDER),
-        "deck" to Info(Icons.Rounded.Keyboard, "Keyboard & mouse", "Puts keys and a trackpad on the other screen, for the game — for PC games and apps that need a keyboard or mouse.", Group.WAYFINDER),
-        "controls" to Info(Icons.Rounded.Tune, "Game controls", "Opens the buttons, gyro and macros of the game you're playing — change them without leaving the game. Press again to go back to it.", Group.WAYFINDER),
+        "swap" to Info(Icons.Rounded.SwapVert, "Move / swap apps", "Moves the app on the controller's screen to the other screen, or swaps the two apps when both screens have one.", Group.WAYFINDER),
+        "deck" to Info(Icons.Rounded.Keyboard, "Keyboard & mouse", "Puts keys and a trackpad on the other screen, for PC games and apps that need a keyboard or mouse.", Group.WAYFINDER),
+        "controls" to Info(Icons.Rounded.Tune, "Game controls", "Opens the buttons, gyro and macros of the game you're playing: change them without leaving the game. Press again to go back to it.", Group.WAYFINDER),
         "lock" to Info(Icons.Rounded.Lock, "Controller lock", "Keeps the controller on the top or the bottom screen, so touching the other screen doesn't move it. Each press switches (and, unless the controller stays where you send it, the third press unlocks it). More choices in Controller.", Group.WAYFINDER),
-        "fps" to Info(Icons.Rounded.Timeline, "Frame rate", "A small counter over games — each press: ${PanelRules.FPS_LEVELS.joinToString(", then ")} (with temperatures), then off. Not over Wayfinder.", Group.WAYFINDER),
-        "shot" to Info(Icons.Rounded.PhotoCamera, "Screenshot", "Takes a screenshot — it asks which screen: the top, the bottom or both. The screenshot combo takes the usual one (${Say.path(NavCards.SCREENSHOTS)}) without asking.", Group.WAYFINDER),
+        "fps" to Info(Icons.Rounded.Timeline, "Frame rate", "A small counter over games, not over Wayfinder. Each press: ${PanelRules.FPS_LEVELS.joinToString(", then ")}, then off. The last press turns it off and restores the Shows choice from Screens.", Group.WAYFINDER),
+        "shot" to Info(Icons.Rounded.PhotoCamera, "Screenshot", "Takes a screenshot. It asks which screen: the top, the bottom or both. The screenshot combo takes the usual one (${Say.path(NavCards.SCREENSHOTS)}) without asking.", Group.WAYFINDER),
         "recents" to Info(Icons.Rounded.GridView, "Recent apps", "Opens Android's recent-apps view on the screen with the controller.", Group.WAYFINDER),
-        "clear" to Info(Icons.Rounded.DeleteSweep, "Close background apps", "Closes the apps running in the background to free memory — press twice. The apps showing on the two screens stay open.", Group.WAYFINDER),
-        "bottomoff" to Info(Icons.Rounded.DarkMode, "Bottom screen", "Turns the bottom screen off to save battery while the top keeps running. Touch it to turn it back on.", Group.WAYFINDER),
-        "guide" to Info(Icons.Rounded.MenuBook, "Guide & notes", "The game's guide page and your notes — on the other screen, or beside the game when there's only one.", Group.WAYFINDER),
-        "sleep" to Info(Icons.Rounded.Bedtime, "Sleep", "Puts the Thor to sleep — both screens off, like a press on the power button.", Group.WAYFINDER),
-        "keepon" to Info(Icons.Rounded.Coffee, "Stay awake", "The screens don't turn off on their own — for maps, videos, guides. The power button still works.", Group.WAYFINDER),
+        "clear" to Info(Icons.Rounded.DeleteSweep, "Close background apps", "Closes the apps running in the background to free memory. Press twice. The apps showing on the two screens stay open.", Group.WAYFINDER),
+        "bottomoff" to Info(Icons.Rounded.DarkMode, "Bottom screen", "Turns the bottom screen off to save battery while the top keeps running. Touch it to turn it back on, or tap it twice with Wake with a double tap on.", Group.WAYFINDER),
+        "guide" to Info(Icons.Rounded.MenuBook, "Guide & notes", "The game's guide page and your notes: on the other screen, or beside the game when there's only one.", Group.WAYFINDER),
+        "sleep" to Info(Icons.Rounded.Bedtime, "Sleep", "Puts the Thor to sleep: both screens off, like a press on the power button.", Group.WAYFINDER),
+        "keepon" to Info(Icons.Rounded.Coffee, "Stay awake", "The screens don't turn off on their own, for maps, videos, guides. The power button still works.", Group.WAYFINDER),
         "speaker" to Info(Icons.Rounded.GraphicEq, "Speaker sound fix", "Makes the built-in speakers clearer and louder (Wayfinder's equalizer). Headphones are left alone.", Group.WAYFINDER),
-        "boost" to Info(Icons.Rounded.VolumeUp, "Volume boost", "Louder than the maximum: off, +6 dB, +12 dB (a limiter keeps it clean). Every output — start low with headphones.", Group.WAYFINDER),
-        "speakereq" to Info(Icons.Rounded.Equalizer, "Speaker EQ", "The speaker fix's equalizer and loudness on or off — hear the difference (the stereo widener stays as set).", Group.WAYFINDER),
+        "boost" to Info(Icons.Rounded.VolumeUp, "Volume boost", "Louder than the maximum: off, +6 dB, +12 dB (a limiter keeps it clean). Every output. Start low with headphones.", Group.WAYFINDER),
+        "speakereq" to Info(Icons.Rounded.Equalizer, "Speaker EQ", "The speaker fix's equalizer and loudness on or off: hear the difference (the stereo widener stays as set).", Group.WAYFINDER),
         "lights" to Info(Icons.Rounded.Lightbulb, NavPages.title(HubPage.LIGHTS), "Opens the stick-lights page: colours, effects, lighting per game.", Group.WAYFINDER),
-        "lightsonoff" to Info(Icons.Rounded.FlashlightOn, "Lights on/off", "Turns the lights around the sticks off — and back on to the lighting you had.", Group.WAYFINDER),
+        "lightsonoff" to Info(Icons.Rounded.FlashlightOn, "Lights on/off", "Turns the lights around the sticks off, and back on to the lighting you had.", Group.WAYFINDER),
         "hub" to Info(Icons.Rounded.Home, "Wayfinder", "Opens Wayfinder's main screen.", Group.WAYFINDER),
         // build 18 (GitHub #83): not on by default
-        "wfoff" to Info(Icons.Rounded.PowerSettingsNew, "Turn Wayfinder off", "Turns Wayfinder's accessibility service off, for games that refuse to run beside one — press twice. To turn it back on, open Wayfinder: one press.", Group.WAYFINDER),
-        "pairs" to Info(Icons.Rounded.ViewAgenda, "App pairs", "Your app pairs: pick one to open both apps, each on its screen — or save the two apps on the screens right now as a new pair.", Group.WAYFINDER),
+        "wfoff" to Info(Icons.Rounded.PowerSettingsNew, "Turn Wayfinder off", "Turns Wayfinder's accessibility service off, for games that refuse to run beside one. Press twice. To turn it back on, open Wayfinder: one press.", Group.WAYFINDER),
+        "pairs" to Info(Icons.Rounded.ViewAgenda, "App pairs", "Your app pairs: pick one to open both apps, each on its screen, or save the two apps on the screens right now as a new pair.", Group.WAYFINDER),
         // ── Android quick settings
         "wifi" to Info(Icons.Rounded.Wifi, "Wi-Fi", "Turns Wi-Fi on or off.", Group.ANDROID),
         "bt" to Info(Icons.Rounded.Bluetooth, "Bluetooth", "Turns Bluetooth on or off (wireless headphones, controllers…).", Group.ANDROID),
@@ -94,26 +106,31 @@ object PanelShortcuts {
         "rotate" to Info(Icons.Rounded.ScreenRotation, "Auto-rotate", "Lets apps turn when you turn the Thor. Off: apps stay the way they are.", Group.ANDROID),
         "location" to Info(Icons.Rounded.LocationOn, "Location", "Lets apps know where you are (maps, weather…).", Group.ANDROID),
         "saver" to Info(Icons.Rounded.BatterySaver, "Battery saver", "Android's battery saver: slows background activity to last longer. Android doesn't allow it while charging.", Group.ANDROID),
-        "dark" to Info(Icons.Rounded.Contrast, "Dark theme", "Switches Android — and the apps that follow it — to dark colours.", Group.ANDROID),
-        "night" to Info(Icons.Rounded.Nightlight, "Night light", "Tints the screens warm (less blue light) — easier on the eyes at night.", Group.ANDROID),
-        "dim" to Info(Icons.Rounded.BrightnessLow, "Extra dim", "Makes the screens dimmer than the brightness slider's lowest setting — for dark rooms.", Group.ANDROID),
+        "dark" to Info(Icons.Rounded.Contrast, "Dark theme", "Switches Android (and the apps that follow it) to dark colours.", Group.ANDROID),
+        "night" to Info(Icons.Rounded.Nightlight, "Night light", "Tints the screens warm (less blue light): easier on the eyes at night.", Group.ANDROID),
+        "dim" to Info(Icons.Rounded.BrightnessLow, "Extra dim", "Makes the screens dimmer than the brightness slider's lowest setting, for dark rooms.", Group.ANDROID),
         "invert" to Info(Icons.Rounded.InvertColors, "Colour inversion", "Inverts every colour on screen (an accessibility feature).", Group.ANDROID),
-        "record" to Info(Icons.Rounded.FiberManualRecord, "Screen record", "Records a video of the top screen — up to 3 minutes, no sound. Press again to stop; where it's saved: ${Say.path(NavCards.SCREENSHOTS)}.", Group.ANDROID),
+        "record" to Info(Icons.Rounded.FiberManualRecord, "Screen record", "Records a video of the top screen: 3 minutes and no sound, or with the game's sound if chosen. Press again to stop; sound and folder: ${Say.path(NavCards.SCREENSHOTS)}.", Group.ANDROID),
         "hotspot" to Info(Icons.Rounded.WifiTethering, "Hotspot", "Opens Android's hotspot settings, to share this device's internet.", Group.ANDROID),
         "cast" to Info(Icons.Rounded.Cast, "Cast", "Opens Android's cast settings, to show the screen on a TV.", Group.ANDROID),
         // ── Thor (AYN's drawer and quick settings)
         "perf" to Info(Icons.Rounded.Speed, "Performance", "How hard the chip may work: Standard, Medium or High (each press moves to the next). Higher = smoother games, more heat and battery.", Group.THOR),
-        "fan" to Info(Icons.Rounded.Air, "Fan", "Fan behaviour: Quiet, Smart (follows the temperature), Sports (always strong, coolest) or Custom (your own curve) — each press moves to the next.", Group.THOR),
+        // 1.5-beta4 (GitHub #156, H25 b): offered only with ClusterTune installed (offered); never in DEFAULT
+        "clustertune" to Info(Icons.Rounded.Memory, "ClusterTune", "Shows ClusterTune's profile; a press lists its profiles to pick one. Needs ClusterTune 1.5 or later, and Wayfinder allowed in its App access.", Group.THOR),
+        "fan" to Info(Icons.Rounded.Air, "Fan", "Fan behaviour: Quiet, Smart (follows the temperature), Sports (always strong) or Custom (your own curve). Each press picks the next. If Pulse is installed, Pulse sets it.", Group.THOR),
         "gyro" to Info(Icons.Rounded.ScreenRotation, "Gyro", "The game's gyro on or off (set it up in ${Say.path(NavCards.GC_GYRO)}).", Group.WAYFINDER),
-        "aynmouse" to Info(Icons.Rounded.Mouse, "Mouse mode", "AYN's virtual mouse on or off: once on, click a stick (L3 / R3) and it moves a pointer — for GameNative, web pages, apps made for touch.", Group.THOR),
+        // 1.5-beta4 (item 8, H9 i a): the "aynmouse" id (stored, never renamed) is Wayfinder's Mouse mode now, the tile
+        // people reach for (GitHub #155); AYN's own keeps a tile of its own, "aynvmouse"
+        "aynmouse" to Info(Icons.Rounded.Mouse, "Mouse mode", "A pointer any controller moves: left stick moves it, right stick scrolls, ${ThorButton.R2.printed} clicks, ${ThorButton.L2.printed} right clicks. Hold ${ThorButton.L3.printed} + ${ThorButton.R3.printed} to turn it on or off. On a TV too.", Group.WAYFINDER),
+        "aynvmouse" to Info(Icons.Rounded.Mouse, "AYN's mouse mode", "AYN's virtual mouse on or off: once on, click a stick (L3 / R3) and it moves a pointer. Only the Thor's own sticks move it.", Group.THOR),
         "fancurve" to Info(Icons.Rounded.Thermostat, "Fan curve", "Opens AYN's fan-curve editor: how fast the fan spins at each temperature. The Custom fan mode follows it.", Group.THOR),
-        "hz" to Info(Icons.Rounded.Refresh, "Refresh rate", "Screen refresh rate: 60 Hz saves battery, 120 Hz is smoother.", Group.THOR),
-        "style" to Info(Icons.Rounded.SportsEsports, "Face buttons", "Nintendo (as printed), Xbox (A at the bottom) or PlayStation (✕ at the bottom) for every app — the same setting as ${Nav.place(HubPage.THOR)}. One game differently: Game controls.", Group.THOR),
+        "hz" to Info(Icons.Rounded.Refresh, "Refresh rate", "Screen refresh rate: 60 Hz saves battery, 120 Hz is smoother. Each press switches between a fixed 60 Hz and 120 Hz. With Pulse installed, a game Pulse has a frame-rate target for may set its own.", Group.THOR),
+        "style" to Info(Icons.Rounded.SportsEsports, "Face buttons", "Nintendo (as printed), Xbox (A at the bottom) or PlayStation (✕ at the bottom) for every app: the same setting as ${Nav.place(HubPage.THOR)}. One game differently: Game controls.", Group.THOR),
         "trigger" to Info(Icons.Rounded.Gamepad, "L2 / R2 mode", "How L2 / R2 talk to games: Analog (how far you press), Digital (on/off, like a button) or Both.", Group.THOR),
         "landscape" to Info(Icons.Rounded.ScreenLockLandscape, "Force landscape", "Forces every app sideways, even ones made for phones held upright.", Group.THOR),
         "vibration" to Info(Icons.Rounded.Vibration, "Vibration", "Turns rumble and system vibration on or off.", Group.THOR),
-        "bypass" to Info(Icons.Rounded.ElectricalServices, "Direct power", "When plugged in, runs the Thor straight from the charger instead of charging the battery — cooler, and kinder to the battery in long sessions.", Group.THOR),
-        "limit80" to Info(Icons.Rounded.Battery5Bar, "80 % charge limit", "Stops charging at 80 % — the battery wears out more slowly.", Group.THOR),
+        "bypass" to Info(Icons.Rounded.ElectricalServices, "Direct power", "When plugged in, runs the Thor straight from the charger instead of charging the battery, so the battery rests.", Group.THOR),
+        "limit80" to Info(Icons.Rounded.Battery5Bar, "80 % charge limit", "Stops charging at 80 %: the battery wears out more slowly.", Group.THOR),
     )
     val DEFAULT = listOf("perf", "fan", "hz", "fps", "lock", "shot", "deck", "controls", "recents", "pairs")
 
@@ -127,6 +144,10 @@ object PanelShortcuts {
         private set
     /** Build 18 (E3, pF15): "The counter shows over games" was said in this panel. */
     @Volatile private var fpsTold = false
+    /** D-13: the Screens card's "Shows" level the Frame rate tile found when it turned the counter on: its last press (off)
+     *  brings it back. Forgotten when "Shows" is chosen on Screens ([forgetFpsLevel]). Kept across panels. */
+    @Volatile private var fpsLevelKept: Int? = null
+    fun forgetFpsLevel() { fpsLevelKept = null }
     private var askGen = 0
     /** What was changed in this panel ("perf" / "fan" / "hz"): "Keep for <game>" saves only those
      *  (keeping all three pinned an adaptive 60–120 Hz user to a fixed 120 Hz — review 2026-09-25). */
@@ -169,10 +190,30 @@ object PanelShortcuts {
     }
     fun save(ctx: Context, ids: List<String>) = prefs(ctx).edit().putString("tiles", ids.joinToString(",")).apply()
 
-    /** 1.4: a tile of a part turned off (Features) isn't shown. */
-    fun allowed(id: String): Boolean = when (id) {
-        "deck" -> Features.deck
+    /** 1.5-beta3 (panel rework, SPEC 4.4): why a shortcut can't act now; null = it can. The new panel draws it dimmed and a
+     *  press says this (it no longer disappears: what you arrange is what shows). Same cases as [allowed]. */
+    fun blocked(id: String, layout: ScreenLayout = uiLayout()): String? = ShortcutReasons.of(id, Features.deck, Features.gameControls, layout, uiPanel())
+        ?: ShortcutReasons.clusterTune(id, ClusterTune.gate)
+
+    /** 1.5-beta4 (GitHub #156): what Arrange's Add offers. The ClusterTune tile only with ClusterTune installed (a placed one
+     *  stays, dimmed with its reason, if ClusterTune goes away: no pref rewritten). */
+    fun offered(ctx: Context, id: String): Boolean = id != "clustertune" || ClusterTuneRules.offered(Tuners.clusterTune(ctx))
+
+    /** GitHub #153: the screens as the panel draws them ([ForegroundAppService.screensForUi], Compose state: a TV plugged in
+     *  draws the panel again); before the service read them, two screens (as before #153). */
+    fun uiLayout(): ScreenLayout = ForegroundAppService.screensForUi?.layout ?: ScreenLayout.TWO
+    /** GitHub #153: the device has its own bottom panel, lit or not, as the panel draws it; before the service read the screens, yes. */
+    fun uiPanel(): Boolean = ForegroundAppService.screensForUi?.let { it.panelBottom != null } ?: true
+
+    /** 1.4: a tile of a part turned off (Features) isn't shown. GitHub #153: on the old panel, nor a two-screen tile without the
+     *  two screens (the new panel dims them instead, [blocked]). */
+    fun allowed(id: String, layout: ScreenLayout = uiLayout()): Boolean = when (id) {
+        "deck" -> Features.deck && layout == ScreenLayout.TWO
         "controls", "gyro" -> Features.gameControls
+        // 1.5-beta2 (GitHub #139): on a TV or monitor the bottom screen stays dark (Dock), so its tile isn't shown. GitHub #153:
+        // nor with one screen, and so the other two-screen tiles
+        "bottomoff", "swap", "lock", "pairs" -> layout == ScreenLayout.TWO
+        "clustertune" -> ClusterTuneRules.reason(ClusterTune.gate) == null
         else -> true
     }
 
@@ -238,20 +279,31 @@ object PanelShortcuts {
             // ── Wayfinder
             // with ClusterTune / Pulse: the tile names it and changes nothing (AYN's Medium / High would pin the CPU at
             // the tuner's limits) — compatibility first
-            "perf" to Tuners.installed(ctx).let { t -> tile("perf", t ?: PerfMode.ofAyn(perf)?.label ?: "—", perf > 0 && t == null,
+            "perf" to Tuners.installed(ctx).let { t -> tile("perf", t ?: PerfMode.ofAyn(perf)?.label ?: "…", perf > 0 && t == null,
                 sayOnLong = t != null,
                 options = if (t != null) null else choices(PerfMode.ayn.map { it.label }, PerfMode.ayn.indexOfFirst { it.value == perf }) {
-                    touch("perf"); QuickSettings.setPerformance(PerfMode.ayn[it].value); refresh(350); refresh(2000) }) {
-                if (t != null) Overlays.pill("$t manages the CPU — Wayfinder leaves performance to it", Overlays.panelOrigin())
+                    touch("perf"); QuickSettings.setPerformance(ctx, PerfMode.ayn[it].value); refresh(350); refresh(2000) }) {
+                // H26 a: as before, plus a pointer to the ClusterTune tile when ClusterTune 1.5 or later answers
+                if (t != null) Overlays.pill(PerfWords.tunerPill(t, ClusterTune.apiSeen), Overlays.panelOrigin())
                 else {
                     // AYN may also move the fan (Standard → Quiet): refresh again once it has.
                     touch("perf"); QuickSettings.cyclePerformance(ctx); refresh(350); refresh(2000)
                 } } },
-            "fan" to tile("fan", FanMode.values().firstOrNull { it.value == fan }?.label ?: "Custom", fan != 4,
-                options = choices(QuickSettings.FAN_CHOICES.map { it.label }, QuickSettings.FAN_CHOICES.indexOfFirst { it.value == fan },
-                    footer = { OptionLink("Fan curve…") { after(300) { QuickSettings.openFanCurve(ctx) } } }) {
-                    touch("fan"); QuickSettings.setFan(QuickSettings.FAN_CHOICES[it].value); refresh(350) }) {
-                touch("fan"); QuickSettings.cycleFan(ctx); refresh(350) },
+            // D-13: with Pulse (it sets the fan and the refresh rate), the Fan and Refresh rate tiles stand down like Performance
+            "fan" to Tuners.ownsFanAndHz(ctx).let { pulse ->
+                tile("fan", if (pulse) "Pulse" else FanMode.values().firstOrNull { it.value == fan }?.label ?: "Custom", fan != 4 && !pulse,
+                    sayOnLong = pulse,
+                    options = if (pulse) null else choices(QuickSettings.FAN_CHOICES.map { it.label }, QuickSettings.FAN_CHOICES.indexOfFirst { it.value == fan },
+                        footer = { OptionLink("Fan curve…") { after(300) { QuickSettings.openFanCurve(ctx) } } }) {
+                        touch("fan"); QuickSettings.setFan(QuickSettings.FAN_CHOICES[it].value); refresh(350) }) {
+                    if (pulse) Overlays.pill(Tuners.leftToPulse("the fan"), Overlays.panelOrigin())
+                    else { touch("fan"); QuickSettings.cycleFan(ctx); refresh(350) } } },
+            // 1.5-beta4 (GitHub #156): ClusterTune's profile, read on its worker (no call here, none before the first press);
+            // dimmed with a reason when it can't act; a press opens the list ([ClusterTune.press])
+            "clustertune" to ClusterTune.gateNow(ctx).let { g -> ClusterTuneRules.value(g, ClusterTune.state).let { (v, lit) ->
+                tile("clustertune", v, lit, disabled = ClusterTuneRules.reason(g) != null) {
+                    ClusterTuneRules.reason(g)?.let { Overlays.pill(it, Overlays.panelOrigin()) }
+                        ?: ClusterTune.press(ctx) { Overlays.pill(it, Overlays.panelOrigin()) } } } },
             "fancurve" to tile("fancurve", null, false) { after(300) { QuickSettings.openFanCurve(ctx) } },
             "gyro" to (GyroEngine.configuredForCurrent != null).let { set ->
                 val on = set && !GyroEngine.pausedByUser
@@ -259,8 +311,11 @@ object PanelShortcuts {
                 tile("gyro", if (!set) "Not set up" else onOff(on), on, disabled = !set) {
                     if (!set) Overlays.pill("Set up the gyro in ${Say.path(NavCards.GC_GYRO)}", Overlays.panelOrigin())
                     else { ActionRegistry.perform(ThorAction.GYRO_TOGGLE); refresh(300) } } },
-            "aynmouse" to sys("global_gamepad_to_mouse_mode", 0).let { m ->
-                tile("aynmouse", onOff(m == 1), m == 1) { after(300) { ActionRegistry.perform(ThorAction.AYN_MOUSE) } } },
+            // 1.5-beta4 (item 8): Wayfinder's Mouse mode (the panel closes first: it would pause it), and AYN's on its own tile
+            "aynmouse" to tile("aynmouse", onOff(MouseMode.on), MouseMode.on) { after(300) { ActionRegistry.perform(ThorAction.MOUSE) } },
+            "aynvmouse" to sys("global_gamepad_to_mouse_mode", 0).let { m ->
+                tile("aynvmouse", onOff(m == 1), m == 1) { after(300) { ActionRegistry.perform(ThorAction.AYN_MOUSE) } } },
+            // iiSU fork: switches with Pulse installed too (Pulse only sets a per-game target; per-game Hz still stands down)
             "hz" to tile("hz", "${hz.toInt()} Hz", hz > 90f) { touch("hz"); QuickSettings.toggleRefresh(ctx); refresh(350) },
             // 1.3: Off → Frame rate → + battery → Everything (the extra stats were hard to find). Build 18 (E3, pF15): the
             // Screens card's words ("FPS" / "+ temps" were cryptic)
@@ -272,11 +327,11 @@ object PanelShortcuts {
                     ForegroundAppService.reapplyFps(); refresh(0)
                     if (turnsOn) tellFps() }) {
                 val turnsOn = !AppSettings.fpsCounter
-                when {
-                    !AppSettings.fpsCounter -> { AppSettings.setFpsLevelTo(0); AppSettings.setFpsCounterOn(true) }
-                    AppSettings.fpsLevel < 2 -> AppSettings.setFpsLevelTo(AppSettings.fpsLevel + 1)
-                    else -> { AppSettings.setFpsCounterOn(false); AppSettings.setFpsLevelTo(0) }
-                }
+                // D-13: the same steps; the last one (off) brings back the "Shows" level Screens had (it was set to Frame rate)
+                val p = PanelRules.fpsTilePress(AppSettings.fpsCounter, AppSettings.fpsLevel, fpsLevelKept)
+                fpsLevelKept = p.kept
+                AppSettings.setFpsLevelTo(p.level)
+                if (p.on != AppSettings.fpsCounter) AppSettings.setFpsCounterOn(p.on)
                 ForegroundAppService.reapplyFps(); refresh(0)
                 // the counter never shows over Wayfinder: turned on with the Hub or the panel on the top screen, say where it
                 // shows — once a panel
@@ -299,7 +354,8 @@ object PanelShortcuts {
                     else -> AppSettings.setFocusLock(false)
                 }; refresh(0) },
             // build 18 (GitHub #71): asks which screen (its popup opens on the usual one: A then A as before)
-            "shot" to tile("shot", AppSettings.shotTarget.label, false) { shotAskOpen = true },
+            // b3zc W17: one screen, "This screen" (not "Both")
+            "shot" to tile("shot", PanelRules.shotValue(AppSettings.shotTarget.label, uiLayout()), false) { shotAskOpen = true },
             "deck" to tile("deck", null, false) { after(400) { ActionRegistry.perform(ThorAction.KEYBOARD) } },
             "controls" to tile("controls", null, false) { after(400) { ActionRegistry.perform(ThorAction.GAME_CONTROLS) } },
             "recents" to tile("recents", null, false) { after(400) { ActionRegistry.perform(ThorAction.RECENTS) } },
@@ -315,9 +371,9 @@ object PanelShortcuts {
             "keepon" to tile("keepon", onOff(keptOn), keptOn) {
                 ActionRegistry.perform(ThorAction.TOGGLE_KEEP_AWAKE); refresh(300) },
             "boost" to tile("boost", if (SpeakerTune.boost == 0) "Off" else "+${SpeakerTune.boost} dB", SpeakerTune.boost > 0,
-                options = choices(listOf("Off", "+6 dB", "+12 dB"), listOf(0, 6, 12).indexOf(SpeakerTune.boost)) {
-                    SpeakerTune.setVolumeBoost(listOf(0, 6, 12)[it]); refresh(0) }) {
-                SpeakerTune.setVolumeBoost(when (SpeakerTune.boost) { 0 -> 6; 6 -> 12; else -> 0 }); refresh(0) },
+                options = (listOf(0) + BOOST_TILE_STEPS).let { steps -> choices(steps.map { if (it == 0) "Off" else "+$it dB" }, steps.indexOf(SpeakerTune.boost)) {
+                    SpeakerTune.setVolumeBoost(steps[it]); refresh(0) } }) {
+                SpeakerTune.setVolumeBoost(when (SpeakerTune.boost) { 0 -> BOOST_TILE_STEPS[0]; BOOST_TILE_STEPS[0] -> BOOST_TILE_STEPS[1]; else -> 0 }); refresh(0) },
             "speaker" to tile("speaker", onOff(SpeakerTune.enabled), SpeakerTune.enabled, options = speakerOptions) {
                 SpeakerTune.setOn(!SpeakerTune.enabled); refresh(0) },
             // build 18 (E3 addendum, V06): with the fix off it's dimmed and says so (it turned the fix on: another tile's job)
@@ -370,8 +426,8 @@ object PanelShortcuts {
             "dim" to switch("dim", sec("reduce_bright_colors_activated", 0) == 1, options = TileOptions.Custom { ExtraDimOptions(it) }) {
                 "settings put secure reduce_bright_colors_activated ${if (it) 1 else 0}" },
             "invert" to switch("invert", sec("accessibility_display_inversion_enabled", 0) == 1) { "settings put secure accessibility_display_inversion_enabled ${if (it) 1 else 0}" },
-            "record" to tile("record", if (ScreenRecorder.recording) "Recording" else null, ScreenRecorder.recording) {
-                if (ScreenRecorder.recording) { ScreenRecorder.stop(); refresh(0) } else after(400) { ScreenRecorder.start() } },
+            "record" to tile("record", if (ScreenRecorder.busy) "Recording" else null, ScreenRecorder.busy) {
+                if (ScreenRecorder.busy) { ScreenRecorder.stopAny(); refresh(0) } else after(400) { ScreenRecorder.startedByCombo = false; ScreenRecorder.start() } },
             "hotspot" to tile("hotspot", null, false) { openSettings("android.settings.TETHER_SETTINGS") },
             "cast" to tile("cast", null, false) { openSettings(Settings.ACTION_CAST_SETTINGS) },
             // ── Thor
@@ -395,10 +451,63 @@ object PanelShortcuts {
                 Charging.set(ctx, limit = v != 1); refresh(500); refresh(2500) } },
         ) + chosen(ctx).filter { it !in CATALOG }.mapNotNull { id ->
             // 1.4 (Reddit): the "Open…" tiles — the panel closes first so the app lands on the game's screen (b18p, #107: or on
-            // its own, its "Opens on" — ForegroundAppService.open decides)
-            info(ctx, id)?.let { i -> id to PanelTile(i.icon, i.name, null, false, i.pkg) { after(250) { ForegroundAppService.open(id) } } }
+            // its own, its "Opens on" — ForegroundAppService.open decides). b19 (V02): a page tile opens as Stick lights does,
+            // while the panel still knows what it was opened over (the page is marked: one B goes back to the app)
+            info(ctx, id)?.let { i -> id to PanelTile(i.icon, i.name, null, false, i.pkg) {
+                if (id.startsWith("page:")) open(id.removePrefix("page:")) else after(250) { ForegroundAppService.open(id) } } }
         }
     }
+}
+
+/** 1.5-beta3 (panel rework, SPEC 4.4): what the Performance widget may write. Pure (PerfWidgetTest). */
+internal object PerfWidgetRules {
+    /** The fan modes the widget offers, in its order (never Off: one press too many must never stop the fan mid-game). */
+    val FANS = listOf(FanMode.QUIET, FanMode.SMART, FanMode.SPORTS, FanMode.CUSTOM)
+
+    /** The performance level to write when [level] is picked at [cur]; null = nothing (the same, or not a level). */
+    fun performanceWrite(cur: Int, level: Int): Int? = level.takeIf { PerfMode.ofAyn(it) != null && it != cur }
+
+    /** The fan mode to write for [mode]; null = refused (Off, or not a mode the widget offers). */
+    fun fanWrite(mode: Int): Int? = mode.takeIf { m -> FANS.any { it.value == m } }
+
+    /** A on the Fan part: the next of [FANS] after [cur] (an unknown or Off fan goes to the first). */
+    fun nextFan(cur: Int): Int = FANS[(FANS.indexOfFirst { it.value == cur } + 1) % FANS.size].value
+}
+
+/** 1.5-beta3 (panel rework, SPEC 4.4): the words of [PanelShortcuts.blocked], one place (the help reads them). */
+internal object ShortcutReasons {
+    /** Why [id] can't act now, from the parts that decide it ([deck]: Keyboard & mouse on, [gameControls] on, [layout] the
+     *  screens: GitHub #153, the two-screen shortcuts with one screen or on a TV; [panel]: the device has its own bottom panel,
+     *  so a TV never makes it "the bottom screen" on a device with none); null = it can. Pure (ShortcutBlockedTest). */
+    fun of(id: String, deck: Boolean, gameControls: Boolean, layout: ScreenLayout, panel: Boolean = true): String? {
+        val tv = layout == ScreenLayout.DOCKED
+        val two = layout == ScreenLayout.TWO
+        return when (id) {
+            "deck" -> if (!deck) deckOff() else if (two) null else if (tv) ScreenWords.TV_KEYS_MOUSE else ScreenWords.ONE_KEYS_MOUSE
+            "controls", "gyro" -> if (gameControls) null else controlsOff()
+            "bottomoff" -> if (two) null else if (tv && panel) BOTTOM_DOCKED else ScreenWords.ONE_BOTTOM
+            "swap" -> if (two) null else if (tv) ScreenWords.TV_MOVE else ScreenWords.ONE_MOVE
+            "lock" -> if (two) null else if (tv) ScreenWords.TV_CONTROLLER else ScreenWords.ONE_CONTROLLER
+            "pairs" -> if (two) null else ScreenWords.PAIRS
+            else -> null
+        }
+    }
+    /** b3zc W16: a tile dimmed for the screens ([why] one of [ScreenWords]' lines or [BOTTOM_DOCKED]) shows why as its value,
+     *  short: "On a TV" docked on a device with its own bottom panel, else "Needs two screens" (as the Widgets' Screen modes
+     *  row). Dimmed for anything else (a part off), or not dimmed: null, its own value. Pure. */
+    fun tileValue(why: String?, layout: ScreenLayout, panel: Boolean = true): String? = when {
+        why == null || layout == ScreenLayout.TWO -> null
+        why !in ScreenWords.ALL && why != BOTTOM_DOCKED -> null
+        layout == ScreenLayout.DOCKED && panel -> ON_A_TV
+        else -> ScreenWords.NEEDS_TWO
+    }
+    /** 1.5-beta4 (GitHub #156): the ClusterTune tile's reason, [ClusterTuneRules.reason] of where it stands ([g]); null for
+     *  every other tile. */
+    fun clusterTune(id: String, g: ClusterTuneRules.Gate): String? = if (id == "clustertune") ClusterTuneRules.reason(g) else null
+    const val ON_A_TV = "On a TV"
+    fun deckOff(): String = "Keyboard & mouse is off. Turn it on in ${Nav.place(HubPage.FEATURES)}."
+    fun controlsOff(): String = "Game controls are off. Turn them on in ${Nav.place(HubPage.FEATURES)}."
+    const val BOTTOM_DOCKED = "On a TV or monitor the bottom screen stays dark."
 }
 
 /** Build 18 (E3, pF16): [disabled] — it can't act now (Battery saver while charging…): drawn dimmed, its [action] says why.
@@ -415,8 +524,24 @@ class PanelTile(val icon: ImageVector, val label: String, val value: String?, va
 internal object PanelRules {
     /** The frame-rate counter's levels, in the Screens card's words (Hub.kt's "Shows" choice; glossary). */
     val FPS_LEVELS = listOf("Frame rate", "Frame rate + battery", "Everything")
-    /** The frame-rate tile's value: "Off", else the level's name. */
-    fun fpsValue(on: Boolean, level: Int): String = if (!on) "Off" else FPS_LEVELS[level.coerceIn(0, FPS_LEVELS.lastIndex)]
+    /** The frame-rate tile's value: "Off", else the level's name. b3y (T22): the first level is "Rate only" on the tile (the
+     *  tile is named Frame rate: "Frame rate / Frame rate" repeated it); Screens keeps its own words. */
+    /** b3zc W17: the Screenshot tile's value: the usual screen's name ([label]); one screen "This screen" (it read "Both"). */
+    fun shotValue(label: String, layout: ScreenLayout): String = if (layout == ScreenLayout.ONE) THIS_SCREEN else label
+    const val THIS_SCREEN = "This screen"
+    fun fpsValue(on: Boolean, level: Int): String = if (!on) "Off" else level.coerceIn(0, FPS_LEVELS.lastIndex).let { i -> if (i == 0) FPS_RATE_ONLY else FPS_LEVELS[i] }
+    const val FPS_RATE_ONLY = "Rate only"
+
+    /** D-13: what one press of the Frame rate tile leaves: the counter [on], its [level], and the Screens level [kept] for
+     *  the end of the cycle. */
+    data class FpsPress(val on: Boolean, val level: Int, val kept: Int?)
+    /** Off → Frame rate (keeping the level Screens had), + battery, Everything, then off with the kept level back. */
+    fun fpsTilePress(on: Boolean, level: Int, kept: Int?): FpsPress = when {
+        !on -> FpsPress(true, 0, level.coerceIn(0, FPS_LEVELS.lastIndex))
+        // review fix: the counter turned on from Screens keeps its level too (it was written back as Frame rate)
+        level < FPS_LEVELS.lastIndex -> FpsPress(true, level + 1, kept ?: level)
+        else -> FpsPress(false, kept ?: level, null)
+    }
 
     /** Build 18 (E10, V16): the Controller lock tile's value — the screen first, then "stays" in the "stays where you send it"
      *  mode (B5's phrase family; was "Stays on top screen"): "Top screen · stays"; a plain lock "Top screen"; "Unlocked" /
@@ -425,6 +550,32 @@ internal object PanelRules {
         !lock -> if (sticky) "Unlocked" else "Off"
         else -> (if (top) "Top screen" else "Bottom screen") + if (sticky) " · stays" else ""
     }
+
+    /** 1.5-beta2 (GitHub #139): where the quick panel opens. [asked] wins. Docked on a TV or monitor: the TV's own screen
+     *  [ctl] when there is one ([ctlExternal]: an app runs there, [tv]), else the top screen [primary], the one a TV mirrors
+     *  (the Thor's bottom screen is dark then, never woken for it). Undocked: the bottom screen [second], as before; none: the top. */
+    fun place(asked: Int?, docked: Boolean, second: Int?, ctl: Int, ctlExternal: Boolean, primary: Int): Int = when {
+        asked != null -> asked
+        docked -> if (ctlExternal) ctl else primary
+        else -> second ?: primary
+    }
+
+    /** 1.5-beta2 (GitHub #139, review R2): docked, the TV screen the panel opens on — of the TVs that show an app of their own
+     *  ([own]: extended, not mirroring the top screen), the controller's [ctl] first, else the first one; none: null (the top
+     *  screen, which a mirroring TV shows). A TV's own screen counts by what runs there, not by where the focus last was: a
+     *  game started on the TV from its own launcher counts, a mirroring TV never gets a window (it would stop mirroring). */
+    fun tv(ctl: Int, own: List<Int>): Int? = own.firstOrNull { it == ctl } ?: own.firstOrNull()
+
+    /** 1.5-beta2 (GitHub #139): docked, the panel always takes the controller (nobody touches a TV). */
+    fun takes(setting: Boolean, docked: Boolean): Boolean = setting || docked
+
+    /** 1.5-beta3 (PNL-015): the panel lights its first card when it opens only when it [takes] the controller. Touch-only, the
+     *  D-pad stays the game's: a ring on "Both screens on" said the panel had it. */
+    fun focusOnOpen(takes: Boolean): Boolean = takes
+
+    /** 1.5-beta2 (GitHub #139): screen mode [mode] blanks the panel's own screen, so the panel closes first: 1 (top only) as
+     *  before; 2 (bottom only) when the panel is on the top screen. */
+    fun closesFirst(mode: Int, panelOnTop: Boolean): Boolean = mode == 1 || (mode == 2 && panelOnTop)
 
     /** pF07: what "Keep for <game>" may keep — the changes made in this panel ([touched]: "perf", "fan", "hz", "bottomoff")
      *  whose value now differs from the one the app had when the panel opened ([start]); 60 → 120 → 60 Hz keeps nothing. The
@@ -457,15 +608,40 @@ object QuickSettings {
         return rootCache[id] ?: default
     }
 
-    fun cyclePerformance(ctx: Context) =
-        setPerformance((Settings.System.getInt(ctx.contentResolver, "performance_mode", 0) + 1) % 3)
+    fun cyclePerformance(ctx: Context) {
+        val cur = Settings.System.getInt(ctx.contentResolver, "performance_mode", 0)
+        val fan = Settings.System.getInt(ctx.contentResolver, "fan_mode", -1)
+        val next = (cur + 1) % 3
+        exec("settings put system performance_mode $next; setprop persist.vendor.debug.mode $next")
+        PerfProfiles.keepFanAcross(ctx, cur, fan, next)   // 1.5-beta3 dfix (PNL-151): AYN's link moved the fan, each level's back
+    }
 
-    /** iiSU fork: AYN's performance mode [v] (PerfMode.value) — the tile's press and its options window. */
-    fun setPerformance(v: Int) = exec("settings put system performance_mode $v; setprop persist.vendor.debug.mode $v")
+    /** 1.5-beta3 (panel rework, SPEC 4.4): the Performance widget picks [level] (0 Standard, 1 Medium, 2 High), written as
+     *  [cyclePerformance] writes it, with the fan each level had kept ([PerfProfiles.keepFanAcross]). Nothing when unchanged. */
+    fun setPerformance(ctx: Context, level: Int) {
+        val cur = Settings.System.getInt(ctx.contentResolver, "performance_mode", 0)
+        val fan = Settings.System.getInt(ctx.contentResolver, "fan_mode", -1)
+        val next = PerfWidgetRules.performanceWrite(cur, level) ?: return
+        exec("settings put system performance_mode $next; setprop persist.vendor.debug.mode $next")
+        PerfProfiles.keepFanAcross(ctx, cur, fan, next)
+    }
+
+    /** 1.5-beta3 (SPEC 4.4): the Performance widget picks a fan [mode]: never Off (only Quiet, Smart, Sports, Custom). */
+    fun setFan(ctx: Context, mode: Int) {
+        val next = PerfWidgetRules.fanWrite(mode) ?: return
+        PerfProfiles.markOwn(next)
+        exec("settings put system fan_mode $next")
+    }
+
+    /** 1.5-beta3 (SPEC 4.4): the Performance widget's refresh rate, a fixed 120 Hz ([hz120]) or 60 Hz, as [toggleRefresh]. */
+    fun setRefresh(ctx: Context, hz120: Boolean) {
+        val hz = if (hz120) "120.0" else "60.0"
+        exec("settings put system min_refresh_rate $hz; settings put system peak_refresh_rate $hz")
+    }
 
     /** Quiet → Smart → Sports → Custom → Quiet: one tap too many must never turn the fan OFF
-     *  mid-game (Off stays in AYN's own settings for whoever really wants it). The options window offers the same four. */
-    val FAN_CHOICES = listOf(FanMode.QUIET, FanMode.SMART, FanMode.SPORTS, FanMode.CUSTOM)
+     *  mid-game (Off stays in AYN's own settings for whoever really wants it). iiSU fork: the options window offers the same four. */
+    val FAN_CHOICES = PerfWidgetRules.FANS
 
     fun cycleFan(ctx: Context) {
         val order = FAN_CHOICES.map { it.value }
@@ -479,12 +655,11 @@ object QuickSettings {
         exec("settings put system fan_mode $v")
     }
 
-    /** AYN's fan-curve editor (exported), on the top screen. */
+    /** AYN's fan-curve editor (exported), on the top screen. fix round b4i: started as every other app Wayfinder starts on a
+     *  screen ([MainActivity.startOtherApp]: Wayfinder's own windows there step aside). */
     fun openFanCurve(ctx: Context) {
-        runCatching {
-            ctx.startActivity(Intent("action_fan_temp_control_curve_config").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle())
-        }.onFailure { Overlays.pill("AYN's fan curve isn't on this device", Overlays.panelOrigin()) }
+        if (!MainActivity.startOtherApp(ctx, Intent("action_fan_temp_control_curve_config"), ForegroundAppService.mainScreenNow()))
+            Overlays.pill("AYN's fan curve isn't on this device", Overlays.panelOrigin())
     }
 
     fun toggleRefresh(ctx: Context) {
@@ -534,11 +709,12 @@ object QuickSettings {
         (b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
     }.getOrDefault(false)
 
-    /** A system settings page, on the top screen (where there's room for it). */
+    /** A system settings page, on the top screen (where there's room for it). fix round b4i: started as every other app
+     *  Wayfinder starts on a screen ([MainActivity.startOtherApp]). */
     fun openSettings(ctx: Context, action: String) {
-        val opts = android.app.ActivityOptions.makeBasic().apply { launchDisplayId = 0 }
-        runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts.toBundle()) }
-            .onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts.toBundle()) } }
+        // GitHub #153: on the screen the user sees (a TV with its own content hides display 0); two screens: the top, as before
+        val d = ForegroundAppService.mainScreenNow()
+        if (!MainActivity.startOtherApp(ctx, Intent(action), d)) MainActivity.startOtherApp(ctx, Intent(Settings.ACTION_WIRELESS_SETTINGS), d)
     }
 }
 
@@ -549,6 +725,8 @@ object QuickSettings {
  * screenshots) and handed to the media scanner so galleries see it.
  */
 object ScreenRecorder {
+    /** Android's screenrecord stops by itself after this; 1.5-beta3 step H0 (HELP_OVERHAUL_PLAN 2.4): a named constant, so the help text reads it (never typed). */
+    const val LIMIT_MS = 180_000L
     /** b18g (WI-6b, g2): Compose state — the quick panel's tile reads it, so it redraws when [finished] clears it. It was a plain
      *  field: stopped from the tile, the tile still said "Recording" (its redraw came before [finished], 1.2 s later), and so
      *  did a panel open when the 3 minutes ran out. */
@@ -565,7 +743,30 @@ object ScreenRecorder {
     private var savedLabel = ""
     private var startedAt = 0L
 
+    /** 1.5-beta3 (F20): either recording is on (the root one, or the one with sound: [SoundRecorder]); the tile and the
+     *  combo read this. */
+    val busy: Boolean get() = recording || SoundRecorder.active
+
+    /** The tile's and the combo's press: stop what runs, else start. b3za (SCR-201): [byCombo] = a combo's press (the action):
+     *  its start pill says the same combo stops it, not the quick panel. */
+    fun toggle(byCombo: Boolean = false) { if (busy) stopAny() else { startedByCombo = byCombo; start() } }
+    /** b3za (SCR-201): the recording running now was started by a combo (its pills' words). */
+    @Volatile var startedByCombo = false
+
+    /** Stop whichever recording runs (the one with sound goes through its own steps and saves itself). */
+    fun stopAny() { if (SoundRecorder.active) SoundRecorder.stop(RecordStop.BUTTON) else stop() }
+
+    /** 1.5-beta3 (F20): Screens' Sound = Game sound goes to [SoundRecorder] (Android asks first); Off (the default) is
+     *  today's recording, exactly ([startRoot]). */
     fun start() {
+        if (recording) return
+        if (SoundRecorder.wanted()) { if (!SoundRecorder.active) SoundRecorder.press(); return }
+        startRoot()
+    }
+
+    /** Today's recording: root `screenrecord`, top screen, 3 minutes, no sound. [pill]: said in place of the usual line (the
+     *  recorder with sound falling back: no permission, or its encoder didn't start). */
+    fun startRoot(pill: String? = null) {
         if (recording) return
         val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
         // one of two constant folders (never a typed path: it goes into a root shell line); kept for this recording, so a
@@ -574,8 +775,8 @@ object ScreenRecorder {
         val dir = "/sdcard/${f.rel}"
         file = "$dir/Wayfinder_$stamp.mp4"; savedLabel = f.label
         recording = true; startedAt = android.os.SystemClock.uptimeMillis()
-        QuickSettings.exec("mkdir -p $dir; nohup screenrecord --time-limit 180 $file >/dev/null 2>&1 &")
-        Overlays.pill("● Recording the top screen — stop it from the quick panel", Overlays.panelOrigin())
+        QuickSettings.exec("mkdir -p $dir; nohup screenrecord --time-limit ${LIMIT_MS / 1000} $file >/dev/null 2>&1 &")
+        Overlays.pill(pill ?: if (startedByCombo) RecordWords.STARTED_COMBO else "● Recording the top screen: stop it from the quick panel", Overlays.panelOrigin())
         val mine = startedAt
         ForegroundAppService.later(181_000) { if (recording && !stopping && startedAt == mine) finished() }
     }

@@ -7,7 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.abs
 
-/** Where the keyboard's output goes (the IME's InputConnection). */
+/** Where the keyboard's output goes (the IME's InputConnection: [FieldSink], 1.5-beta2 (GitHub #129): never asked on the
+ *  main thread). */
 interface KeySink {
     fun commit(text: String)
     fun deleteBackward()
@@ -23,6 +24,33 @@ interface KeySink {
      *  that asks its field off the main thread does it there. */
     fun space() {
         if (KeyboardRules.doubleSpace(textBeforeCursor(2))) { deleteBackward(); commit(". ") } else commit(" ")
+    }
+    /** 1.5-beta2 (GitHub #129, review): the field has not had all that was sent or asked yet (a held Backspace waits for it,
+     *  [KeyboardController.repeatReady]). A sink that sends at once is never busy. */
+    fun busy(): Boolean = false
+    /** fix round b4h (D#158): the next cursor key (a word jump, an arrow) waits until the field has taken
+     *  the text just sent: a field that applies its text a frame later (Wayfinder's own Search, a Compose box) moved its
+     *  cursor on the old text, so L1 after a Korean syllable sent it but didn't jump. A sink that sends at once: nothing. */
+    fun settle() {}
+    /** 1.5-beta4 (batch 7, swipe typing): a glided [word], a space before it when [spaceFirst] (the last thing typed was a
+     *  glide) or when the text before the cursor wants one ([KeyboardRules.glideSpace]). A sink that asks its field off the
+     *  main thread reads it there. */
+    fun glide(word: String, spaceFirst: Boolean) {
+        commit(if (KeyboardRules.glideSpace(textBeforeCursor(1), spaceFirst)) " $word" else word)
+    }
+    /** fix round b4i (review): a glided word's capital when its space comes first: the text before the cursor ends a
+     *  sentence with no space after it ("hello." + a glide = "hello. World"; [KeyboardRules.sentenceEnd]) in a box that
+     *  wants sentence capitals. [answer] here at once; a sink that asks its field off the main thread answers later, on
+     *  the main thread. */
+    fun glideCapsLater(answer: (Boolean) -> Unit) = answer(autoCapitalize() && KeyboardRules.sentenceEnd(textBeforeCursor(1)))
+    /** Swipe typing: the glided word [old] becomes [text] (another word picked in the top bar; "" = Backspace right after a
+     *  glide), only while the text before the cursor still ends with [old]. Else [text] is typed where the cursor is (an
+     *  empty [text]: one character back, as Backspace). */
+    fun replaceLast(old: String, text: String) {
+        if (old.isNotEmpty() && textBeforeCursor(old.length) == old) {
+            repeat(old.codePointCount(0, old.length)) { deleteBackward() }
+            if (text.isNotEmpty()) commit(text)
+        } else if (text.isEmpty()) deleteBackward() else commit(text)
     }
 }
 
@@ -65,6 +93,7 @@ internal fun enterActionOf(imeOptions: Int): EnterAction =
  * A = press, B = close, X = backspace, Y = space, L2 = shift, R2 = symbols,
  * L1/R1 = jump a word, Start = enter, Select = next language.
  * Holding A on a key opens its accents (then left/right + A picks one).
+ * 1.5-beta2 (Q2, GitHub D#127): L2 held = Shift held ([shiftDown] / [shiftUp]); a tap is Shift as before.
  */
 class KeyboardController(private val sink: () -> KeySink?) {
 
@@ -95,11 +124,20 @@ class KeyboardController(private val sink: () -> KeySink?) {
          * stopped at the top key row and it couldn't be reached with the controller.
          */
         const val BAR = -1
+        /** 1.5-beta3 (step K): [focus]'s row for the candidates row, while composing: Up from the top key row
+         *  lights it first (←/→ = the lit candidate, A puts it in), Up again the bar's buttons, Down back to the key it left. */
+        const val CANDS = -2
     }
     /** The top bar shows its move button (another screen is there) — the host says, as it draws the bar. */
     var canMove: () -> Boolean = { false }
     /** A lit bar button pressed with A: the host does what its tap does (the legend: [toggleHelp] here). */
     var onBar: ((BarKey) -> Unit)? = null
+    /** 1.5-beta2 (Q7, GitHub D#125 / #106): Keyboard's "Number row above the letters" is on — the host says
+     *  ([KeyboardSettings.numberRow]). */
+    var numberRowOn: () -> Boolean = { false }
+    /** Q7: the letters page has the number row as its row 0 (its letters start at row 1). The other pages never: the
+     *  symbols page's top row already is the digits. */
+    fun numberRowShown(): Boolean = page == Page.LETTERS && numberRowOn()
     /** The top bar's buttons, in their order on it. */
     fun barKeys(): List<BarKey> = if (canMove()) listOf(BarKey.BUTTONS, BarKey.MOVE, BarKey.HIDE) else listOf(BarKey.BUTTONS, BarKey.HIDE)
     /** The lit bar button; null = a key (or nothing) is lit. */
@@ -129,8 +167,271 @@ class KeyboardController(private val sink: () -> KeySink?) {
 
     fun setLayouts(ids: List<String>, currentId: String?) {
         val list = ids.mapNotNull { layoutById(it) }.ifEmpty { listOf(ALL_LAYOUTS.first()) }
+        val was = layout
         layouts = list
         layoutIndex = list.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        // step K: the data of an engine no layout uses any more is let go
+        ImeData.keep(list.mapNotNull { it.engine }.toSet())
+        engineFollowsLayout()
+        if (layout.id != was.id) shiftFollowsLayout(was.cased)              // 1.5-beta4 (Korean, review): as at the globe
+        if (layout.id != was.id) endGlide()                                 // swipe
+    }
+
+    // ── 1.5-beta3 (step K): the composing engine ─────────────────────────────────────
+    /** The current layout's engine ([KbLayout.engine]), or null. The buffer lives here, not in the field. */
+    var composer: Composer? = null
+        private set
+    private var composerEngine: String? = null
+    /** What is being composed ([Composer.shown]), "" = nothing: the candidates row shows only then. */
+    var composing by mutableStateOf("")
+        private set
+    /** What it can become ([Composer.candidates]). */
+    var cands by mutableStateOf<List<Cand>>(emptyList())
+        private set
+    /** The lit candidate; -1 = the composing box (what was typed: Japanese before Space converts). */
+    var candIndex by mutableIntStateOf(-1)
+        private set
+    /** The field takes composing ([Composers.composes]: not a password, not numbers): the host says at each field's start.
+     *  Off, the letters go straight in, as on any other layout. */
+    var composeAllowed by mutableStateOf(true)
+    /** The engine in use for this field, or null (none, or the field doesn't compose). */
+    private fun engine(): Composer? = composer?.takeIf { composeAllowed }
+    /** Something is being composed: the candidates row shows, L1 / R1 move its lit candidate. */
+    fun isComposing(): Boolean = composing.isNotEmpty()
+    /** 1.5-beta4 (Korean): the candidates row is a stop for the controller and L1 / R1 move its lit one: something is
+     *  composing on an engine with candidates ([Composer.offersCandidates]; Korean has none). */
+    fun candsInUse(): Boolean = isComposing() && composer?.offersCandidates != false
+    /** 1.5-beta4 (Korean): the other screen keeps a row for the candidates under its top bar: a layout whose engine has
+     *  some, in a box that composes (Korean's syllable shows in the preview at the cursor only: no row that stays empty). */
+    fun candidatesRow(): Boolean = layout.engine != null && composeAllowed && composer?.offersCandidates != false
+
+    /** The layout changed: its engine (the old one's buffer is sent first, [finishComposing]); the same engine is kept
+     *  with its buffer (a new field's setLayouts). Its data is asked for ([ImeData.want]). */
+    private fun engineFollowsLayout() {
+        val want = layout.engine
+        if (want == null) {
+            if (composer != null) { finishComposing(); composer = null; composerEngine = null; showComposing() }
+            return
+        }
+        if (composer == null || composerEngine != want) {
+            finishComposing(); composer = Composers.of(want); composerEngine = want; showComposing()
+        }
+        ImeData.want(want)
+    }
+
+    /** The buffer changed (or the data came): the strip, the candidates and the lit one follow: the first (Chinese) or
+     *  none (Japanese, until Space converts). A lit candidates row with the buffer gone: back to the key it was left from. */
+    fun showComposing() {
+        val c = composer
+        composing = c?.shown.orEmpty()
+        cands = if (c == null || c.isEmpty) emptyList() else c.candidates()
+        candIndex = if (c == null || c.spaceConverts || cands.isEmpty()) -1 else 0
+        if (!candsInUse() && focus?.first == CANDS) focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex)
+        edits++
+    }
+
+    /** Sends the buffer as typed ([Composer.raw]) and empties it: B, leaving the field, the keys closing, another layout,
+     *  a password field, a key the engine doesn't take. Nothing typed is ever lost. */
+    fun finishComposing() {
+        val c = composer ?: return
+        if (c.isEmpty) return
+        val t = c.raw(); c.clear()
+        sink()?.commit(t)
+        showComposing()
+        afterEdit()
+    }
+
+    /** Review (correctness 1): empties the buffer WITHOUT sending it: another box took the field's place on the same view
+     *  ([ThorKeyboardService.onStartInput]); its letters belong to the box that went, never to the new one. */
+    fun dropComposing() {
+        val c = composer ?: return
+        if (c.isEmpty) return
+        c.clear()
+        showComposing()
+    }
+
+    /** Sends [cand] (the part of the buffer it doesn't use stays composing). */
+    private fun putIn(cand: Cand) {
+        val c = composer ?: return
+        val t = c.pick(cand)
+        sink()?.commit(t)
+        showComposing()
+        afterEdit()
+    }
+
+    /** Touch: a tap on the candidates row's box [i] (-1 = the composing box: what was typed). */
+    fun tapCand(i: Int) { if (i < 0) finishComposing() else cands.getOrNull(i)?.let { putIn(it) } }
+
+    /** 1.5-beta4 (Korean): L1 / R1: true = the lit candidate moved ([candsInUse]); false = the caller jumps a word, with
+     *  what was composing sent first (Korean's syllable, never eaten: L1 / R1 used to go to [moveCand] while composing,
+     *  which does nothing with no candidates). */
+    fun candStep(delta: Int): Boolean {
+        if (candsInUse()) { moveCand(delta); return true }
+        sendBeforeMove()
+        return false
+    }
+
+    /** fix round b4h (D#158, H29 a): a cursor move (L1 / R1's word jump, an arrow, the slide) with something composing:
+     *  the buffer goes in as typed, then the move waits until the field has it ([KeySink.settle]), so the cursor moves
+     *  from after the syllable, as with nothing composing. Nothing composing: the move goes at once, as before. */
+    fun sendBeforeMove() {
+        endGlide()                                                          // swipe: a cursor move ends a glide's turn
+        if (composer?.isEmpty != false) return
+        finishComposing()
+        sink()?.settle()
+    }
+
+    /** L1 / R1 (and ←/→ on a lit candidates row): the lit candidate moves, the row scrolls; it stops at the ends. */
+    fun moveCand(delta: Int) {
+        val c = composer ?: return
+        if (cands.isEmpty()) return
+        candIndex = Composers.step(candIndex, delta, cands.size, fromNone = c.spaceConverts, wrap = false)
+    }
+
+    /** The lit candidate goes in (the composing box lit: what was typed). */
+    fun litIn() = tapCand(candIndex)
+
+    /** A key's text while composing ([press]): true = handled here. The number row's 1 to 9 pick candidates; after a
+     *  conversion (Japanese: Space lit a candidate) the lit one goes in first; a letter the engine takes goes into the
+     *  buffer; anything else sends the buffer as typed first and is then typed as usual (false). */
+    private fun composeKey(c: Composer, text: String): Boolean {
+        if (!c.isEmpty && page == Page.LETTERS && numberRowShown() && text.length == 1) {
+            val i = Composers.digitPick(text[0], cands.size)
+            if (i >= 0) { putIn(cands[i]); return true }
+        }
+        if (c.spaceConverts && candIndex >= 0) cands.getOrNull(candIndex)?.let { putIn(it) }
+        if (c.type(text)) { typedIn(c); return true }
+        finishComposing()
+        return false
+    }
+
+    /** 1.5-beta4 (Korean): [c] took a key (or a held option): the text it finished goes to the field first
+     *  ([Composer.sent]: the syllable before the one just begun), then the strip follows. Japanese and Chinese: nothing sent. */
+    private fun typedIn(c: Composer) {
+        val done = c.sent()
+        if (done.isNotEmpty()) sink()?.commit(done)
+        showComposing()
+        if (done.isNotEmpty()) afterEdit()
+    }
+
+    /** Space / Enter / Backspace while composing ([press]): true = handled here. */
+    private fun composeControl(c: Composer, kind: KeyKind): Boolean {
+        if (c.isEmpty) return false
+        // 1.5-beta4 (Korean, H29 a): Space and Enter send the syllable, then act as usual (a space; the field's
+        // action: Send sends). Backspace stays the engine's (one part back)
+        if (c.passThrough && (kind == KeyKind.SPACE || kind == KeyKind.ENTER)) { finishComposing(); return false }
+        when (kind) {
+            // Japanese: Space converts, then lights the next (round to what was typed); Chinese: the lit one goes in
+            KeyKind.SPACE -> if (c.spaceConverts) candIndex = Composers.step(candIndex, 1, cands.size, fromNone = true, wrap = true) else litIn()
+            // Enter / Start: what is lit goes in (Japanese after a conversion), else what was typed; no Enter is sent
+            KeyKind.ENTER -> if (c.spaceConverts && candIndex >= 0) litIn() else finishComposing()
+            KeyKind.BACKSPACE -> { c.backspace(); showComposing() }
+            else -> return false
+        }
+        return true
+    }
+
+    // ── 1.5-beta4 (batch 7, swipe typing, GitHub D#123; H14) ─────────────────
+    /** Keyboard's "Swipe to type" is on ([KeyboardSettings.swipe], on by default): the host says. */
+    var swipeOn: () -> Boolean = { false }
+    /** Keyboard's "Block offensive words" is on ([KeyboardSettings.swipeBlock], on by default). */
+    var blockOffensive: () -> Boolean = { true }
+    /** Runs a decode off the main thread (the service: one worker thread); JVM tests: at once. */
+    var glideWork: (Runnable) -> Unit = { it.run() }
+    /** Runs a block on the main thread (the decode's answer). */
+    var toMain: (Runnable) -> Unit = { it.run() }
+    /** The glided word as it went in, while it is the last thing typed (H14 ii: Backspace deletes it whole; a word picked in
+     *  the top bar takes its place). Null: anything else was typed since. */
+    var glidedWord by mutableStateOf<String?>(null)
+        private set
+    /** H14 iii: the other words the glide could be, shown in the top bar until the next key. */
+    var glideAlts by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** A glide went in last: the next letter typed gets a space first, punctuation none (as phone keyboards do). */
+    private var spaceNext = false
+    /** fix round b4i (review): where the field's cursor was once the glide (or a word picked in the top bar) went in: -1 =
+     *  its move not seen yet ([selectionMoved] takes the next one), -2 = no glide's turn. Any other move (a tap in the
+     *  field, the app's own Send emptying it) ends the glide's turn. */
+    private var glideCursor = -2
+    /** fix round b4i (review): the box answered that a glided word starts a sentence here ([KeySink.glideCapsLater], asked
+     *  at the glide's start): its first letter a capital. */
+    private var glideSentence = false
+    private var glideCapsAsks = 0
+    /** Bumped by every key: a decode that ends after one is dropped (its word would land after what was typed since). */
+    private var glideSeq = 0
+
+    /** A glide may start now: the switch on, a layout that glides with a word list ([KeyboardRules.glideLayout]), the
+     *  letters page with no options open, a box that takes words ([composeAllowed]: not a password, a number, a phone or
+     *  a date box). */
+    fun canGlide(): Boolean = swipeOn() && composeAllowed && page == Page.LETTERS && popup == null && KeyboardRules.glideLayout(layout)
+
+    /** The finger started a glide: the layout's word lists are read now if they aren't yet (off the main thread). */
+    fun glideBegin() {
+        val l = layout
+        glideWork(Runnable { GlideData.lexicons(l) })
+        // fix round b4i (review): a sentence's end with no space after it ("hello.|"): the field's own caps answer is no
+        // there, the glide's space comes first, so the box is asked as if it were there
+        val asked = ++glideCapsAsks
+        glideSentence = false
+        sink()?.glideCapsLater { caps -> if (asked == glideCapsAsks) glideSentence = caps }
+    }
+
+    /** The glide ended: [path] (x, y pairs, dp of [board]) is decoded off the main thread; its words go in on the main
+     *  thread ([glided]) unless a key came meanwhile. */
+    fun glideEnd(path: FloatArray, board: GlideBoard) {
+        val seq = ++glideSeq
+        val l = layout
+        val block = blockOffensive()
+        glideWork(Runnable {
+            val words = runCatching { GlideDecoder.decode(path, board, GlideData.lexicons(l), block) }.getOrDefault(emptyList())
+            toMain(Runnable { if (seq == glideSeq && layout.id == l.id) glided(words) })
+        })
+    }
+
+    /** The decoder's [words], best first: the first goes in (with its space, [KeySink.glide]; capitals from Shift, caps lock
+     *  or the box's sentence start), the others wait in the top bar. Nothing found: nothing typed. */
+    fun glided(words: List<String>) {
+        val s = sink() ?: return
+        if (words.isEmpty()) return
+        val form = KeyboardRules.glideCase(shiftOn() || glideSentence, shift == Shift.LOCKED)
+        val shown = words.map { KeyboardRules.cased(it, form, layout.locale) }.distinct()
+        s.glide(shown[0], spaceNext)
+        if (shift == Shift.ONCE) shift = Shift.OFF
+        if (shiftHeld) shiftUsed = true
+        glidedWord = shown[0]; glideAlts = shown.drop(1); spaceNext = true; glideCursor = -1
+        afterEdit()
+    }
+
+    /** A tap on another word in the top bar ([i] of [glideAlts]): it takes the glided word's place; the one it replaced takes
+     *  its place in the bar. */
+    fun tapGlideAlt(i: Int) {
+        val old = glidedWord ?: return
+        val w = glideAlts.getOrNull(i) ?: return
+        sink()?.replaceLast(old, w)
+        glideAlts = glideAlts.toMutableList().also { it[i] = old }
+        glidedWord = w; glideCursor = -1
+        afterEdit()
+    }
+
+    /** fix round b4i (review): the field's selection is now [start] to [end] (the service's onUpdateSelection). The first
+     *  move after a glide (or a word picked in the top bar) is its own: kept as the glide's place. Any other (a tap in the
+     *  field, a selection, the app emptying the box after its own Send) ends the glide's turn: no pending space, no word
+     *  to replace, the top bar's words go. Repeats of the same place change nothing. */
+    fun selectionMoved(start: Int, end: Int) {
+        if (glideCursor == -2) return
+        if (start != end) { endGlide(); return }
+        if (glideCursor == -1) glideCursor = start
+        else if (start != glideCursor) endGlide()
+    }
+
+    /** A key (or a cursor move, another field, the keys closing) came after a glide: the top bar's words go, Backspace is
+     *  one character again, the next letter gets no space; the decode still running is dropped. */
+    private fun endGlide() {
+        glideSeq++
+        if (glidedWord != null) glidedWord = null
+        if (glideAlts.isNotEmpty()) glideAlts = emptyList()
+        spaceNext = false
+        glideCursor = -2
     }
 
     /** The key grid of the current page. */
@@ -142,17 +443,19 @@ class KeyboardController(private val sink: () -> KeySink?) {
             KeySpec(KeyKind.GLOBE),
             KeySpec(KeyKind.CLIPBOARD),      // 1.3.2 (GitHub #45)
             KeySpec(KeyKind.TO_EMOJI),       // 1.3.2 (GitHub #48)
-            KeySpec(KeyKind.CHAR, if (l.id == "ar") "،" else ","),
+            KeySpec(KeyKind.CHAR, l.comma),                                 // step K: the layout's (Arabic ،, Japanese 、)
             KeySpec(KeyKind.SPACE, weight = 5f),
-            KeySpec(KeyKind.CHAR, "."),
+            KeySpec(KeyKind.CHAR, l.fullStop),
             KeySpec(KeyKind.ENTER, weight = 1.5f),
         )
         return when (page) {
             Page.LETTERS -> {
                 val r = l.rows
+                // Q7: the number row (the symbols page's digits) above the letters while Keyboard's switch is on
+                (if (numberRowShown()) listOf(chars(SYMBOLS_1[0])) else emptyList()) +
                 listOf(chars(r[0]), chars(r[1])) +
                     listOf(
-                        (if (l.cased) listOf(KeySpec(KeyKind.SHIFT, weight = 1.5f)) else emptyList()) +
+                        (if (l.hasShift) listOf(KeySpec(KeyKind.SHIFT, weight = 1.5f)) else emptyList()) +
                             chars(r[2]) + KeySpec(KeyKind.BACKSPACE, weight = 1.5f)
                     ) + listOf(bottom)
             }
@@ -172,30 +475,50 @@ class KeyboardController(private val sink: () -> KeySink?) {
 
     /** What a CHAR key types right now (shift + the layout's casing rules, e.g. Turkish i → İ). */
     fun display(key: KeySpec): String =
-        if (key.kind == KeyKind.CHAR && page == Page.LETTERS && shift != Shift.OFF) upper(key.text) else key.text
+        if (key.kind == KeyKind.CHAR && page == Page.LETTERS && shiftOn()) upper(key.text) else key.text
+
+    /** The letters are capitals now: Shift on, or held (Q2: L2 down, [shiftHeld]). The Shift key is drawn on too. */
+    fun shiftOn(): Boolean = shift != Shift.OFF || shiftHeld
 
     // ── pressing ─────────────────────────────────────────────────────────
     /** 1.3: Space held and slid — the text cursor moves ([delta] characters). */
-    fun slideCursor(delta: Int) { if (delta != 0) sink()?.moveCursor(delta) }
+    fun slideCursor(delta: Int) { if (delta != 0) { sendBeforeMove(); sink()?.moveCursor(delta) } }   // step K: the buffer first
+
+    /** 1.5-beta2 (GitHub #129, review): a held key's next repeat may go (Backspace held, KeyboardUi): only once the field has
+     *  had the previous one. The typing goes out on its own thread now, so without this a slow field (Chrome loading a page)
+     *  queued 18 deletes a second, and the text went on disappearing after the key was let go. */
+    fun repeatReady(): Boolean = sink()?.busy() != true
 
     fun press(key: KeySpec) {
         val s = sink() ?: return
+        if (shiftHeld && key.kind != KeyKind.SHIFT) shiftUsed = true          // Q2: L2's release is a hold's then
+        // 1.5-beta4 (swipe typing): a key ends a glide's turn (the top bar's words go). Not Shift: it types nothing (the word
+        // still comes, its capital follows Shift, the next letter keeps its space)
+        val glidedWas = glidedWord; val spaceFirst = spaceNext
+        if (key.kind != KeyKind.SHIFT) endGlide()
+        // step K: a composing layout's keys go to its engine first
+        engine()?.let { c ->
+            if (key.kind == KeyKind.CHAR && composeKey(c, display(key))) { if (shift == Shift.ONCE) shift = Shift.OFF; return }
+            if (composeControl(c, key.kind)) return
+        }
         when (key.kind) {
             KeyKind.CHAR -> {
-                s.commit(display(key))
+                val t = display(key)
+                s.commit(if (spaceFirst && KeyboardRules.spaceBeforeTap(t)) " $t" else t)   // swipe: a letter after a glide
                 if (shift == Shift.ONCE) shift = Shift.OFF
                 // Punctuation ends a symbols run, like every phone keyboard.
-                if (page != Page.LETTERS && key.text in listOf("'", "\"") ) page = Page.LETTERS
+                if (page != Page.LETTERS && key.text in listOf("'", "\"") ) toPage(Page.LETTERS)     // 1.5-beta2 (Q7, review): the lit key kept (toPage)
                 afterEdit()
             }
             KeyKind.SPACE -> {
                 // Double space → ". " (and a capital next) — b18p (GitHub #108): the sink's, which may ask its field off the
                 // main thread
                 s.space()
-                if (page != Page.LETTERS && page != Page.EMOJI) page = Page.LETTERS
+                if (page != Page.LETTERS && page != Page.EMOJI) toPage(Page.LETTERS)     // 1.5-beta2 (Q7, review): the lit key kept (toPage)
                 afterEdit()
             }
-            KeyKind.BACKSPACE -> { s.deleteBackward(); afterEdit() }
+            // swipe (H14 ii): right after a glide, its whole word
+            KeyKind.BACKSPACE -> { if (glidedWas != null) s.replaceLast(glidedWas, "") else s.deleteBackward(); afterEdit() }
             KeyKind.ENTER -> { s.enter(); afterEdit() }
             KeyKind.SHIFT -> shift = when (shift) {
                 Shift.OFF -> Shift.ONCE
@@ -203,11 +526,11 @@ class KeyboardController(private val sink: () -> KeySink?) {
                 Shift.LOCKED -> Shift.OFF
             }.also { lastShiftTap = System.currentTimeMillis(); shiftTaps++ }
             KeyKind.GLOBE -> nextLayout()
-            KeyKind.TO_SYMBOLS -> { page = Page.SYMBOLS; clampFocus() }
-            KeyKind.TO_SYMBOLS_2 -> { page = Page.SYMBOLS_2; clampFocus() }
-            KeyKind.TO_LETTERS -> { page = Page.LETTERS; clampFocus() }
+            KeyKind.TO_SYMBOLS -> toPage(Page.SYMBOLS)
+            KeyKind.TO_SYMBOLS_2 -> toPage(Page.SYMBOLS_2)
+            KeyKind.TO_LETTERS -> toPage(Page.LETTERS)
             // 1.3.2 (GitHub #45): the last copied texts in the strip above — pick one to paste it
-            KeyKind.TO_EMOJI -> { page = Page.EMOJI; clampFocus() }
+            KeyKind.TO_EMOJI -> toPage(Page.EMOJI)
             KeyKind.EMOJI_NEXT -> { emojiGroup = (emojiGroup + 1) % EMOJI_GROUPS.size; clampFocus() }
             KeyKind.CLIPBOARD -> {
                 ClipHistory.read()
@@ -217,10 +540,47 @@ class KeyboardController(private val sink: () -> KeySink?) {
     }
     private var lastShiftTap = 0L
 
+    /** Q7: another page, the lit key kept by its row counted from the bottom ([clampFocus]: the number row's letters page
+     *  has a row more than the others). */
+    private fun toPage(p: Page) { val n = rows().size; page = p; clampFocus(n) }
+
     fun nextLayout() {
+        endGlide()                                                          // swipe
+        finishComposing()                                                   // step K: the buffer goes in as typed first
+        val n = rows().size
+        val was = layout
         if (layouts.size > 1) layoutIndex = (layoutIndex + 1) % layouts.size
-        page = Page.LETTERS; clampFocus()
+        page = Page.LETTERS; clampFocus(n)
+        engineFollowsLayout()
+        if (layout !== was) shiftFollowsLayout(was.cased)
         onLayoutChanged?.invoke(layout.id)
+    }
+
+    /** 1.5-beta4 (Korean, review): the layout changed under a Shift. Into a layout with no capitals, a Shift left from the
+     *  last one is dropped, caps lock too (Korean's Shift doubles a jamo: an English sentence-start Shift typed ㄲ for ㄱ).
+     *  From one into a cased layout: dropped too, and the field's sentence-start capitals asked again. Cased to cased: kept. */
+    private fun shiftFollowsLayout(wasCased: Boolean) {
+        if (!layout.cased) shift = Shift.OFF
+        else if (!wasCased) { shift = Shift.OFF; afterEdit() }
+    }
+
+    // ── 1.5-beta2 (Q2, GitHub D#127): L2 held = Shift held, while the controller drives the keys ──
+    /** L2 is down: the letters are capitals until it comes up ([shiftUp]), the Shift key drawn on ([shiftOn]). */
+    var shiftHeld by mutableStateOf(false)
+        private set
+    private var shiftDownAt = 0L
+    /** A key typed while L2 is down: its release is a hold's, however short. */
+    private var shiftUsed = false
+
+    /** L2 pressed at [at] (the event's uptime ms). Nothing changes yet: a tap is told at the release. */
+    fun shiftDown(at: Long) { shiftHeld = true; shiftDownAt = at; shiftUsed = false }
+
+    /** L2 let go at [at]. A tap ([KeyboardRules.shiftTap]) is the Shift key's (once, twice quickly = caps lock, again =
+     *  off); a hold leaves Shift as it is: the letters typed meanwhile were capitals. */
+    fun shiftUp(at: Long) {
+        if (!shiftHeld) return
+        shiftHeld = false
+        if (KeyboardRules.shiftTap(at - shiftDownAt, shiftUsed)) press(KeySpec(KeyKind.SHIFT))
     }
     var onLayoutChanged: ((String) -> Unit)? = null
 
@@ -240,8 +600,12 @@ class KeyboardController(private val sink: () -> KeySink?) {
     private var shiftTaps = 0
 
     fun reset() {
-        page = Page.LETTERS; popup = null
-        if (shift == Shift.LOCKED) shift = Shift.OFF
+        endGlide()                                                          // swipe: a new field
+        toPage(Page.LETTERS); popup = null                                  // 1.5-beta2 (Q7, review): the lit key kept (toPage)
+        shiftHeld = false                                                   // Q2: a new field, L2's release not ours
+        // 1.5-beta2 (GitHub #129, review): off, not the previous field's: the new field's caps answer comes a moment later
+        // (asked off the main thread), and a letter typed before it took the old field's Shift
+        shift = Shift.OFF
         afterEdit()
     }
 
@@ -251,18 +615,22 @@ class KeyboardController(private val sink: () -> KeySink?) {
     fun alternates(key: KeySpec, row: Int = -1, col: Int = -1): List<String> {
         if (key.kind != KeyKind.CHAR) return emptyList()
         val letters = page == Page.LETTERS
-        val alts = layout.alternatesFor(key.text, if (letters) row else -1, col)
-        return if (letters && shift != Shift.OFF) alts.map { upper(it) } else alts
+        val alts = layout.alternatesFor(key.text, if (letters) digitRow(row) else -1, col)
+        return if (letters && shiftOn()) alts.map { upper(it) } else alts
     }
 
-    /** Upper case for this layout — but ß stays ß (no capital in normal use; "SS" is two letters). */
-    private fun upper(s: String) = if (s == "ß") s else s.uppercase(layout.locale)
+    /** Q7: [row] for the top row's digit ([topRowDigit]) — none (-1) while the number row shows: the digits are on it. */
+    private fun digitRow(row: Int): Int = if (numberRowShown()) -1 else row
+
+    /** Upper case for this layout — but ß stays ß (no capital in normal use; "SS" is two letters). 1.5-beta4 (Korean): the
+     *  layout's own Shift map first ([KbLayout.shiftKeys]: ㄱ gives ㄲ). */
+    private fun upper(s: String) = layout.shiftKeys[s] ?: if (s == "ß") s else s.uppercase(layout.locale)
 
     /** The small hint on [key] at ([row], [col]) of the letters page (KB4: the top row reads 1…0 by position). */
     fun hint(key: KeySpec, row: Int, col: Int): String? {
         if (key.kind != KeyKind.CHAR || page != Page.LETTERS) return null
-        val h = layout.hintFor(key.text, row, col) ?: return null
-        return if (shift != Shift.OFF) upper(h) else h
+        val h = layout.hintFor(key.text, digitRow(row), col) ?: return null
+        return if (shiftOn()) upper(h) else h
     }
 
     fun openPopup(key: KeySpec, row: Int = -1, col: Int = -1): Boolean {
@@ -275,12 +643,22 @@ class KeyboardController(private val sink: () -> KeySink?) {
     fun choosePopup(option: String?) {
         popup = null
         if (option == null) return
-        sink()?.commit(option)
+        if (shiftHeld) shiftUsed = true                                     // Q2
+        val spaceFirst = spaceNext; endGlide()                              // swipe: as a key ([press])
+        // step K: an option the engine takes goes into the buffer (Japanese ー); any other sends the buffer first
+        // 1.5-beta4 (Korean): a held option (ㄲ from the hold of ㄱ) goes through the engine like a key: the syllable it
+        // finished is sent ([typedIn]), and Shift once is used up
+        engine()?.let { c -> if (c.type(option)) { typedIn(c); if (shift == Shift.ONCE) shift = Shift.OFF; return }; finishComposing() }
+        sink()?.commit(if (spaceFirst && KeyboardRules.spaceBeforeTap(option)) " $option" else option)
         if (shift == Shift.ONCE) shift = Shift.OFF
         afterEdit()
     }
 
     fun movePopup(delta: Int) { popup?.let { popupIndex = (popupIndex + delta).coerceIn(0, it.second.lastIndex) } }
+
+    /** 1.5-beta2 (Q6, GitHub D#127): the held key let go — the lit option is typed (the first one if the finger didn't
+     *  slide: the top row's digit, else the key's hint). */
+    fun chooseLit() { popup?.let { (_, opts) -> choosePopup(opts.getOrNull(popupIndex)) } }
 
     // ── controller ───────────────────────────────────────────────────────
     /** D-pad / stick step. dx, dy ∈ {-1, 0, 1}. */
@@ -292,11 +670,18 @@ class KeyboardController(private val sink: () -> KeySink?) {
         val (r0, c0) = focus ?: run { focus = defaultFocus(grid); return }
         if (r0 == BAR) {
             // b18n (N3-ui 1): on the top bar — ←/→ along its buttons (wrapping, as a key row), Down back to the key it left
+            // (step K: Down to the candidates row while composing)
             val bar = barKeys()
-            if (dy > 0) focus = 0 to barFrom.coerceIn(0, grid[0].lastIndex)
+            if (dy > 0) focus = if (candsInUse()) CANDS to 0 else 0 to barFrom.coerceIn(0, grid[0].lastIndex)
             else if (dx != 0) focus = BAR to ((c0 + dx) % bar.size + bar.size) % bar.size
+        } else if (r0 == CANDS) {
+            // step K: ←/→ = the lit candidate, Up = the bar's buttons, Down = the key it was left from
+            if (dy < 0) focus = BAR to 0
+            else if (dy > 0) focus = 0 to barFrom.coerceIn(0, grid[0].lastIndex)
+            else if (dx != 0) moveCand(dx)
         } else if (dy < 0 && r0 == 0) {
-            barFrom = c0; focus = BAR to 0                                  // b18n (N3-ui 1): Up from the top key row: the bar
+            // b18n (N3-ui 1): Up from the top key row: the bar; step K: the candidates row first while composing
+            barFrom = c0; focus = if (candsInUse()) CANDS to 0 else BAR to 0
         } else if (dy != 0) {
             val r1 = (r0 + dy).coerceIn(0, grid.lastIndex)
             if (r1 != r0) focus = r1 to nearestColumn(grid[r0], c0, grid[r1])
@@ -316,6 +701,9 @@ class KeyboardController(private val sink: () -> KeySink?) {
     private var armed: Pair<Page, Pair<Int, Int>>? = null
     fun controllerArm(downAt: Long) {
         armed = null
+        // Q2: A went down with L2 held — its key is a capital even if L2 comes up first (a roll: L2, A, L2 up, A up)
+        armedCaps = shiftHeld
+        if (shiftHeld) shiftUsed = true
         if (popup != null) return
         // the focus at downAt = what the first move made after it left behind (else the focus now)
         val m = moves.firstOrNull { it.first > downAt }
@@ -327,13 +715,21 @@ class KeyboardController(private val sink: () -> KeySink?) {
         popup?.let { (_, opts) -> choosePopup(opts[popupIndex]); return }
         val a = armed; armed = null
         // the focus when A went down (#61); the bar's buttons are on every page
-        val at = a?.takeIf { it.first == page || it.second.first == BAR }?.second
+        val at = a?.takeIf { it.first == page || it.second.first == BAR || it.second.first == CANDS }?.second
         // b18n (N3-ui 1): a lit bar button does what its tap does
         (at ?: focus)?.takeIf { it.first == BAR }?.let { f -> barKeys().getOrNull(f.second)?.let { pressBar(it) }; return }
+        // step K: on the lit candidates row, A puts the lit candidate in (the composing box lit: what was typed)
+        if ((at ?: focus)?.first == CANDS) {
+            if (candsInUse()) litIn() else focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex)
+            return
+        }
         val k = at?.let { rows().getOrNull(it.first)?.getOrNull(it.second) }
             ?: focusedKey() ?: run { focus = defaultFocus(rows()); return }
-        press(k)
+        val caps = armedCaps; armedCaps = false
+        if (caps && !shiftHeld) { shiftHeld = true; press(k); shiftHeld = false } else press(k)
     }
+    /** Q2: L2 was held when A went down ([controllerArm]). */
+    private var armedCaps = false
 
     fun controllerLongPress() { val (r, c) = focus ?: return; focusedKey()?.let { openPopup(it, r, c) } }
 
@@ -344,25 +740,43 @@ class KeyboardController(private val sink: () -> KeySink?) {
         if (focus == null && popup == null) focus = defaultFocus(rows())
     }
 
-    fun dismissFocus() { focus = null; popup = null; padActive = false; helpOpen = false }
+    // Q2: the keys closed with L2 down — its release goes nowhere, so Shift held ends here
+    fun dismissFocus() { focus = null; popup = null; padActive = false; helpOpen = false; shiftHeld = false; endGlide() }
 
-    private fun defaultFocus(grid: List<List<KeySpec>>): Pair<Int, Int> =
-        (grid.size / 2 - 1).coerceAtLeast(0).let { r -> r to grid[r].size / 2 }
+    /** The middle key of the middle letter row (Q7: the number row above doesn't move it). */
+    private fun defaultFocus(grid: List<List<KeySpec>>): Pair<Int, Int> {
+        val top = if (numberRowShown()) 1 else 0
+        return ((grid.size - top) / 2 - 1).coerceAtLeast(0).let { it + top }.coerceAtMost(grid.lastIndex).let { r -> r to grid[r].size / 2 }
+    }
 
-    private fun clampFocus() {
+    /** The lit key kept in the grid shown now. [fromRows]: the rows the page had before a change (Q7) — a row keeps its
+     *  place counted from the bottom, so the bottom row stays the bottom row (and Shift's row Shift's) between the letters
+     *  with the number row and a page without one. The same row count: as before. */
+    private fun clampFocus(fromRows: Int = rows().size) {
         val f = focus ?: return
         if (f.first == BAR) { focus = BAR to f.second.coerceIn(0, barKeys().lastIndex); return }   // b18n: the bar stays lit
+        if (f.first == CANDS) { if (!candsInUse()) focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex); return }   // step K
         val grid = rows()
-        val r = f.first.coerceIn(0, grid.lastIndex)
+        val r = (f.first + grid.size - fromRows).coerceIn(0, grid.lastIndex)
         focus = r to f.second.coerceIn(0, grid[r].lastIndex)
     }
 
-    /** Column in [to] whose centre is closest to key [c] of [from] (rows differ in width). */
-    private fun nearestColumn(from: List<KeySpec>, c: Int, to: List<KeySpec>): Int {
-        fun centres(row: List<KeySpec>): List<Float> {
-            val total = row.sumOf { it.weight.toDouble() }.toFloat()
+    /** Column in [to] whose centre is closest to key [c] of [from] (rows differ in width). b19 (H1a): the one rule
+     *  ([WeightedRows.nearest]), shared with Keyboard & mouse's controller. */
+    private fun nearestColumn(from: List<KeySpec>, c: Int, to: List<KeySpec>): Int =
+        WeightedRows.nearest(from.map { it.weight }, c, to.map { it.weight })
+}
+
+/** b19 (H1a): moving up or down between two rows of keys of different widths (pure): Wayfinder Keyboard's and Keyboard &
+ *  mouse's controller move the same way (KeyboardMoveTest, DeckNavTest). */
+object WeightedRows {
+    /** The cell of the row weighted [to] whose centre is closest to cell [c] of the row weighted [from] (each row spread over
+     *  the same width, a cell as wide as its weight). */
+    fun nearest(from: List<Float>, c: Int, to: List<Float>): Int {
+        fun centres(row: List<Float>): List<Float> {
+            val total = row.sumOf { it.toDouble() }.toFloat()
             var x = 0f
-            return row.map { k -> val mid = (x + k.weight / 2f) / total; x += k.weight; mid }
+            return row.map { w -> val mid = (x + w / 2f) / total; x += w; mid }
         }
         val target = centres(from)[c.coerceIn(0, from.lastIndex)]
         return centres(to).withIndex().minByOrNull { abs(it.value - target) }!!.index
@@ -388,24 +802,253 @@ internal object KeyboardRules {
     /** Double space → ". ": the two characters before the cursor are a letter or digit, then a space. */
     fun doubleSpace(before: CharSequence): Boolean = before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()
 
-    /**
-     * b18p (GitHub #108): the keyboard sends to and asks the field off the main thread — for a field of Wayfinder's own process
-     * only ([fieldPkg], the field's EditorInfo package, is [ownPkg]). There a web page (the Guide) answers through the main
-     * thread the keyboard would be waiting on: each question ran out Android's 2 s limit, several a key (one key froze
-     * Wayfinder ~12 s and raised "not responding", on a device). Any other app's field answers from its own process: as before.
-     */
-    fun offMain(fieldPkg: String?, ownPkg: String): Boolean = fieldPkg != null && fieldPkg == ownPkg
+    // ── 1.5-beta4 (batch 7, swipe typing, GitHub D#123) ──
+    /** A glide starts (G3): the finger that went down on a letter left its key ([leftKey]) and has moved more than
+     *  [GLIDE_START] of a key's width ([dist], [keyW], the same unit) before the long-press time ([heldMs] < [longPressMs]).
+     *  A tap, a hold then a slide (the accent pick) and a sloppy tap that stays near its key are not glides. */
+    fun glideStarts(dist: Float, keyW: Float, heldMs: Long, longPressMs: Long, leftKey: Boolean): Boolean =
+        heldMs < longPressMs && leftKey && dist > GLIDE_START * keyW
+    /** G3: how far (key widths) a finger must slide for a glide. */
+    const val GLIDE_START = 0.6f
+
+    /** G4 / H14 (v): the layouts swipe types on: [KbLayout.glides] (no engine: not Japanese, Chinese or Korean; not Arabic
+     *  or Hebrew) with a word list ([WordList.listsFor]: not Ukrainian yet). */
+    fun glideLayout(l: KbLayout): Boolean = l.glides && WordList.listsFor(l.id).isNotEmpty()
+
+    /** G4: a glided word gets a space first when the text before the cursor ([before], its end) ends a word: not at the start,
+     *  not after a space or a new line, not after an opening bracket or quote, an apostrophe (l'homme), a hyphen, a slash,
+     *  @ or #. Right after a glide ([afterGlide]: the glided word ends there, po') it does after any character, but still
+     *  never at the start or after a space (fix round b4i, review: the app's own Send emptied the box, and the next glide
+     *  began with a space). */
+    fun glideSpace(before: CharSequence, afterGlide: Boolean = false): Boolean {
+        val c = before.lastOrNull() ?: return false
+        return !c.isWhitespace() && (afterGlide || c !in NO_SPACE_AFTER)
+    }
+
+    /** fix round b4i (review): [before] (its end) closes a sentence with no space after it ("hello." "why?" "no!"): a word
+     *  glided there gets its space first and starts the next sentence. */
+    fun sentenceEnd(before: CharSequence): Boolean = before.lastOrNull()?.let { it in ".?!…" } == true
+    private const val NO_SPACE_AFTER = "([{<«‹“‘„\"'’¿¡/@#-_"
+
+    /** G4: after a glide, a tapped [text] gets a space first when it starts a word (a letter, a digit, an opening bracket);
+     *  punctuation goes right after the word ("hello." not "hello ."). */
+    fun spaceBeforeTap(text: String): Boolean {
+        val c = text.firstOrNull() ?: return false
+        return c.isLetterOrDigit() || c in "([{«¿¡"
+    }
+
+    /** G4: the glided word's capitals: none, the first ([shiftOn]: Shift once or held, the box's sentence start) or all
+     *  ([locked]: caps lock). */
+    enum class GlideCase { LOWER, FIRST, ALL }
+    fun glideCase(shiftOn: Boolean, locked: Boolean): GlideCase = if (locked) GlideCase.ALL else if (shiftOn) GlideCase.FIRST else GlideCase.LOWER
+
+    /** [word] (lower case, as the lists have it) in [form], [locale]'s way (Turkish i to İ). English "i" and "i'm" are
+     *  always "I" and "I'm", as every English keyboard types them. */
+    fun cased(word: String, form: GlideCase, locale: java.util.Locale): String = when {
+        form == GlideCase.ALL -> word.uppercase(locale)
+        form == GlideCase.FIRST || (locale.language == "en" && (word == "i" || word.startsWith("i'"))) ->
+            word.substring(0, 1).uppercase(locale) + word.substring(1)
+        else -> word
+    }
+
+    // b18p (GitHub #108) sent only a field of Wayfinder's own process off the main thread (offMain). 1.5-beta2 (GitHub #129):
+    // every app's field is, so the rule is gone: [FieldSink] sends and asks on the typing thread for all of them.
+
+    /** b19 (1.5-beta1 device pass F1): the keys go to the other screen when the keyboard is asked for. [moved], the move
+     *  button's choice for this field, wins on either screen (true: there; false: the field's screen). No move yet:
+     *  "Where it opens" ([placementOther] = Bottom screen) for a field on the top screen. Never without [otherScreen].
+     *  1.5-beta4 (T3, H3 a): no move yet and a TV shows the field's screen ([tvShowsField], [tvMirrors]: a TV with the
+     *  bottom screen lit beside it): the keys open on the field's screen, so the TV shows them ("Bottom screen" put them on
+     *  the bottom panel and the TV showed only the thin bar). The move button still sends them down, kept for the field. */
+    fun keysOnOther(moved: Boolean?, placementOther: Boolean, fieldOnTop: Boolean, otherScreen: Boolean, tvShowsField: Boolean = false): Boolean =
+        otherScreen && (moved ?: (placementOther && fieldOnTop && !tvShowsField))
+
+    /** 1.5-beta4 (T3): a TV shows the field's screen: the field is on the top screen [top] (the one Android mirrors on a screen
+     *  with nothing of its own) and one of [tvs] shows no app of its own ([ownApps]: an app's window is on it; read only with a
+     *  TV and a field on the top). */
+    fun tvMirrors(field: Int, top: Int, tvs: List<Int>, ownApps: (Int) -> Boolean): Boolean =
+        field == top && tvs.any { !ownApps(it) }
+
+    /** 1.5-beta2 (GitHub #144): docked, the TV shows the top screen and the bottom one is dark (AYN's black cover, or
+     *  Wayfinder's dock blank): "Bottom screen" put the keys where nobody could see or touch them. GitHub #153: the screen the
+     *  keys can go to from a field on [field] is the other one of the device's two screens, the top [top] and the bottom
+     *  [second] ([app.wayfinder.ScreenState.second]): from the field's own screen, so a field on the bottom gets the top. None
+     *  with one screen or docked with the bottom dark ([layout] not TWO), and none for a field on any other display: never a
+     *  private or virtual one (a recording's), never a TV. A dock that leaves both screens lit keeps its two (decision Q1). */
+    fun otherScreen(field: Int, layout: app.wayfinder.ScreenLayout, top: Int, second: Int?): Int? = when {
+        layout != app.wayfinder.ScreenLayout.TWO || second == null || second == top -> null
+        field == top -> second
+        field == second -> top
+        else -> null
+    }
+
+    /** GitHub #153: the part of the field's own screen (a TV) the keys take as an overlay, as the keyboard window's height. */
+    const val FIELD_KEYS_PART = 0.5f
+
+    /** GitHub #153: the screen the keys open on as an overlay (no keyboard window there: the bottom screen's path), null = in the
+     *  keyboard window on the field's own screen. A field on a TV ([field] one of [tvs]): on the TV itself, as the bottom
+     *  screen's keys are (Android would put the keyboard window on the device's own screen, out of sight). Else the other
+     *  screen [other] when the keys go there ([wantOther], [keysOnOther]). */
+    fun keysScreen(field: Int, layout: app.wayfinder.ScreenLayout, tvs: List<Int>, other: Int?, wantOther: Boolean): Int? = when {
+        field in tvKeys(layout, tvs) -> field
+        wantOther -> other
+        else -> null
+    }
+
+    /** 1.5-beta4 (T1, T2): the TVs among [tvs] whose fields get their keys on the TV itself ([keysScreen]). Every TV, whatever
+     *  the [layout] (H4 a, 2026-12-03): docked, and beside a lit bottom screen too (a TV showing its own apps, With a
+     *  TV plugged in = Top, or AYN's option 0). Android puts the keyboard window for any field on a TV on the top screen
+     *  (display 0's IME policy is the only LOCAL one), so the keyboard window drew nothing a TV user could see. */
+    @Suppress("UNUSED_PARAMETER")
+    fun tvKeys(layout: app.wayfinder.ScreenLayout, tvs: List<Int>): List<Int> = tvs
+
+    /** 1.5-beta4 (T1, T6): the field's screen [display] and how it was found ([how], for the log). */
+    data class FieldScreen(val display: Int, val how: FieldFrom)
+    /** 1.5-beta4 (T6): where [fieldScreen] found the field's screen. */
+    enum class FieldFrom { TEXT_BOX, OWN_WINDOW, TV_APP, TV_UNLISTED, KEYBOARD_WINDOW, FOCUS, TOP }
+
+    /** 1.5-beta4 (fix round, K2): the field asking for keys is in Wayfinder's own process: its input binding's pid ([clientPid],
+     *  null: no binding) is this one's ([myPid]). Its screen is then the one of Wayfinder's window with the focus. */
+    fun ownClient(clientPid: Int?, myPid: Int): Boolean = clientPid != null && clientPid == myPid
+
+    /** Fix round 12-03f: the screen of Wayfinder's own window that holds the field, from the screens of its focused windows
+     *  ([displays]). Each screen keeps its own focused window on the Thor, so the Hub on one screen and the guide on the
+     *  other can both have the focus: one screen among them, that one; several, the focus model's ([focus]) when it is one
+     *  of them; else null, and the next sources decide (as before the fix round), never whichever window came first. */
+    fun ownScreen(displays: List<Int>, focus: Int?): Int? {
+        val d = displays.distinct()
+        return when {
+            d.size == 1 -> d[0]
+            focus != null && focus in d -> focus
+            else -> null
+        }
+    }
 
     /**
-     * KB5: where the app's content may end, in px from the top of the strip's window (onComputeInsets'
-     * contentTopInsets): the window's full height minus the strip's measured height — never below the strip's own top
-     * ([stripTop]: something under the strip, such as AYN's keyboard-mode bar, would put the app under the strip) and only
-     * when it gives the app more room than [current]. null = keep [current]; unmeasured (≤ 0 / -1) = null.
+     * 1.5-beta4 (T1, GitHub #153): the screen of the field asking for keys. In order: the screen of the app's focused text box
+     * as accessibility reads it ([editor]); with a TV that gets its own keys ([tvs], [tvKeys]), that TV when Wayfinder's
+     * focus model ([focus]: Android's focused screen, the one the keyboard serves) is on it and an app's focused window is
+     * there ([focusedApp], read only then); the keyboard window's own screen ([imeWindow]); the focus model; the top screen
+     * ([top]). Why the TV step: a game, an emulator or a Unity box has no text box accessibility can see, and Android puts
+     * the keyboard window for a field on a TV on the top screen, so the keyboard window's screen said "the top" for every
+     * such field. Why the focus model and not the first screen with a focused app window: accessibility flags a focused
+     * window on every screen, and the top screen (display 0, listed first) nearly always has one. Without a TV the order
+     * is the one before (KeyboardTvTest).
+     * 1.5-beta4 (fix round, K2 / K3 on the fake dock): accessibility may list no window at all for a screen (the
+     * fake dock's simulated display: no `mWindowsForAccessibilityObserver` for it in the window dump), so neither the text box
+     * nor the TV's focused app could ever be read there and the keyboard window's screen (the top) won: keys "shown" nowhere.
+     * Two sources that don't need its list, the old path kept after them: [own], the screen of Wayfinder's own focused window
+     * when the field is in Wayfinder's process ([ownClient]: the IME's input binding says whose field it is); and a TV the focus
+     * model is on that accessibility doesn't list ([listed] false, read only then): Android serves the keyboard to the
+     * focused screen's field, and nothing there can be checked ([FieldFrom.TV_UNLISTED]). A listed TV still needs an app's
+     * focused window there, as before.
      */
-    fun stripInsetTop(windowH: Int, stripH: Int, stripTop: Int, current: Int): Int? {
-        if (windowH <= 0 || stripH <= 0 || stripTop < 0) return null
-        return minOf(windowH - stripH, stripTop).takeIf { it > current }
+    fun fieldScreen(editor: Int?, tvs: List<Int>, focusedApp: (Int) -> Boolean, imeWindow: Int?, focus: Int?, top: Int,
+                    own: Int? = null, listed: (Int) -> Boolean = { true }): FieldScreen {
+        if (editor != null) return FieldScreen(editor, FieldFrom.TEXT_BOX)
+        if (own != null) return FieldScreen(own, FieldFrom.OWN_WINDOW)
+        if (focus != null && focus in tvs) {
+            if (!listed(focus)) return FieldScreen(focus, FieldFrom.TV_UNLISTED)
+            if (focusedApp(focus)) return FieldScreen(focus, FieldFrom.TV_APP)
+        }
+        if (imeWindow != null) return FieldScreen(imeWindow, FieldFrom.KEYBOARD_WINDOW)
+        if (focus != null) return FieldScreen(focus, FieldFrom.FOCUS)
+        return FieldScreen(top, FieldFrom.TOP)
     }
+
+    /** 1.5-beta4 (T4): what became of an overlay asked for ([KeyboardOverlay.show]): up; refused for want of a window token;
+     *  no such screen; refused otherwise; no accessibility service to draw it. */
+    enum class OverlayResult { UP, NO_TOKEN, NO_DISPLAY, FAILED, NO_SERVICE }
+    /** WindowManager's words when a screen has no window token for the overlay. */
+    private val NO_TOKEN_MESSAGE = Regex("token null is not valid")
+
+    /** 1.5-beta4 (T4): an overlay WindowManager refused, from its message. "token null is not valid": the screen has no window
+     *  token for accessibility (AOSP gives none to a simulated display, TYPE_OVERLAY: the fake dock). Anything else: refused. */
+    fun overlayRefusal(message: String?): OverlayResult =
+        if (message != null && NO_TOKEN_MESSAGE.containsMatchIn(message)) OverlayResult.NO_TOKEN else OverlayResult.FAILED
+
+    /** 1.5-beta4 (T4, H2 a): the device's own lit screen for keys a TV refused (no overlay there): the top screen
+     *  [top] when lit ([topLit], as far as Dock knows), else the bottom screen when lit ([second]: the bottom screen features
+     *  use, [app.wayfinder.ScreenState.second], non-null only while it is lit beside the TV), else none: the keys close. The
+     *  keyboard window is never the answer: Android puts a TV field's on the top screen, dark or not, and with no preview
+     *  of the field. */
+    fun refusedTvScreen(topLit: Boolean, top: Int, second: Int?): Int? = if (topLit) top else second
+
+    /** 1.5-beta4 (T4): the keys meant for a TV field and refused there: full size on the device's own lit screen with the
+     *  preview line and no move ([OWN_SCREEN], [refusedTvScreen]), or closed ([CLOSE]: no own screen lit, or refused there
+     *  too), so they never count as up with nothing drawn (the pad would go to keys nobody sees, until B). */
+    enum class TvRefusal { OWN_SCREEN, CLOSE }
+    fun afterTvRefusal(ownUp: Boolean): TvRefusal = if (ownUp) TvRefusal.OWN_SCREEN else TvRefusal.CLOSE
+    /** Review (batch 1): where the refusal's pill goes: the device's own screen the keys were tried on ([own], up there or
+     *  refused there too), never a TV ([tvs]): the TV refused the keys' overlay, and Wayfinder's pills are the same kind of
+     *  overlay (FocusCue), so it refuses the pill too and nothing shows. No own screen lit: null, no pill can show anywhere
+     *  (the show request's log line says own=null). */
+    fun refusalPillScreen(own: Int?, tvs: Collection<Int>): Int? = own?.takeIf { it !in tvs }
+
+    /** 1.5-beta4 (T4): the one-time pill of keys a TV refused, per field ([fieldKey]: the app's and the box's ids; null =
+     *  unknown, said every time): said when the field is not the one it was last said for ([saidFor]). */
+    fun saysRefusal(fieldKey: String?, saidFor: String?): Boolean = fieldKey == null || fieldKey != saidFor
+    fun fieldKey(packageName: String?, fieldId: Int): String? = packageName?.let { "$it/$fieldId" }
+
+    /** 1.5-beta4 (T6): what a show request did, for its log line: the keyboard window asked for ([at] null), the overlay up
+     *  ([up]), or refused and then on the device's own screen, closed or the keyboard window ([afterRefusal], null = not a TV
+     *  field's: the window). */
+    enum class ShowOutcome { IN_IME, OVERLAY, REFUSED_THEN_OWN_SCREEN, REFUSED_THEN_CLOSED, REFUSED_THEN_KEYBOARD_WINDOW }
+    fun showOutcome(at: Int?, up: Boolean, afterRefusal: TvRefusal?): ShowOutcome = when {
+        at == null -> ShowOutcome.IN_IME
+        up -> ShowOutcome.OVERLAY
+        afterRefusal == TvRefusal.OWN_SCREEN -> ShowOutcome.REFUSED_THEN_OWN_SCREEN
+        afterRefusal == TvRefusal.CLOSE -> ShowOutcome.REFUSED_THEN_CLOSED
+        else -> ShowOutcome.REFUSED_THEN_KEYBOARD_WINDOW
+    }
+
+    /** 1.5-beta2 (Q2): a hold of a controller button on the keys (ms) — A's accents ([ThorKeyboardService]), L2's Shift
+     *  (here and on Keyboard & mouse, [app.wayfinder.deck.DeckState.shiftLet]). */
+    const val HOLD_MS = 450L
+
+    /** Q2 (GitHub D#127): L2 let go [heldMs] after its press, [used] = a key typed meanwhile. A tap (today's Shift: once,
+     *  twice quickly = caps lock) is a press shorter than [HOLD_MS] with nothing typed; anything else was Shift held. */
+    fun shiftTap(heldMs: Long, used: Boolean): Boolean = !used && heldMs < HOLD_MS
+
+    /** 1.5-beta2 (Q6, GitHub D#127): a key held, its options open, the finger slid [dx] px from where it went down: the option
+     *  lit of [count], one more each [step] px the way the options run ([rtl]: right to left), the first one where it was
+     *  held (and back past it). */
+    fun slidePick(dx: Float, step: Float, count: Int, rtl: Boolean = false): Int =
+        if (count <= 0 || step <= 0f) 0 else ((if (rtl) -dx else dx) / step).toInt().coerceIn(0, count - 1)
+
+    /** 1.5-beta2 (big test t7): a start of the input is a new field (the letters page, Shift off, the lit row kept:
+     *  [KeyboardController.reset]) unless the app restarted the same box ([sameBox]: a restart, [FieldSink.sameEditor])
+     *  while its keys stayed up. [keysClosed]: the keys closed since they last showed. Compose gives every box of a window
+     *  one view and the same editor, so a box of Wayfinder's own opened after another came as a restart of the same box
+     *  and kept the last box's page (symbols stayed symbols). Chrome's restart of the box being typed in (GitHub #129)
+     *  keeps its keys up, and its page with them. */
+    fun newField(sameBox: Boolean, keysClosed: Boolean): Boolean = !sameBox || keysClosed
+
+    /** 1.5-beta2 (big test t8): the field's input type asks for text (any class but none). */
+    fun typesText(inputType: Int?): Boolean =
+        inputType != null && (inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_NULL
+
+    /** 1.5-beta2 (big test t8): the app's box went while the keys stay up: the input starts again on nothing to type
+     *  into ([nowText] false) on the same view of the same app ([sameView]; review: another view that takes typing itself,
+     *  a terminal's or a remote desktop's, is not a box that went) right after a box ([wasText]), and the keys are on the other
+     *  screen with no keyboard window on the box's screen ([noWindowHere]). An app hides the keyboard through its window's
+     *  insets (Compose does), which see only a keyboard WINDOW on that screen: with Keyboard's "Keep a thin bar" off there
+     *  is none, so that hide reached nobody and the keys stayed up with the controller. With a window there the app's own
+     *  hide works, as before. A game whose view starts with no box (input type none) is not a box that went. */
+    fun fieldGone(wasText: Boolean, nowText: Boolean, sameView: Boolean, noWindowHere: Boolean): Boolean =
+        wasText && !nowText && sameView && noWindowHere
+
+    /** 1.5-beta2 (gv2 F2, h_diag A): a show of the keys right after a box went ([fieldGone]: [boxWent]) on what has nothing to
+     *  type into ([typesNow] false) is Android's, not the app's: the app's hide reached nobody, so Android still counts the
+     *  keys up and shows them again on the input that replaced the box (ATTACH_NEW_INPUT). Counted as a request, it stopped
+     *  both closes of the box gone (the keys stayed up with the controller). A next box that types text still counts. */
+    fun carriedOver(boxWent: Boolean, typesNow: Boolean): Boolean = boxWent && !typesNow
+
+    /** 1.5-beta2 (gv2 F2): Start's done / go / search / send ([action]) closes the keys when they are on the other screen
+     *  ([keysOnOther]), with "Keep a thin bar" on (1.4's, Eden) and off (no keyboard window on the box's screen: the app's
+     *  own hide reached nobody). New line and next keep them. On the box's screen the app hides them itself, as before. */
+    fun closesOnAction(keysOnOther: Boolean, action: EnterAction): Boolean =
+        keysOnOther && action != EnterAction.NEWLINE && action != EnterAction.NEXT
 }
 
 /** Build 18: the keyboard's own words (the move button, its keys, the typing line). */
@@ -418,6 +1061,11 @@ internal object KeyboardWords {
     /** KB2: the key that opens the controls legend (was "?"), and the empty preview's placeholder. */
     const val BUTTONS = "Buttons"
     const val TYPE_HERE = "Type here"
+
+    /** 1.5-beta4 (T4, H2 a): keys a TV refused, shown on the device's own screen instead (once per field), or closed
+     *  because no screen of its own is lit. */
+    const val TV_KEYS_HERE = "The TV can't show the keys, so they're here"
+    const val TV_NO_KEYS = "The TV can't show the keys"
 
     /** KB1 (decision H2): what picks the keys — the left stick, or the D-pad when Keyboard's switch says so (GitHub #11). */
     fun pickWith(dpadKeys: Boolean): String = if (dpadKeys) "D-pad" else "Left stick"
@@ -439,7 +1087,7 @@ internal object KeyboardWords {
      * legend say it.
      */
     fun strip(screen: String, dpadKeys: Boolean, enter: EnterAction, look: app.wayfinder.PadLook): String =
-        "⌨  Typing on the $screen · ${pickWith(dpadKeys)}: pick a key · " +
+        "Typing on the $screen · ${pickWith(dpadKeys)}: pick a key · " +                // b3zb: no emoji tag (rule 16)
             "${app.wayfinder.Say.key(app.wayfinder.ThorButton.START)} ${enterWord(enter)} · " +
             "${app.wayfinder.Say.keyMenu(app.wayfinder.ThorButton.B, look)} close"
 }

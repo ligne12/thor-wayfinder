@@ -61,21 +61,27 @@ object ProfileShare {
     class Report {
         var actions = 0; var keys = 0; var macrosOff = 0; var emptied = 0
         fun lines(): List<String> = buildList {
-            if (actions > 0) add("$actions Wayfinder action${s(actions)} removed (shared files carry game controls only)")
-            if (keys > 0) add("$keys system key${s(keys)} removed (only regular keyboard keys are allowed)")
-            if (macrosOff > 0) add("$macrosOff macro${s(macrosOff)} kept but OFF — check the steps, then turn ${if (macrosOff == 1) "it" else "them"} on")
-            if (emptied > 0) add("$emptied button${s(emptied)} left unmapped (nothing safe remained)")
+            // 1.5-beta4 (D#128 P3): each count's two forms as whole texts (a translation picks its own)
+            if (actions > 0) add(if (actions == 1) "1 Wayfinder action removed (shared files carry game controls only)"
+                else "$actions Wayfinder actions removed (shared files carry game controls only)")
+            if (keys > 0) add(if (keys == 1) "1 system key removed (only regular keyboard keys are allowed)"
+                else "$keys system keys removed (only regular keyboard keys are allowed)")
+            if (macrosOff > 0) add(if (macrosOff == 1) "1 macro kept but OFF: check the steps, then turn it on"
+                else "$macrosOff macros kept but OFF: check the steps, then turn them on")
+            if (emptied > 0) add(if (emptied == 1) "1 button left unmapped (nothing safe remained)"
+                else "$emptied buttons left unmapped (nothing safe remained)")
         }
-        private fun s(n: Int) = if (n == 1) "" else "s"
     }
 
-    /** One parsed, cleaned file — not saved yet. */
+    /** One parsed, cleaned file — not saved yet. Build 19: or one of a controller's own controls from a backup ([pad]
+     *  its controller key, [pkg] "*" for every game; [off]: switched off in the backup). */
     class Incoming(
         val pkg: String, val appName: String, val game: String?, val title: String,
         val face: FaceStyle?, val remap: PadRemap, val report: Report,
+        val pad: String? = null, val off: Boolean = false,
     ) {
-        /** The profile it goes to: the game's (created if new) or the app's. */
-        val key get() = if (game != null) GameProfiles.key(pkg, game) else pkg
+        /** The profile it goes to: the game's (created if new) or the app's; a controller's own: "<that>@<controller>". */
+        val key get() = (if (game != null) GameProfiles.key(pkg, game) else pkg).let { if (pad != null) "$it@$pad" else it }
     }
 
     // ── export ─────────────────────────────────────────────────────────────
@@ -140,12 +146,15 @@ object ProfileShare {
 
     /** Read a picked file, at most [max] bytes (null: too big / unreadable). */
     fun readBytes(ctx: Context, uri: Uri, max: Int): ByteArray? = runCatching {
-        ctx.contentResolver.openInputStream(uri)?.use { s ->
-            val out = java.io.ByteArrayOutputStream(); val chunk = ByteArray(8192)
-            while (out.size() <= max) { val n = s.read(chunk); if (n < 0) break; out.write(chunk, 0, n) }
-            if (out.size() > max) null else out.toByteArray()
-        }
+        ctx.contentResolver.openInputStream(uri)?.use { s -> readCapped(s, max) }
     }.getOrNull()
+
+    /** [readBytes]' cap on any stream (1.5-beta3 gate G1: ProfileShareFilterTest, BackupParseTest): null when over [max]. */
+    internal fun readCapped(s: java.io.InputStream, max: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream(); val chunk = ByteArray(8192)
+        while (out.size() <= max) { val n = s.read(chunk); if (n < 0) break; out.write(chunk, 0, n) }
+        return if (out.size() > max) null else out.toByteArray()
+    }
 
     // ── import ─────────────────────────────────────────────────────────────
 
@@ -158,7 +167,7 @@ object ProfileShare {
     fun parse(ctx: Context, text: String): Pair<Incoming?, String?> {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return null to "That isn't a Wayfinder controls file."
         if (o.optString("format") != FORMAT) return null to "That isn't a Wayfinder controls file."
-        if (o.optInt("version", 0) > VERSION) return null to "This file was made by a newer Wayfinder — update Wayfinder first."
+        if (o.optInt("version", 0) > VERSION) return null to "This file was made by a newer Wayfinder: update Wayfinder first."
         val pkg = o.optString("app").takeIf { it.length <= 200 && PKG.matches(it) } ?: return null to "The file doesn't say which app it's for."
         val game = o.optString("game").takeIf { it.isNotEmpty() }?.let { g -> g.takeIf { GAME.matches(it) } ?: return null to "The game in the file isn't valid." }
         val appName = runCatching { label(ctx, pkg) }.getOrNull()?.takeIf { it != pkg }
@@ -176,15 +185,40 @@ object ProfileShare {
     /** Is [pkg] installed here? (the preview says so: a profile for a missing app waits for it) */
     fun installed(ctx: Context, pkg: String) = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
 
-    /** Save it: the game's profile (created) or the app's. */
+    /** Build 19: one of a controller's own controls in a backup that isn't this Thor's ([Backup.parse]): [key]
+     *  "<base>@<controller>" ([BackupRules.ownKey]), [cfg] its stored controls. Only its face and its controls are taken,
+     *  through the filter with the controller's own parts kept. null = not one. */
+    fun own(ctx: Context, key: String, cfg: JSONObject, off: Boolean): Incoming? {
+        if (!BackupRules.ownKey(key)) return null
+        val pkg = key.substringBefore('@').substringBefore('#')
+        return ownEntry(key, cfg, off, if (pkg == PadProfiles.EVERY) pkg else label(ctx, pkg))
+    }
+    /** [own] without the app's name lookup (the JVM tests). */
+    internal fun ownEntry(key: String, cfg: JSONObject, off: Boolean, appName: String): Incoming? {
+        if (!BackupRules.ownKey(key)) return null
+        val base = key.substringBefore('@')
+        val game = base.substringAfter('#', "").takeIf { it.isNotEmpty() }
+        val report = Report()
+        val remap = PadRemap.fromJson(cfg.optJSONObject("remap"))?.let { strip(it, report, keepMacrosOn = false, ownParts = true) } ?: PadRemap()
+        return Incoming(base.substringBefore('#'), appName, game, game ?: appName, FaceStyle.parse(cfg.optString("face")), remap, report,
+            pad = key.substringAfter('@'), off = off)
+    }
+
+    /** Save it: the game's profile (created) or the app's. Build 19: a controller's own controls go to its own entry only
+     *  ([BackupRules.importOwn]): never a Thor game profile. */
     fun apply(inc: Incoming): Boolean = runCatching {
-        if (inc.game != null) GameProfiles.create(inc.pkg, inc.game, inc.title)
-        Profiles.update(inc.key) { it.copy(face = inc.face ?: it.face, remap = inc.remap.takeIf { r -> !r.isEmpty }) }
+        if (inc.pad != null) BackupRules.importOwn(PadProfiles, inc.key, inc.face, inc.remap, inc.off)
+        else {
+            if (inc.game != null) GameProfiles.create(inc.pkg, inc.game, inc.title)
+            Profiles.update(inc.key) { it.copy(face = inc.face ?: it.face, remap = inc.remap.takeIf { r -> !r.isEmpty }) }
+        }
     }.onFailure { android.util.Log.w("ThorShare", "import failed: $it") }.isSuccess
 
     // ── the filter ─────────────────────────────────────────────────────────
 
-    private fun strip(r: PadRemap, rep: Report, keepMacrosOn: Boolean): PadRemap {
+    /** [ownParts] (build 19, a controller's own controls from a backup): its own parts are kept, part to part
+     *  ([PadRemap.fromJson] checked them), except one made into its Home: a system key, removed and counted as one. */
+    internal fun strip(r: PadRemap, rep: Report, keepMacrosOn: Boolean, ownParts: Boolean = false): PadRemap {
         // held keys combine across buttons (the injected meta state folds every key down), so
         // Ctrl / Alt anywhere in the file + Tab / Space / Esc anywhere = a system shortcut
         fun hasMod(t: RemapTarget): Boolean = when (t) {
@@ -195,7 +229,7 @@ object ProfileShare {
         }
         val anyMod = (r.buttons.values + r.alt.values + r.chords.map { it.target } + r.shifted.values).any { hasMod(it) }
         fun keep(t: RemapTarget): RemapTarget? = when (t) {
-            is RemapTarget.Button, is RemapTarget.Buttons, is RemapTarget.Mouse, RemapTarget.None -> t
+            is RemapTarget.Button, is RemapTarget.Buttons, is RemapTarget.Mouse, is RemapTarget.Touch, RemapTarget.None, RemapTarget.Guide -> t
             is RemapTarget.Action -> { rep.actions++; null }
             is RemapTarget.Key ->
                 if (t.code !in SAFE_KEYS || ((anyMod || t.meta and CTRL_ALT != 0) && t.code in SHORTCUT_KEYS)) { rep.keys++; null }
@@ -218,7 +252,9 @@ object ProfileShare {
         val fire = r.fire.filter { (k, f) -> !f.hasAlt || k in alt }
         val shifted = r.shifted.mapNotNull { (k, v) -> keep(v)?.let { k to it } }.toMap()
         // dev build 16 (WP4): a shared file never carries a controller's own parts (an import lands on a Thor key)
-        return r.copy(buttons = buttons, alt = alt, chords = chords, fire = fire, shifted = shifted, pads = emptyMap(), padFire = emptyMap())
+        if (!ownParts) return r.copy(buttons = buttons, alt = alt, chords = chords, fire = fire, shifted = shifted, pads = emptyMap(), padFire = emptyMap())
+        val pads = r.pads.filter { (_, d) -> (d != PadRemap.HOME_CODE).also { ok -> if (!ok) rep.keys++ } }
+        return r.copy(buttons = buttons, alt = alt, chords = chords, fire = fire, shifted = shifted, pads = pads)
     }
 
     private val PKG = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+$")

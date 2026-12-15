@@ -226,7 +226,8 @@ object PadArts {
     fun of(look: PadLook, notOn: Set<String> = emptySet(), homeWayfinder: Boolean = true,
            gyro: Boolean = look.kind.gyro, parts: Boolean = true, kept: Pair<String?, String?> = null to null): PadArt {
         val k = look.kind
-        val h = Home(Vocab.name(ThorButton.HOME, look), homeWayfinder, look.noHome, "HO" in notOn, parts, kept.first, kept.second)
+        // 1.5-beta2 (GitHub #137): the drawing names the button itself (PS), not where its mapping moved Home
+        val h = Home(Vocab.name(ThorButton.HOME, look.copy(home = null)), homeWayfinder, look.noHome, "HO" in notOn, parts, kept.first, kept.second, look.home)
         val g = gyro && k.gyro
         val art = when {
             k == ControllerKind.THOR -> return THOR
@@ -276,7 +277,7 @@ object PadArts {
      *  (Select + Start held is its Home), [absent] marked "Not on it", [parts] editable when it goes to the game. dev build
      *  17 (theme G): [back] / [ayn] its own Back / AYN buttons' names (they stay with Wayfinder: the note says so). */
     private class Home(val name: String, val wayfinder: Boolean, val noHome: Boolean, val absent: Boolean, val parts: Boolean,
-                       val back: String? = null, val ayn: String? = null)
+                       val back: String? = null, val ayn: String? = null, val moved: String? = null)   // moved: 1.5-beta2 (#137)
 
     /** dev build 17 (theme G): how far under the Home note its Back / AYN's own note goes — 40 units: a motion pill pushes
      *  the Nintendo Pro's note down, just above the inspector. */
@@ -294,7 +295,7 @@ object PadArts {
             h.noHome -> { notes += ArtNote("${h.name} = Home", note.x, note.y, 32f); keptAt(note.y + KEPT_UNDER) }
             // build 18 (GC11, ps-F11): where there is room, the key's job written by it ("Home"), as the Thor's
             h.wayfinder -> { parts += ArtPart(PartKind.WAYFINDER, x, y, r = rd, glyph = glyph, label = homeLabel?.let { "Home" }, labelAt = homeLabel,
-                labelSize = 28f); notes += ArtNote(keptNote(h.name, h.back, h.ayn)!!, note.x, note.y, 32f) }
+                labelSize = 28f); notes += ArtNote(keptNote(h.moved?.let { "Home ($it)" } ?: h.name, h.back, h.ayn)!!, note.x, note.y, 32f) }
             h.parts -> {
                 ctls += ArtCtl(ArtId.HOME, ArtSrc.Part(PadRemap.HOME_CODE), x, y, maxOf(30f, rd + 6f), ArtShape.Small(rd, rd + 12f, glyph), tag)
                 keptAt(if (tag.align == 0 && abs(tag.y - note.y) < TAG_H) tag.y + TAG_H / 2 + 30f else note.y)
@@ -357,9 +358,12 @@ object PadArts {
 
     /** Build 18 (GC11): the Thor's note about its shoulder buttons. */
     const val THOR_BACK_EDGE = "L1 L2 · R1 R2 are on the back edge"
-    /** Build 18 (GC9, gd-D07): a clamshell — the lid (top screen), the hinge line, the base (bottom screen and controls). */
-    private const val THOR_ICON = "M20 0 L140 0 Q150 0 150 10 L150 50 Q150 58 142 58 L18 58 Q10 58 10 50 L10 10 Q10 0 20 0 Z " +
-        "M14 66 L146 66 M10 74 L150 74 Q160 74 160 84 L160 120 Q160 132 148 132 L12 132 Q0 132 0 120 L0 84 Q0 74 10 74 Z"
+    /** Build 18 (GC9, gd-D07): a clamshell — the lid (top screen) and the base (bottom screen and controls).
+     *  1.5-beta3 step C: the lid and the base the SAME width (the real Thor), the lid the taller (its big screen).
+     *  Step C review (visual 3): no hinge line, 30 units of air between lid and base (in its 20 × 14 dp tab icon with a
+     *  1.5 dp stroke the three lines 8 units apart fused into one bar: a "stack", not a clamshell). */
+    internal const val THOR_ICON = "M10 0 L150 0 Q160 0 160 10 L160 66 Q160 76 150 76 L10 76 Q0 76 0 66 L0 10 Q0 0 10 0 Z " +
+        "M10 106 L150 106 Q160 106 160 114 L160 130 Q160 140 150 140 L10 140 Q0 140 0 130 L0 114 Q0 106 10 106 Z"
 
     /** PlayStation (DualSense, DS4): mirrored about x 890, the touchpad between the clusters; its Home in the notch. */
     private fun symmetric(dualSense: Boolean, h: Home): PadArt {

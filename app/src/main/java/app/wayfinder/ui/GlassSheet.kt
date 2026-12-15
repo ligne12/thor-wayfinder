@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
@@ -64,6 +65,10 @@ internal fun SheetLayer(host: SheetHost) {
  * B or a tap outside closes it ([onDismiss]), the D-pad can't leave it, it opens on [first] (else its first control) and
  * gives the focus back to the control that opened it. Called anywhere (deep in a scrolling page): drawn by the window's
  * [SheetHost] with the caller's composition locals (names, theme, Back depth); no host → drawn in place.
+ * 1.5-beta3 step H0 (HELP_SHEET_PLAN): [returnTo] = the control to give the focus back to (null: the one focused or tapped
+ * when it opened); [giveBack] false = none (a "?" tapped with no card to return to: an older control far away would scroll
+ * the page to it). H0 review: [keepFocus] true when it closes = the focus was handed on (a help sheet's "See also" link): none
+ * given back.
  */
 @Composable
 fun GlassSheet(
@@ -72,14 +77,18 @@ fun GlassSheet(
     first: FocusRequester? = null,
     contentPadding: Dp = 22.dp,
     well: Color = Color.Unspecified,   // iiSU fork: the card's colour (unspecified: the theme's, as before)
+    returnTo: FocusRequester? = null,
+    giveBack: Boolean = true,
+    keepFocus: () -> Boolean = { false },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val host = LocalSheetHost.current
     val dismiss by rememberUpdatedState(onDismiss)
-    if (host == null) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, null, content); return }
+    val keep by rememberUpdatedState(keepFocus)
+    if (host == null) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, null, returnTo, giveBack, { keep() }, content); return }
     val locals = currentCompositionLocalContext
     val entry = remember { SheetEntry() }
-    entry.content = { CompositionLocalProvider(locals) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, host, content) } }
+    entry.content = { CompositionLocalProvider(locals) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, host, returnTo, giveBack, { keep() }, content) } }
     DisposableEffect(host) {
         host.sheets += entry
         onDispose { host.sheets -= entry }
@@ -88,12 +97,17 @@ fun GlassSheet(
 
 @Composable
 private fun SheetFrame(onDismiss: () -> Unit, modifier: Modifier, first: FocusRequester?, contentPadding: Dp, well: Color, host: SheetHost?,
+                       returnTo: FocusRequester?, giveBack: Boolean, keepFocus: () -> Boolean,
                        content: @Composable ColumnScope.() -> Unit) {
     val g = LocalGlass.current
     // the control that opened it (focused, or tapped) gets the focus back when it closes
     val mem = LocalFocusMemory.current
-    val opener = remember { mem?.last }
-    DisposableEffect(Unit) { onDispose { if (host != null && opener != null) host.scope.launch { opener.requestAfterLayout() } } }
+    val opener = remember { if (!giveBack) null else returnTo ?: mem?.last }
+    DisposableEffect(Unit) { onDispose { if (host != null && opener != null && !keepFocus()) host.scope.launch { opener.requestAfterLayout() } } }
+    // 1.5-beta4 (O-Y-1): open in the window's [ModalFocus]: the focus falling out of the window while it shows (a move to the
+    // other screen) comes back into it (its own first, else its card's group: the first control in it)
+    val enter = remember { FocusRequester() }
+    OpenModal(first ?: enter)
     val shape = RoundedCornerShape(Radii.Modal)
     BackLayer(onBack = onDismiss) {
         // the scrim covers the whole window; the card stays clear of the system bars (a Dialog window's insets)
@@ -107,6 +121,7 @@ private fun SheetFrame(onDismiss: () -> Unit, modifier: Modifier, first: FocusRe
                 CompositionLocalProvider(LocalEntryFocus provides entry) {
                     Column(modifier
                         .pointerInput(Unit) { detectTapGestures { } }               // a tap on the card isn't "outside"
+                        .focusRequester(enter)                                       // 1.5-beta4 (O-Y-1): [OpenModal]
                         .focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()   // the page behind is out of reach
                         // dev build 17 (WP8): one popup surface (was the base at .97 under raised frost)
                         .modalSurface(g, shape, well)
@@ -120,4 +135,4 @@ private fun SheetFrame(onDismiss: () -> Unit, modifier: Modifier, first: FocusRe
 
 /** dev build 17 (WP8): a popup's or sheet's card (GlassSheet, Game controls' and Combos' popups, the tile picker), opaque.
  *  Their dim: [modalDim]. iiSU fork (part 6): the same solid card as everywhere ([glassSurface]). */
-fun Modifier.modalSurface(g: GlassColors, shape: Shape, well: Color = Color.Unspecified): Modifier = glassSurface(g, shape, well)
+fun Modifier.modalSurface(g: GlassColors, shape: Shape, well: Color = Color.Unspecified): Modifier = glassSurface(g, shape, well = well)

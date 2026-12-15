@@ -18,6 +18,7 @@ import android.view.Surface
  * same process, moves there). With the bottom screen focused, display 0 read 1240×1080: the pointer stopped at x 1239
  * of 1920. `currentWindowMetrics` of a display context reads the same process configuration. A `Display` asked for
  * through a context of ANOTHER display carries no Resources and answers its own logical size.
+ * Measured on the Thor.
  */
 /**
  * iiSU fork: the context an overlay window on [d] is made from. A display context (above) takes the PROCESS configuration

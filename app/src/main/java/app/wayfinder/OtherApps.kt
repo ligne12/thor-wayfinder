@@ -31,7 +31,7 @@ object OtherApps {
 
     /** The ones on this Thor right now. */
     fun detected(ctx: Context): List<App> = buildList {
-        Tuners.installed(ctx)?.let { t ->
+        Tuners.all(ctx).forEach { t ->   // iiSU fork: each tuner installed, both if both
             add(App(if (t == "Pulse") "com.kei.pulse" else "com.aure.clustertune", t, true,
                 if (t == "Pulse") "Wayfinder leaves the CPU, GPU, fan and refresh rate to it: no per-game performance, fan or refresh rate, " +
                     "and the quick panel's Performance tile changes nothing."
@@ -48,13 +48,17 @@ object OtherApps {
             "Both act on the Home button, so one press can do two things. Use one for Home: turn Mjolnir's Home routing " +
                 "off, or move Wayfinder's Home combos to another button (${Nav.place(HubPage.CONTROLS)}).", HubPage.CONTROLS))
         val bf = "com.moonbench.bifrost"
-        if (installed(ctx, bf) && a11yOn(ctx, bf) && LightSettings.global.mode != LightMode.AYN) add(App(bf, "BiFrost", false,
-            "Both drive the stick lights, so they flicker between the two. Use one: \"${LightMode.AYN.label}\" in Wayfinder's " +
+        // 1.5-beta4 (D#154): under AYN's own, Wayfinder still drives them while the low battery alert is on
+        val aynOwn = LightSettings.global.mode == LightMode.AYN
+        if (installed(ctx, bf) && a11yOn(ctx, bf) && (!aynOwn || LightSettings.lowOn)) add(App(bf, "BiFrost", false,
+            if (aynOwn) "Both drive the stick lights when the battery is low. Use one: turn off “${NavCards.LIGHTS_LOW.title}” " +
+                "in Wayfinder's ${Nav.place(HubPage.LIGHTS)}, or turn BiFrost off."
+            else "Both drive the stick lights, so they flicker between the two. Use one: “${LightMode.AYN.label}” in Wayfinder's " +
                 "${Nav.place(HubPage.LIGHTS)}, or turn BiFrost off.", HubPage.LIGHTS))
         val ot = "de.langerhans.odintools"
         if (installed(ctx, ot) && a11yOn(ctx, ot)) add(App(ot, "OdinTools", false,
             "Both set performance and the fan for each app, so they undo each other. Use one: leave Wayfinder's games on " +
-                "\"Usual\" performance and fan, or turn OdinTools' app overrides off.", HubPage.APPS))
+                "“Usual” performance and fan, or turn OdinTools' app overrides off.", HubPage.APPS))
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("thor_settings", Context.MODE_PRIVATE)

@@ -13,9 +13,11 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,10 +38,12 @@ import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import app.wayfinder.ui.Icon
+import app.wayfinder.ui.Text
+import app.wayfinder.ui.UserText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,6 +59,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +69,9 @@ import app.wayfinder.ThorButton
 import app.wayfinder.ui.ButtonGlyph
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.ScreenIcon
+import app.wayfinder.ui.accentFill
+import app.wayfinder.ui.glassBevel
+import app.wayfinder.ui.keyRing
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.fillChip
 import app.wayfinder.ui.fillSubtle
@@ -70,6 +80,7 @@ import app.wayfinder.ui.keyFill
 import app.wayfinder.ui.pressVeil
 import app.wayfinder.ui.surfaceOverlay
 import app.wayfinder.ui.surfaceSolid
+import app.wayfinder.ui.boardWords
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -96,26 +107,188 @@ fun ThorKeyboardPanel(
     // dev build 15 (WP2): the badges name the buttons of the controller in hand (IME and overlay alike), as menuSwap
     // picks them
     val g = LocalGlass.current
+    // 1.5-beta2: no dead space between keys, like other keyboards. The gaps (6 dp between keys, 6 / 8 dp between
+    // rows) and the board's margins belong to the keys' touch areas: half a gap on each side, the whole margin at an edge
+    // ([KeyGeometry], review R4: the edges took no touch). Each key draws its face that far in, so the faces are the size
+    // and place they were (review R3: wide keys too)
+    val rowGap = keyInset(overlay) * 2
     Column(
         modifier
             // The overlay has the system blur behind it; the IME window doesn't — so
             // it gets a nearly opaque base, or the app's text shows through the keys.
             .background(if (overlay) g.surfaceOverlay else g.surfaceSolid)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(if (overlay) 8.dp else 6.dp),
+            .padding(top = 6.dp),
     ) {
-        TopBar(kb, overlay, preview, onHide, moveLabel, onMove)
+        Box(Modifier.padding(horizontal = BOARD_SIDE)) { TopBar(kb, overlay, preview, onHide, moveLabel, onMove) }
+        // 1.5-beta3 (step K): on the other screen the top bar keeps the preview (what is being composed drawn at
+        // the cursor, underlined), so a composing layout's candidates get a row of their own under it, there while the
+        // layout is in use (the keys don't jump when typing starts). In the keyboard window the top bar shows them.
+        // 1.5-beta4 (Korean): no row for an engine with no candidates: its syllable shows in the preview at the cursor
+        if (overlay && kb.candidatesRow())
+            Box(Modifier.padding(horizontal = BOARD_SIDE).padding(top = rowGap).fillMaxWidth().height(CAND_ROW_BIG)) {
+                if (kb.isComposing()) CandidateRow(kb, big = true, Modifier.fillMaxSize())
+            }
         if (kb.helpOpen) {
-            KeyboardControlsLegend(Modifier.fillMaxWidth().weight(1f), big = overlay)
-        } else {
-            kb.rows().forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEachIndexed { c, key ->
-                        KeyCap(kb, key, r, c, focused = kb.focus == r to c, big = overlay, modifier = Modifier.weight(key.weight).fillMaxHeight())
-                    }
+            // review fix (step L): on a plate while the keys are see-through (boardWords: its words are on the board)
+            // step K: one more line while composing
+            KeyboardControlsLegend(composing = kb.isComposing(), spaceConverts = kb.composer?.spaceConverts == true,
+                candidates = kb.composer?.offersCandidates != false, modifier = Modifier.fillMaxWidth().weight(1f)
+                .padding(start = BOARD_SIDE, end = BOARD_SIDE, top = rowGap, bottom = BOARD_BOTTOM).boardWords(g), big = overlay)
+        } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            KeyRows(kb, overlay, maxWidth.value, maxHeight.value)
+        }
+    }
+}
+
+/** 1.5-beta2 (no dead space, review R3 / R4): the key rows filling [width] x [height] dp, every touch area against its
+ *  neighbours and the board's edges ([KeyGeometry]), each face inset by its share of the old gaps and margins. A function of
+ *  its own: one more lambda level in the panel risks the Compose compiler's StackOverflow (see [KeyboardControlsLegend]). */
+@Composable
+private fun KeyRows(kb: KeyboardController, overlay: Boolean, width: Float, height: Float) {
+    // fix round b4i (review): the keys run left to right whatever the system's language, as every keyboard's do (an
+    // Arabic or Hebrew system mirrored the rows: q drawn on the right, while swipe's board ([KeyGeometry.glideBoard]) and
+    // the controller's ←/→ count from the left). A held key's options still run the system's way ([KeyCap]'s optionsRtl:
+    // the top bar's row is not mirrored back)
+    val optionsRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        KeyGrid(kb, overlay, width, height, optionsRtl)
+    }
+}
+
+/** [KeyRows]' grid, left to right. A function of its own (the Compose compiler's StackOverflow on nested lambdas). */
+@Composable
+private fun KeyGrid(kb: KeyboardController, overlay: Boolean, width: Float, height: Float, optionsRtl: Boolean) {
+    val inset = keyInset(overlay)
+    val rowGap = inset * 2
+    val rows = kb.rows()
+    // 1.5-beta2 (Q7): the number row a little lower than the letters (the same-screen keyboard grows for it)
+    val heights = KeyGeometry.touch(rows.indices.map { r -> if (r == 0 && kb.numberRowShown()) 0.8f else 1f }, height,
+        gap = rowGap.value, start = rowGap.value, end = BOARD_BOTTOM.value)
+    // 1.5-beta4 (batch 7, swipe typing): the glide layer over the keys ([glideInput]); its trail is drawn over them
+    val trail = remember { GlideTrail() }
+    Column(Modifier.fillMaxSize().glideInput(kb, overlay, trail, LocalGlass.current.accent)) {
+        rows.forEachIndexed { r, row ->
+            val widths = KeyGeometry.touch(row.map { it.weight }, width, gap = KEY_SIDE.value * 2, start = BOARD_SIDE.value, end = BOARD_SIDE.value)
+            Row(Modifier.fillMaxWidth().weight(heights[r].coerceAtLeast(0.01f))) {
+                row.forEachIndexed { c, key ->
+                    val face = PaddingValues(start = if (c == 0) BOARD_SIDE else KEY_SIDE, top = if (r == 0) rowGap else inset,
+                        end = if (c == row.lastIndex) BOARD_SIDE else KEY_SIDE, bottom = if (r == rows.lastIndex) BOARD_BOTTOM else inset)
+                    KeyCap(kb, key, r, c, focused = kb.focus == r to c, big = overlay, face = face, optionsRtl = optionsRtl,
+                        modifier = Modifier.weight(widths[c].coerceAtLeast(0.01f)).fillMaxHeight())
                 }
             }
         }
+    }
+}
+
+/** 1.5-beta4 (batch 7, swipe typing, GitHub D#123; G3): the finger's path while it glides, for its
+ *  trail (Compose state: a new point redraws). */
+internal class GlideTrail {
+    val points = ArrayList<androidx.compose.ui.geometry.Offset>()
+    var version by mutableIntStateOf(0)
+        private set
+    fun add(p: androidx.compose.ui.geometry.Offset) { points += p; if (points.size > TRAIL_POINTS) points.removeAt(0); version++ }
+    fun clear() { if (points.isNotEmpty()) { points.clear(); version++ } }
+}
+
+/** G3: the trail's last points (the older ones fade, then go). */
+private const val TRAIL_POINTS = 64
+
+/** G3: a glide over the key rows, read in the Initial pass so the keys see each event after it. A finger that went down on a
+ *  letter and slides across keys before the long-press time ([KeyboardRules.glideStarts]) glides: from then on its events
+ *  are consumed (the key it started on types nothing: a consumed event cancels its press), its path is kept and drawn in the
+ *  accent, and at the lift the path is decoded ([KeyboardController.glideEnd]). Anything else is left to the keys as before:
+ *  a tap, a hold and its sideways slide (the accents), Space and Backspace, a start on a digit or the bottom row. */
+private fun Modifier.glideInput(kb: KeyboardController, overlay: Boolean, trail: GlideTrail, color: Color): Modifier =
+    pointerInput(kb, overlay) { glideGestures(kb, overlay, trail) }
+        .drawWithContent { drawContent(); drawTrail(trail, color, 6.dp.toPx()) }
+
+/** G3: [glideInput]'s gesture. A function of its own (the Compose compiler's StackOverflow on nested lambdas). */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.glideGestures(kb: KeyboardController, overlay: Boolean, trail: GlideTrail) {
+    val initial = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = initial)
+        if (!kb.canGlide()) return@awaitEachGesture
+        val d = density
+        val board = KeyGeometry.glideBoard(kb.rows(), kb.numberRowShown(), overlay, kb.layout.rows.flatten(), size.width / d, size.height / d)
+        val start = board.keyAt(down.position.x / d, down.position.y / d)
+        if (start < 0) return@awaitEachGesture
+        val path = ArrayList<androidx.compose.ui.geometry.Offset>()
+        path += down.position
+        val longMs = viewConfiguration.longPressTimeoutMillis
+        var gliding = false
+        try {
+            while (true) {
+                val ev = awaitPointerEvent(initial)
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                path += c.position
+                if (!gliding) {
+                    if (!c.pressed) break                                       // a tap: the key's own
+                    val held = c.uptimeMillis - down.uptimeMillis
+                    val left = board.keyAt(c.position.x / d, c.position.y / d) != start
+                    if (!KeyboardRules.glideStarts((c.position - down.position).getDistance() / d, board.keyW, held, longMs, left)) {
+                        if (held >= longMs) break                               // a hold: the key's own (its accents)
+                        continue
+                    }
+                    gliding = true
+                    kb.glideBegin()
+                    for (p in path) trail.add(p)
+                } else trail.add(c.position)
+                c.consume()
+                if (!c.pressed) {
+                    kb.glideEnd(FloatArray(path.size * 2) { i -> (if (i % 2 == 0) path[i / 2].x else path[i / 2].y) / d }, board)
+                    break
+                }
+            }
+        } finally { trail.clear() }
+    }
+}
+
+/** G3: the trail, 6 dp, its older part fainter. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTrail(trail: GlideTrail, color: Color, width: Float) {
+    if (trail.version < 0) return                                               // read: a new point redraws
+    val p = trail.points
+    for (i in 1 until p.size) drawLine(color.copy(alpha = 0.25f + 0.65f * i / p.size), p[i - 1], p[i], width,
+        androidx.compose.ui.graphics.StrokeCap.Round)
+}
+
+/** 1.5-beta2 (no dead space, review R3 / R4): the touch areas along one line of keys (a row across, or the rows down), in dp.
+ *  The faces share by [weights] what was theirs before: [length] less the [gap] between faces and the margins before the
+ *  first face ([start]) and after the last one ([end]). Each touch area = its face, half a gap on each inner side and the
+ *  whole margin on an edge side: they add up to [length], nothing on the board is outside a key. Pure (KeyboardTouchGapTest). */
+internal object KeyGeometry {
+    fun touch(weights: List<Float>, length: Float, gap: Float, start: Float, end: Float): List<Float> {
+        val n = weights.size
+        if (n == 0) return emptyList()
+        val sum = weights.sum()
+        if (sum <= 0f) return List(n) { length / n }
+        val faces = (length - start - end - gap * (n - 1)).coerceAtLeast(0f)
+        return weights.mapIndexed { i, w -> w / sum * faces + (if (i == 0) start else gap / 2) + (if (i == n - 1) end else gap / 2) }
+    }
+
+    /** 1.5-beta4 (batch 7, swipe typing): the letters page's letter keys ([letters]: the layout's rows, flattened) on a board
+     *  of [width] x [height] dp, laid out as [KeyRows] does (the same [touch] calls, the number row's 0.8 when it shows), for
+     *  the glide decoder. [rows] = [KeyboardController.rows] of the letters page. Pure (GlideDecoderTest). */
+    fun glideBoard(rows: List<List<KeySpec>>, numberRow: Boolean, overlay: Boolean, letters: List<String>, width: Float, height: Float): GlideBoard {
+        val rowGap = keyInset(overlay).value * 2
+        val heights = touch(rows.indices.map { r -> if (r == 0 && numberRow) 0.8f else 1f }, height, gap = rowGap, start = rowGap, end = BOARD_BOTTOM.value)
+        val first = if (numberRow) 1 else 0
+        val want = letters.toHashSet()
+        val keys = ArrayList<String>(); val l = ArrayList<Float>(); val t = ArrayList<Float>(); val r = ArrayList<Float>(); val b = ArrayList<Float>()
+        var y = 0f
+        rows.forEachIndexed { ri, row ->
+            val widths = touch(row.map { it.weight }, width, gap = KEY_SIDE.value * 2, start = BOARD_SIDE.value, end = BOARD_SIDE.value)
+            var x = 0f
+            row.forEachIndexed { c, key ->
+                if (ri in first..first + 2 && key.kind == KeyKind.CHAR && key.text in want) {
+                    keys += key.text; l += x; t += y; r += x + widths[c]; b += y + heights[ri]
+                }
+                x += widths[c]
+            }
+            y += heights[ri]
+        }
+        return GlideBoard(keys, l.toFloatArray(), t.toFloatArray(), r.toFloatArray(), b.toFloatArray())
     }
 }
 
@@ -145,9 +318,9 @@ private fun TopBar(kb: KeyboardController, overlay: Boolean, preview: Preview, o
                             .pointerInput(opt) { detectTapGestures { kb.choosePopup(opt) } }
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(ClipHistory.preview(opt), color = if (sel) g.onAccent else g.textPrimary, fontSize = if (overlay) 20.sp else 16.sp, maxLines = 1) }
+                    ) { UserText(ClipHistory.preview(opt), color = if (sel) g.onAccent else g.textPrimary, fontSize = if (overlay) 20.sp else 16.sp, maxLines = 1) }
                 }
-                Box(Modifier.size(if (overlay) 56.dp else 40.dp).pointerInput(Unit) { detectTapGestures { kb.choosePopup(null) } },
+                Box(Modifier.size(if (overlay) 56.dp else 40.dp).boardWords(g, pad = false).pointerInput(Unit) { detectTapGestures { kb.choosePopup(null) } },
                     contentAlignment = Alignment.Center) { Text("×", color = g.textSecondary, fontSize = 18.sp) }
             }
         } else if (popup != null) {
@@ -179,20 +352,27 @@ private fun TopBar(kb: KeyboardController, overlay: Boolean, preview: Preview, o
                             .background(if (sel) g.accent else g.fillChip)
                             .pointerInput(opt) { detectTapGestures { kb.choosePopup(opt) } },
                         contentAlignment = Alignment.Center,
-                    ) { Text(opt, color = if (sel) g.onAccent else g.textPrimary, fontSize = if (overlay) 26.sp else 20.sp) }
+                    ) { UserText(opt, color = if (sel) g.onAccent else g.textPrimary, fontSize = if (overlay) 26.sp else 20.sp) }
                 }
-                Box(Modifier.size(box).pointerInput(Unit) { detectTapGestures { kb.choosePopup(null) } },
+                Box(Modifier.size(box).boardWords(g, pad = false).pointerInput(Unit) { detectTapGestures { kb.choosePopup(null) } },
                     contentAlignment = Alignment.Center) { Text("×", color = g.textSecondary, fontSize = 18.sp) }
             }
+        } else if (kb.glidedWord != null && kb.glideAlts.isNotEmpty()) {
+            // 1.5-beta4 (swipe typing, H14 iii): the glided word and the others it could be, until the next key: a tap on one
+            // puts it in its place. In the keyboard window's empty slot; on the other screen in place of the preview line
+            GlideRow(kb, overlay, Modifier.weight(1f).fillMaxHeight())
         } else if (overlay) {
-            // What you're typing on the other screen, right here.
+            // What you're typing on the other screen, right here. b3za (seeth rule): see-through keys keep the typed text on a
+            // solid backing (the board's colour, full alpha), as the labels and the ring: the page behind showed through it
             Box(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radii.Control))
-                    .background(g.fillWell)
+                    .background(previewBacking(g))
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
-            ) { PreviewLine(preview) }
-        } else Spacer(Modifier.weight(1f))
+            ) { PreviewLine(preview, kb.composing) }
+        // step K: in the keyboard window, the candidates (first box: what is being composed) while composing
+        } else if (kb.isComposing()) CandidateRow(kb, big = false, Modifier.weight(1f).fillMaxHeight())
+        else Spacer(Modifier.weight(1f))
         // build 18 (KB2): the legend's key says what it opens ("?" read as a question); the move button says what it does,
         // with the screen it sends the keys to (ScreenIcon — "▲ Top screen" read as PlayStation's △ and as a status)
         // b18n (N3-ui 1): the controller lights them too (Up from the top key row, KeyboardController.BAR) — A presses the lit one
@@ -211,25 +391,131 @@ private fun TopBar(kb: KeyboardController, overlay: Boolean, preview: Preview, o
  * end and the cursor in sight — the start is cut instead of the cursor.
  */
 @Composable
-private fun PreviewLine(preview: Preview) {
+private fun PreviewLine(preview: Preview, composing: String = "") {
     val g = LocalGlass.current
-    if (preview.before.isEmpty() && preview.after.isEmpty()) {
+    if (preview.before.isEmpty() && preview.after.isEmpty() && composing.isEmpty()) {
         Text(KeyboardWords.TYPE_HERE, color = g.textTertiary, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
-    val shownBefore = if (preview.before.length > 34) "…" + preview.before.takeLast(34) else preview.before
     val shownAfter = if (preview.after.length > 24) preview.after.take(24) + "…" else preview.after
+    // b3za (KBD-072): a "…" is drawn before the text when it is wider than its room (measured, not counted: a 34-letter rule
+    // put the "…" inside the part clipped away, about 16 letters fit), so a cut start always shows
+    var boxW by remember { mutableIntStateOf(0) }
+    var textW by remember { mutableIntStateOf(0) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // the text before the cursor ends at the cursor: wider than its room, it is cut on the left
-        Box(Modifier.weight(1f, fill = false).clipToBounds(), contentAlignment = Alignment.CenterEnd) {
-            Text(shownBefore, Modifier.wrapContentWidth(Alignment.End, unbounded = true),
+        if (PreviewRules.cut(textW, boxW)) UserText("…", color = g.textSecondary, fontSize = 22.sp, maxLines = 1, softWrap = false)
+        // the text before the cursor ends at the cursor: wider than its room, it is cut on the left. Step K: what is being
+        // composed (not in the field yet) is drawn at the cursor, underlined, as phones draw it in the field
+        Box(Modifier.weight(1f, fill = false).clipToBounds().onSizeChanged { boxW = it.width }, contentAlignment = Alignment.CenterEnd) {
+            UserText(composedLine(preview.before, composing, g.accent),
+                Modifier.wrapContentWidth(Alignment.End, unbounded = true).onSizeChanged { textW = it.width },
                 color = g.textPrimary, fontSize = 22.sp, maxLines = 1, softWrap = false)
         }
         Text("▏", color = g.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(shownAfter, Modifier.widthIn(max = 160.dp), color = g.textSecondary, fontSize = 22.sp, maxLines = 1,
+        UserText(shownAfter, Modifier.widthIn(max = 160.dp), color = g.textSecondary, fontSize = 22.sp, maxLines = 1,
             softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** b3za (seeth rule): the overlay's preview well: its usual fill, or with see-through keys the board's colour, opaque. */
+internal fun previewBacking(g: app.wayfinder.ui.GlassColors): Color =
+    if (g.surfaces.clear > 0f) g.surfaces.surfaceSolid.copy(alpha = 1f) else g.fillWell
+
+/** b3za (KBD-072): the preview's text before the cursor, measured: wider ([textW]) than its box ([boxW]) = cut on the left. */
+internal object PreviewRules {
+    fun cut(textW: Int, boxW: Int): Boolean = boxW > 0 && textW > boxW
+}
+
+/** Step K: the text before the cursor, then what is being composed, underlined (in [mark]'s colour). */
+private fun composedLine(before: String, composing: String, mark: Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(before)
+        if (composing.isNotEmpty()) {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = mark, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+            append(composing)
+            pop()
+        }
+    }
+
+/** 1.5-beta3 (step K): the candidates row while composing, as the long-press options row draws its boxes
+ *  (the lit one in the accent and scrolled into sight, a tap puts one in). First box: what is being composed (put in as
+ *  typed); then what it can become. With the number row on, 1 to 9 on the first nine (its keys pick them). The
+ *  controller's ring is on the lit box while the row itself is lit (Up from the top key row, [KeyboardController.CANDS]). */
+@Composable
+private fun CandidateRow(kb: KeyboardController, big: Boolean, modifier: Modifier) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val cands = kb.cands
+    val lit = kb.candIndex
+    val ringed = kb.focus?.first == KeyboardController.CANDS
+    val numbers = kb.numberRowShown()
+    androidx.compose.runtime.LaunchedEffect(lit, cands) {
+        val item = lit + 1                                             // item 0 is the composing box
+        val info = state.layoutInfo
+        val v = info.visibleItemsInfo.firstOrNull { it.index == item }
+        val whole = v != null && v.offset >= info.viewportStartOffset && v.offset + v.size <= info.viewportEndOffset
+        if (!whole) state.animateScrollToItem(item)
+    }
+    androidx.compose.foundation.lazy.LazyRow(modifier, state = state, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        item { CandBox(kb, -1, kb.composing, lit == -1, ringed && lit == -1, big, null, typed = true) }
+        items(cands.size) { i ->
+            CandBox(kb, i, cands[i].text, lit == i, ringed && lit == i, big, if (numbers && i < 9) "${i + 1}" else null, typed = false)
+        }
+    }
+}
+
+/** One box of [CandidateRow]: [i] = its candidate (-1 = the composing box, [typed]: drawn underlined). A function of its own:
+ *  one more lambda level in the row risks the Compose compiler's StackOverflow (see [KeyboardControlsLegend]). */
+@Composable
+private fun CandBox(kb: KeyboardController, i: Int, text: String, lit: Boolean, ring: Boolean, big: Boolean, number: String?, typed: Boolean) {
+    val g = LocalGlass.current
+    val shape = RoundedCornerShape(Radii.KeyCap)
+    Box(
+        Modifier.height(if (big) CAND_ROW_BIG else 34.dp).widthIn(min = if (big) 52.dp else 36.dp).clip(shape)
+            .background(if (lit) g.accent else g.fillChip)
+            .keyRing(g, shape, ring)
+            .pointerInput(i, text) { detectTapGestures { kb.tapCand(i) } }
+            .semantics { contentDescription = text }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        UserText(text, color = if (lit) g.onAccent else g.textPrimary, fontSize = if (big) 24.sp else 18.sp, maxLines = 1,
+            textDecoration = if (typed) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+        if (number != null) Text(number, color = if (lit) g.onAccent else g.textTertiary, fontSize = if (big) 12.sp else 9.sp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp))
+    }
+}
+
+/** 1.5-beta4 (swipe typing, H14 iii): the glided word (lit) and the other words it could be, as the candidates row draws its
+ *  boxes; a tap on another puts it in place of the glided word ([KeyboardController.tapGlideAlt]). */
+@Composable
+private fun GlideRow(kb: KeyboardController, big: Boolean, modifier: Modifier) {
+    Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        GlideBox(kb, -1, kb.glidedWord.orEmpty(), big)
+        kb.glideAlts.forEachIndexed { i, w -> GlideBox(kb, i, w, big) }
+    }
+}
+
+/** One box of [GlideRow]: [i] = its word in [KeyboardController.glideAlts] (-1 = the glided word, lit). A function of its
+ *  own (the Compose compiler's StackOverflow on nested lambdas). */
+@Composable
+private fun GlideBox(kb: KeyboardController, i: Int, text: String, big: Boolean) {
+    val g = LocalGlass.current
+    val shape = RoundedCornerShape(Radii.KeyCap)
+    val lit = i < 0
+    Box(
+        Modifier.height(if (big) CAND_ROW_BIG else 34.dp).widthIn(min = if (big) 52.dp else 36.dp).clip(shape)
+            .background(if (lit) g.accent else g.fillChip)
+            .pointerInput(i, text) { detectTapGestures { kb.tapGlideAlt(i) } }
+            .semantics { contentDescription = text }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { UserText(text, color = if (lit) g.onAccent else g.textPrimary, fontSize = if (big) 24.sp else 18.sp, maxLines = 1) }
+}
+
+/** Step K: the height of the candidates row on the other screen (and of its boxes). */
+private val CAND_ROW_BIG = 52.dp
 
 /** A top-bar button: a badge (the controller's button for it), an icon or — [screenTop] set — the two screens with the
  *  one it sends the keys to filled (ui.ScreenIcon), and its words. b18n (N3-ui 1): [lit] = the controller's highlight is on
@@ -243,7 +529,7 @@ private fun BarButton(icon: ImageVector?, label: String?, onClick: () -> Unit, b
     Row(
         Modifier.fillMaxHeight().clip(shape)
             .background(g.fillSubtle)
-            .then(if (lit) Modifier.border(2.5.dp, Brush.linearGradient(g.accentStops), shape) else Modifier)
+            .keyRing(g, shape, lit, rim = false)
             .pointerInput(Unit) { detectTapGestures { click() } }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +543,8 @@ private fun BarButton(icon: ImageVector?, label: String?, onClick: () -> Unit, b
 }
 
 @Composable
-private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, focused: Boolean, big: Boolean, modifier: Modifier) {
+private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, focused: Boolean, big: Boolean, face: PaddingValues,
+                   optionsRtl: Boolean, modifier: Modifier) {
     val g = LocalGlass.current
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
@@ -265,32 +552,26 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
     val lift by animateFloatAsState(if (pressed) 1f else 0f, label = "press")
     val functional = key.kind != KeyKind.CHAR && key.kind != KeyKind.SPACE
     val accentKey = key.kind == KeyKind.ENTER ||
-        (key.kind == KeyKind.SHIFT && kb.shift != Shift.OFF)
+        (key.kind == KeyKind.SHIFT && kb.shiftOn())                       // 1.5-beta2 (Q2): L2 held too
+    val rtl = optionsRtl                                                    // fix round b4i: the options row's way
     val shape = RoundedCornerShape(if (big) Radii.Control else Radii.KeyCap)
-    val fill = if (accentKey) Brush.verticalGradient(g.accentStops) else g.keyFill(functional)
+    val fill = if (accentKey) g.accentFill(vertical = true) else g.keyFill(functional)
     val tap: () -> Unit = {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         kb.press(key)
     }
+    // 1.5-beta2 (no dead space): the outer box is the touch area (the key's share of the gaps), the inner one the face
     Box(
         modifier
-            .graphicsLayer { val s = 1f + 0.06f * lift; scaleX = s; scaleY = s }
-            .clip(shape)
-            .background(fill, shape)
-            .then(if (pressed) Modifier.background(g.pressVeil, shape) else Modifier)
-            .border(
-                if (focused) 2.5.dp else 1.dp,
-                if (focused) Brush.linearGradient(g.accentStops)
-                else Brush.linearGradient(0f to g.rimTop.copy(alpha = 0.7f), 0.5f to Color.Transparent, 1f to g.rimBottom),
-                shape,
-            )
-            .pointerInput(key, kb.page, kb.layoutIndex, row, col) {
+            .pointerInput(key, kb.page, kb.layoutIndex, row, col, rtl) {
                 if (key.kind == KeyKind.BACKSPACE) {
                     // Hold to repeat.
                     awaitEachGesture {
                         awaitFirstDown()
                         pressed = true; tap()
-                        val repeat = scope.launch { delay(420); while (true) { kb.press(key); delay(55) } }
+                        // 1.5-beta2 (GitHub #129, review): a repeat only once the field has had the last one (repeatReady),
+                        // at the field's speed: a slow field doesn't pile up deletes that go on after the key is let go
+                        val repeat = scope.launch { delay(420); while (true) { if (kb.repeatReady()) kb.press(key); delay(55) } }
                         // finally: a page / layout change mid-hold cancels this gesture — the repeat
                         // kept deleting every 55 ms (review 2026-09-25)
                         try { waitForUpOrCancellation() } finally { repeat.cancel(); pressed = false }
@@ -323,6 +604,35 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                         } finally { pressed = false }
                         if (!sliding && !longDone) tap()
                     }
+                } else if (key.kind == KeyKind.CHAR) {
+                    // 1.5-beta2 (Q6, GitHub D#127): hold a key and let go = its first option (the top row's digit, else the
+                    // hint drawn on it); slide sideways while holding to light another (the options run along the top bar).
+                    // A tap types the key as before; held, a key with no options types nothing, as before. The options were
+                    // picked by a second tap: a slide now (the bar's boxes still take a tap if the hold was cut short). The
+                    // controller's hold A, then A, is unchanged (KeyboardController.controllerLongPress).
+                    val step = 28.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        pressed = true
+                        try {
+                            var gone = false
+                            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                waitForUpOrCancellation().also { if (it == null) gone = true }
+                            }
+                            if (up != null) { up.consume(); tap(); return@awaitEachGesture }
+                            if (gone || !kb.openPopup(key, row, col)) return@awaitEachGesture
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            val count = kb.popup?.second?.size ?: 0
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) { c.consume(); kb.chooseLit(); break }
+                                val want = KeyboardRules.slidePick(c.position.x - down.position.x, step, count, rtl)
+                                if (want != kb.popupIndex) kb.movePopup(want - kb.popupIndex)
+                                c.consume()
+                            }
+                        } finally { pressed = false }
+                    }
                 } else detectTapGestures(
                     onPress = { pressed = true; tryAwaitRelease(); pressed = false },
                     onLongPress = {
@@ -332,13 +642,23 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                     onTap = { tap() },
                 )
             },
+    ) { Box(
+        Modifier
+            .fillMaxSize()
+            .padding(face)                         // its share of the old gaps and margins ([KeyRows])
+            .graphicsLayer { val s = 1f + 0.06f * lift; scaleX = s; scaleY = s }
+            .clip(shape)
+            .background(fill, shape)
+            .then(if (pressed) Modifier.background(g.pressVeil, shape) else Modifier)
+            .glassBevel(g, shape)
+            .keyRing(g, shape, focused),
         contentAlignment = Alignment.Center,
     ) {
         val fg = if (accentKey) g.onAccent else g.textPrimary
         val size = if (big) 30.sp else 22.sp
         when (key.kind) {
             KeyKind.CHAR -> {
-                Text(kb.display(key), color = fg, fontSize = size)
+                UserText(kb.display(key), color = fg, fontSize = size)
                 // The hint: the top row's digit by position, else the language's first accent — a long-press offers it first.
                 kb.hint(key, row, col)?.let { hint ->
                     Text(hint, color = g.textTertiary, fontSize = if (big) 13.sp else 10.sp,
@@ -381,8 +701,17 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                 ButtonGlyph(b, size = if (big) 22.dp else 16.dp)
             }
         }
-    }
+    } }
 }
+
+/** 1.5-beta2 (no dead space): half the old 6 dp gap between keys; the face is drawn this far inside the touch area. */
+private val KEY_SIDE = 3.dp
+/** Review R4: the board's old side margin, now the edge keys' (their faces this far from the edge, as before). */
+private val BOARD_SIDE = 8.dp
+/** Review R4: the board's old margin under the last row, now that row's. */
+private val BOARD_BOTTOM = 6.dp
+/** Half the old gap between rows: 8 dp on the overlay, 6 dp in the IME window. */
+private fun keyInset(big: Boolean) = if (big) 4.dp else 3.dp
 
 private fun padButtonFor(kind: KeyKind): ThorButton? = when (kind) {
     KeyKind.BACKSPACE -> ThorButton.X
@@ -398,7 +727,7 @@ private fun padButtonFor(kind: KeyKind): ThorButton? = when (kind) {
  *  Kotlin compiler's type inference explode — builds hung for minutes.) */
 private class LegendItem(val buttons: List<ThorButton>, val text: String)
 
-private val LEGEND: List<LegendItem> get() = listOf(
+private fun legend(composing: Boolean, spaceConverts: Boolean, candidates: Boolean = true): List<LegendItem> = listOf(
     LegendItem(listOf(ThorButton.L3), if (KeyboardSettings.dpadKeys) "Left stick: move the text cursor · click it: this help"
         else "Left stick: pick a key · click it: this help"),
     LegendItem(listOf(ThorButton.A), "Type the key · hold for accents"),
@@ -406,12 +735,20 @@ private val LEGEND: List<LegendItem> get() = listOf(
     LegendItem(listOf(ThorButton.B), "Close the keyboard (Back too)"),
     LegendItem(listOf(ThorButton.X), "Delete"),
     LegendItem(listOf(ThorButton.Y), "Space"),
-    LegendItem(listOf(ThorButton.L2), "Shift (twice: caps lock)"),
+    LegendItem(listOf(ThorButton.L2), "Shift (hold for capitals, twice: caps lock)"),      // 1.5-beta2 (Q2)
     LegendItem(listOf(ThorButton.R2), "Symbols ↔ letters"),
     LegendItem(listOf(ThorButton.L1, ThorButton.R1), "Jump a word left / right"),
     LegendItem(listOf(ThorButton.START), "Enter"),
     LegendItem(listOf(ThorButton.SELECT), "Next language"),
-)
+) + (if (!composing) emptyList() else listOf(composingLine(spaceConverts, candidates)))
+
+/** 1.5-beta3 (step K): the legend's line while composing. Japanese: Y converts and steps, Start puts the lit
+ *  one in; Chinese: Y puts the lit one in. 1.5-beta4 (Korean, no candidates): X takes back one part of the syllable. */
+private fun composingLine(spaceConverts: Boolean, candidates: Boolean = true): LegendItem =
+    if (!candidates) LegendItem(listOf(ThorButton.X), "Delete one part of the syllable")
+    else if (spaceConverts) LegendItem(listOf(ThorButton.L1, ThorButton.R1),
+        "Choose a word (${app.wayfinder.Say.menu(ThorButton.Y)} too) · ${app.wayfinder.Say.menu(ThorButton.START)}: put it in")
+    else LegendItem(listOf(ThorButton.L1, ThorButton.R1), "Choose a word · ${app.wayfinder.Say.menu(ThorButton.Y)}: put it in")
 
 /**
  * Every controller control of the keyboard, with the real button glyphs. Shared with
@@ -419,10 +756,12 @@ private val LEGEND: List<LegendItem> get() = listOf(
  * Compose compiler's target inference into a StackOverflow (builds "hung" for minutes).
  */
 @Composable
-fun KeyboardControlsLegend(modifier: Modifier = Modifier, big: Boolean = true) {
+fun KeyboardControlsLegend(modifier: Modifier = Modifier, big: Boolean = true, composing: Boolean = false, spaceConverts: Boolean = false,
+                           candidates: Boolean = true) {
+    val items = legend(composing, spaceConverts, candidates)                       // step K: one more line while composing
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        LegendColumn(LEGEND.subList(0, 6), big, Modifier.weight(1f).fillMaxHeight())
-        LegendColumn(LEGEND.subList(6, LEGEND.size), big, Modifier.weight(1f).fillMaxHeight())
+        LegendColumn(items.subList(0, 6), big, Modifier.weight(1f).fillMaxHeight())
+        LegendColumn(items.subList(6, items.size), big, Modifier.weight(1f).fillMaxHeight())
     }
 }
 

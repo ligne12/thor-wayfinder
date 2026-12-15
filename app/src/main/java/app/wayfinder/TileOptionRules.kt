@@ -45,8 +45,8 @@ object TileOptionRules {
         return seen.entries.filter { it.key in saved }.sortedByDescending { it.value }.map { it.key }
     }
 
-    /** The stick lights in effect [mode]: from Off, the profile saved when they went off (else the default); colours,
+    /** The stick lights in effect [mode]: from Off, the profile saved when they went off (else the default, keeping Follow the screen); colours,
      *  speed and brightness kept. */
     fun nextLightProfile(cur: LightProfile, saved: LightProfile?, mode: LightMode): LightProfile =
-        (if (cur.mode == LightMode.OFF && mode != LightMode.OFF) saved ?: LightProfile() else cur).copy(mode = mode)
+        (if (cur.mode == LightMode.OFF && mode != LightMode.OFF) saved ?: LightProfile(followScreen = cur.followScreen) else cur).copy(mode = mode)
 }
