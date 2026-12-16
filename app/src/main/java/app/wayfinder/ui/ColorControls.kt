@@ -262,8 +262,11 @@ fun SliderRow(modifier: Modifier = Modifier, horizontalArrangement: Arrangement.
  */
 @Composable
 fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f, height: androidx.compose.ui.unit.Dp = 44.dp,
-                enabled: Boolean = true, dots: Boolean = true, onChange: (Float) -> Unit) {
+                enabled: Boolean = true, dots: Boolean = true,
+                /** The slider of a settings row ([SliderSetting]): no arrows at its ends, and the row shows the focus. */
+                bare: Boolean = false, onChange: (Float) -> Unit) {
     val g = LocalGlass.current
+    val ends = if (bare) 0.dp else SLIDER_ARROW
     var focused by remember { mutableStateOf(false) }
     val on by androidx.compose.runtime.rememberUpdatedState(enabled)
     val change by androidx.compose.runtime.rememberUpdatedState(onChange)
@@ -289,7 +292,7 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
         modifier.fillMaxWidth().height(height)
             .focusRequester(req)
             // dev build 17 (WP8): the one focus look, inside its edge (was a 2 dp white border)
-            .focusIndicator(CapsuleShape, inset = true, tint = row == null)   // in a SliderRow, the row shows it
+            .focusIndicator(CapsuleShape, inset = true, tint = row == null && !bare)   // in a SliderRow, the row shows it
             .onFocusChanged { FocusTruth.report(req, it.hasFocus); focused = it.isFocused; row?.value = it.isFocused; if (it.isFocused) mem?.last = req }   // device pass (P1-3): requestAfterLayout; 1.5-beta3 step H0: the window's memory
             // b3zb (T39): the focus leaving it ends its adjusting (a move away, a touch elsewhere, the panel closing)
             .onFocusChanged { adjust?.focus(me, it.isFocused); if (!it.isFocused) adjust?.end(me) }
@@ -318,22 +321,23 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
             // iiSU fork: a tap on ◂ / ▸ steps, elsewhere it sets the value where the finger is
             .pointerInput(Unit) {
                 detectTapGestures {
-                    val a = SLIDER_ARROW.toPx()
+                    val a = ends.toPx()
                     latest(when {
                         it.x < a -> (now - step).coerceIn(0f, 1f)
                         it.x > size.width - a -> (now + step).coerceIn(0f, 1f)
-                        else -> posToValue(it.x, size.width.toFloat())
+                        else -> posToValue(it.x, size.width.toFloat(), a)
                     })
                 }
             }
             // Sideways drags only: a vertical swipe that starts on the slider scrolls the page
             // (it used to move the slider — the saturation changed while scrolling, 2026-09-24)
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { c, _ -> latest(posToValue(c.position.x, size.width.toFloat())) }
+                detectHorizontalDragGestures { c, _ -> latest(posToValue(c.position.x, size.width.toFloat(), ends.toPx())) }
             },
     ) {
         Canvas(Modifier.matchParentSize()) {
-            val a = SLIDER_ARROW.toPx()
+            val a = ends.toPx()
+            if (bare) { iisuSlider(if (enabled) value else null, 0, g.dark, a, this.size.width - a); return@Canvas }
             // ◂ ▸ at the ends, as iiSU's settings draw them
             // b3zb (T39): being adjusted (after A), the arrows take the accent: ←/→ now step
             val tri = 5.dp.toPx(); val cy = this.size.height / 2f; val ink = if (adjusting) g.accent else g.textPrimary.copy(alpha = 0.85f)
@@ -350,8 +354,8 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
 private val SLIDER_ARROW = 18.dp
 
 /** Touch x → slider value, with the thumb travel [iisuSlider] draws between the arrows. */
-private fun androidx.compose.ui.unit.Density.posToValue(x: Float, w: Float): Float {
-    val a = SLIDER_ARROW.toPx(); val t = 2.dp.toPx()   // half the thumb
+private fun androidx.compose.ui.unit.Density.posToValue(x: Float, w: Float, a: Float): Float {
+    val t = 2.dp.toPx()   // half the thumb
     return ((x - a - t) / (w - 2f * a - 2f * t).coerceAtLeast(1f)).coerceIn(0f, 1f)
 }
 

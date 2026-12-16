@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.isImeVisible
@@ -253,6 +254,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
     val halo by animateFloatAsState(if (on) 1f else 0f, spring(stiffness = 400f), label = "h")
     val density = androidx.compose.ui.platform.LocalDensity.current
     val marginPx = with(density) { FOCUS_VIEW_MARGIN.toPx() }
+    val footPx = with(density) { LocalFocusFoot.current.toPx() }
     // b18r3 (P2-4, r1 BUG-1): the page's view of its focus ([FocusInView]: its header snap never undoes this bring) and where
     // this element is drawn (the bring's own coordinates)
     val page = LocalFocusInView.current
@@ -263,7 +265,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         if (!ownBring) return   // b3zf W12: a page that brings this element's whole row itself
 
         val w = box[0].toFloat(); val h = box[1].toFloat()
-        val job = scope.launch { runCatching { bring.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -marginPx, w, h + marginPx)) } }
+        val job = scope.launch { runCatching { bring.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -marginPx, w, h + marginPx + footPx)) } }
         page?.track(job)
     }
     if (page != null) androidx.compose.runtime.DisposableEffect(page) { onDispose { page.leave(box) } }
@@ -312,6 +314,8 @@ internal fun focusTint(dark: Boolean, onFill: Boolean = false): Color = when {
  *  screen's edge: More's last row). As much as the page's padding allows. Device pass (P2-4, B): internal — a card's own
  *  request (Hub.kt `SettingCard`) holds its focused control's, margin included, so the two nest instead of cancelling. */
 internal val FOCUS_VIEW_MARGIN = 24.dp
+/** iiSU fork: what covers the foot of a page (its legend): a focused element stops above it. */
+internal val LocalFocusFoot = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 /** b3zf W12: false = a [focusIndicator] under it brings nothing into view as the focus arrives: the page brings the whole
  *  row it sits in (the D-pad page's "The whole D-pad", RemapScreen.kt). Two brings for one L1 / R1 (the option's, 24 dp
  *  past its top, and the page's) raced and the later one won: on the top screen's side panel the page moved ~20 px and
@@ -667,7 +671,12 @@ object ReturnFocus {
  *  (it leaves Wayfinder: a link, another app). */
 enum class RowEnd { NONE, CHEVRON, EXTERNAL }
 
-/** iiSU fork: iiSU's "open" mark — a chevron in a disc of the icons' colour. */
+/** iiSU fork: a row of iiSU's settings is at least this high (116 px). */
+internal val ROW_MIN = 50.dp
+/** One with a switch, a choice or a line under its name (136 px). */
+internal val SETTING_MIN = 58.dp
+
+/** iiSU fork: iiSU's "open" mark, as measured: a round button (30 dp), in it a chevron on a disc of the icons' colour. */
 @Composable
 fun RowChevron() {
     val g = LocalGlass.current
@@ -682,7 +691,7 @@ fun FieldChevron() {
     val g = LocalGlass.current
     Box(Modifier.size(17.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
         Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
-            tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(18.dp))
+            tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(15.dp))
     }
 }
 
@@ -724,11 +733,12 @@ fun GlassListRow(
     }, modifier = modifier.helpKey(help, label, value), radius = Radii.Row, focusId = id, role = if (end == RowEnd.CHEVRON) FocusRole.OPEN else null, slot = remember { RowSlot() }) { rowFocused ->
         Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (leading != null) leading() else if (icon != null) Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp))
+            val picture = icon ?: RowIcons.of(label)
+            if (leading != null) leading() else if (picture != null) Icon(picture, null, tint = g.icon, modifier = Modifier.size(22.dp))
             val name: @Composable () -> Unit = if (afterLabel == null) { { GlyphText(label, color = g.textPrimary,
                 style = androidx.compose.material3.MaterialTheme.typography.bodyLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis) } }
             else { { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -795,17 +805,24 @@ internal object RowRules {
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, help: String? = null) {
     val g = LocalGlass.current
-    if (help != null && helpOn(help)) {
+    if (help != null && helpOn(help) && (!LocalSettingsLook.current || InputMode.lastWasTouch)) {
         Row(modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.let { if (LocalSettingsLook.current) it.titleSmall else it.titleMedium })
             HelpMark(help, text, null, focused = false)
         }
         return
     }
     // dev build 15 (WP2): a hint in it ("… ✕ on the wheel …") draws PlayStation's marks as shapes
     // iiSU fork: the title over a group of iiSU's settings — its words alone
-    GlyphText(text, modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp), color = g.textSecondary,
+    if (LocalSettingsLook.current) GlyphText(text, modifier.padding(start = 6.dp, top = 2.dp).tuck(5.dp), color = g.textSecondary,
+        style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+    else GlyphText(text, modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp), color = g.textSecondary,
         style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+}
+
+/** Takes [by] less height than it has: what follows comes closer than the column's gap (iiSU's title sits 24 px over its card). */
+internal fun Modifier.tuck(by: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = m.measure(c); layout(p.width, (p.height - by.roundToPx()).coerceAtLeast(1)) { p.place(0, 0) }
 }
 
 /** A small status pill: colored dot + text. */
@@ -981,6 +998,10 @@ fun GlassSegmentedControl(
     captionLines: Int = 1,
     onSelect: (Int) -> Unit,
 ) {
+    // iiSU fork: a setting's choice is iiSU's: its value at the row's end ([Choice])
+    if (LocalSettingsLook.current && pictures == null && captions == null) {
+        Choice(options, selectedIndex, modifier, label, itemsFocusable, focusRequester, hints, onSelect); return
+    }
     // build 18 (A21): fold by width — the room decides, not the count (measured only where it could fold)
     if (collapse == null && segmentsMayFold(options.size, captions != null || pictures != null, columns)) {
         // build 18 review (A): the page's entry is offered HERE, in the page's own composition order. BoxWithConstraints

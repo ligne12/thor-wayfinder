@@ -6,7 +6,11 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
-import app.wayfinder.ui.glassSurface
+import app.wayfinder.ui.Icon
+import app.wayfinder.ui.fieldSurface
+import app.wayfinder.ui.scrollFade
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import app.wayfinder.ui.AppIconShape
 import app.wayfinder.ui.ButtonKind
 import app.wayfinder.ui.Caption
@@ -53,10 +55,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import app.wayfinder.ui.FocusableGlass
-import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.GlassSheet
 import app.wayfinder.ui.ReturnFocus
@@ -127,7 +127,6 @@ fun AppProfilesScreen(myDisplayId: Int, onOpen: (String) -> Unit, onBack: () -> 
     // build 18 (GC5, G05): the search field in the page's focus order — Up from the grid's first row reaches it (it went to
     // Back: one A then left the page), Left from it is Back
     val searchGate = remember { FocusRequester() }
-    val backFocus = remember { FocusRequester() }
     // Import: Android's file picker grants access to the ONE file the user picks (no storage
     // permission, no root reading their files); the file is then checked and cleaned
     // (ProfileShare) and shown in a preview — nothing is saved before "Use these controls".
@@ -161,12 +160,11 @@ fun AppProfilesScreen(myDisplayId: Int, onOpen: (String) -> Unit, onBack: () -> 
     }
     val ordered = remember(shown) { shown?.flatMap { it.second } }
 
-    GlassScreen {
+    SettingsFrame(back) {
         // 1.5-beta3 (GSL-202, CMB-213, HUB-260): on the bottom screen the search field and Import beside the title left it
         // one letter per line; a narrow page puts them on their own line under the header
         androidx.compose.foundation.layout.BoxWithConstraints(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().statusBarsPadding().padding(SettingsDims.page(foot = 0.dp)),
         ) {
         val stacked = appsHeaderStacked(maxWidth.value)
         Column(Modifier.fillMaxSize()) {
@@ -175,14 +173,13 @@ fun AppProfilesScreen(myDisplayId: Int, onOpen: (String) -> Unit, onBack: () -> 
             // build 18 (GC5, G07): 20 words at most — a game inside an emulator having its own is Help's to say
             PageHeader(NavPages.title(HubPage.APPS), back, Modifier.onFocusChanged { if (it.hasFocus) userFocused = true },
                 subtitle = "Each app's screen, performance, controller and lights." +
-                    (Say.combo(ThorAction.GAME_CONTROLS, app.wayfinder.ui.currentLook())?.let { " In a game, $it opens its Game controls." } ?: ""),
-                backModifier = Modifier.focusRequester(backFocus)) {
-                if (!stacked) AppsHeaderTools(query, { query = it }, Modifier.width(APPS_SEARCH_WIDTH_DP.dp), backFocus, searchGate) {
+                    (Say.combo(ThorAction.GAME_CONTROLS, app.wayfinder.ui.currentLook())?.let { " In a game, $it opens its Game controls." } ?: "")) {
+                if (!stacked) AppsHeaderTools(query, { query = it }, Modifier.width(APPS_SEARCH_WIDTH_DP.dp), searchGate) {
                     picker.launch(ProfileShare.PICK_TYPES) }
             }
             if (stacked) Row(Modifier.fillMaxWidth().padding(top = 12.dp).onFocusChanged { if (it.hasFocus) userFocused = true },
                 verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AppsHeaderTools(query, { query = it }, Modifier.weight(1f), backFocus, searchGate) { picker.launch(ProfileShare.PICK_TYPES) }
+                AppsHeaderTools(query, { query = it }, Modifier.weight(1f), searchGate) { picker.launch(ProfileShare.PICK_TYPES) }
             }
             Box(Modifier.padding(top = 12.dp)) {
                 if (ordered == null) {
@@ -214,11 +211,11 @@ fun AppProfilesScreen(myDisplayId: Int, onOpen: (String) -> Unit, onBack: () -> 
                         // build 18 (GC5, G05): Up out of the grid (its first row) lands on the search field, never on Back
                         modifier = Modifier.focusProperties {
                             exit = { d -> if (d == FocusDirection.Up) searchGate else FocusRequester.Default }
-                        }.focusGroup(),
+                        }.focusGroup().scrollFade(top = gridState.canScrollBackward, bottom = gridState.canScrollForward, size = 24.dp),
                         state = gridState,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+                        contentPadding = PaddingValues(bottom = SettingsDims.FOOT),
                     ) {
                         for ((title, list) in shown.orEmpty()) {
                             item(key = "h:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -268,14 +265,16 @@ internal fun appsHeaderStacked(widthDp: Float): Boolean = widthDp < APPS_HEADER_
 /** The Games header's tools: find an app by name (the Wayfinder keyboard opens on the other screen) and Import controls. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.AppsHeaderTools(query: String, onQuery: (String) -> Unit, fieldModifier: Modifier,
-                                                                        backFocus: FocusRequester, searchGate: FocusRequester, onImport: () -> Unit) {
+                                                                        searchGate: FocusRequester, onImport: () -> Unit) {
     val g = LocalGlass.current
-    val field = RoundedCornerShape(Radii.Row)
-    app.wayfinder.ui.ControllerTextField(query, { onQuery(it.take(30)) }, fieldModifier.focusProperties { left = backFocus },
-        textStyle = androidx.compose.ui.text.TextStyle(color = g.textPrimary, fontSize = 16.sp), placeholder = "Find an app…",
-        surface = Modifier.glassSurface(g, field, raised = false), shape = field,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-        gateFocus = searchGate)
+    androidx.compose.foundation.layout.Box(fieldModifier) {
+        app.wayfinder.ui.ControllerTextField(query, { onQuery(it.take(30)) }, Modifier.fillMaxWidth(),
+            textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = g.textPrimary), placeholder = "Find an app…",
+            surface = Modifier.fieldSurface(g), shape = app.wayfinder.ui.CapsuleShape,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 44.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+            gateFocus = searchGate)
+        Icon(Icons.Rounded.Search, null, tint = g.icon, modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(22.dp))
+    }
     // build 18 (GC12, gd-D23): a plain button — it was the loudest control on the page
     GlassButton("Import controls", onImport, kind = ButtonKind.NORMAL)
 }

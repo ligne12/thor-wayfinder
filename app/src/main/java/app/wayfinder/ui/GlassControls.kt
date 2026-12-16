@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -102,6 +103,8 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
                    help: String? = null,
                    /** b3zc W04: false = the switch dimmed and out of reach (one screen, a TV: its line says why); nothing is set. */
                    enabled: Boolean = true,
+                   /** iiSU fork: its picture; null: by its title ([RowIcons]). */
+                   icon: ImageVector? = null,
                    trailing: @Composable RowScope.() -> Unit = {}) {
     val g = LocalGlass.current
     val mark = !inset && helpOn(help)
@@ -119,6 +122,7 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
     }
     val row: @Composable (Modifier) -> Unit = { pad ->
         Row(Modifier.fillMaxWidth().then(pad), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) (icon ?: RowIcons.of(title))?.let { Icon(it, null, tint = g.icon, modifier = Modifier.padding(end = 12.dp).size(22.dp)) }
             Column(Modifier.weight(1f)) {
                 GlyphText(title, color = g.textPrimary, maxLines = if (compact) 2 else Int.MAX_VALUE,
                     style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge)
@@ -138,7 +142,7 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
             focusRequester = focusRequester, focusId = focusId, role = FocusRole.SWITCH, slot = remember { RowSlot() }) { focused ->
             val tell by rememberUpdatedState(onFocus)
             SideEffect { tell(focused); rowFocused = focused }
-            row(if (compact) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            row(if (compact) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.heightIn(min = SETTING_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp))
         }
         return
     }
@@ -154,7 +158,8 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
     OfferEntry(req)                         // a page opening on this card opens here
     val tell by rememberUpdatedState(onFocus)
     val mem = LocalFocusMemory.current
-    Box(modifier.fillMaxWidth()
+    // iiSU fork: in a setting's body its picture stands under the setting's own
+    Box(modifier.then(if (LocalChoiceRow.current != null) Modifier.bleed(10.dp) else Modifier).fillMaxWidth()
         .helpKey(help, title, explanation)   // 1.5-beta3 step H0: an INSET opens its card's sheet at its section
         .focusRequester(req)
         .focusIndicator(RoundedCornerShape(Radii.Control), inset = true)
@@ -173,6 +178,12 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
 
 /** dev build 17 (WP8): what a [GlassButton] does, in its label's colour: accent · text · secondary text · danger. */
 enum class ButtonKind { PRIMARY, NORMAL, QUIET, DANGER }
+
+/** [by] wider on each side than its place. */
+private fun Modifier.bleed(by: Dp): Modifier = layout { m, c ->
+    val b = by.roundToPx(); val w = c.maxWidth + 2 * b
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(-b, 0) }
+}
 
 /** b3zc W04: a switch that needs the two screens, with one screen or on a TV (the Hub's GREYED_ALPHA). */
 internal const val GREYED_SWITCH_ALPHA = 0.38f
@@ -390,7 +401,17 @@ fun PageHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier,
     }
     var headerW by remember { mutableIntStateOf(0) }
     var trailW by remember { mutableIntStateOf(0) }
+    // iiSU fork: iiSU's settings have no header: a part of the app begins with its first setting, a page in it with its name; the X
+    // at the top right goes back one step (drawn by the page), the keys are in the legend at the foot
     val close = LocalPageClose.current
+    if (LocalSettingsLook.current) {
+        Row(modifier.semantics { paneTitle = tr(title) }, verticalAlignment = Alignment.CenterVertically) {
+            if (close == null) Text(title, color = g.textPrimary, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 6.dp, top = 2.dp, bottom = 4.dp))
+            Row(Modifier.padding(end = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { trailing() }
+        }
+        return
+    }
     Row(modifier.onSizeChanged { headerW = it.width }.semantics { paneTitle = tr(title) }, verticalAlignment = if (close == null) Alignment.Top else Alignment.CenterVertically) {
         // iiSU fork (part 6): a round Back, as the control center's buttons — B goes back as before; never a page's entry
         if (close == null) CompositionLocalProvider(LocalEntryFocus provides null) {
@@ -694,7 +715,7 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier) =
 /** dev build 17 (WP8): an explanation under a control — bodySmall, textTertiary. */
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
-    GlyphText(text, modifier, color = LocalGlass.current.textTertiary, style = MaterialTheme.typography.bodySmall,
+    GlyphText(text, modifier, color = LocalGlass.current.let { it.textTertiary.copy(alpha = maxOf(it.textTertiary.alpha, if (it.dark) 0.72f else 0.62f)) }, style = MaterialTheme.typography.bodySmall,
         maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis)
 
 /** iiSU fork: iiSU's switch — a pill track in its blue-to-violet gradient when on, a white knob with a faint violet ring.

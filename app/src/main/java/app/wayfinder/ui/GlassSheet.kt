@@ -80,15 +80,17 @@ fun GlassSheet(
     returnTo: FocusRequester? = null,
     giveBack: Boolean = true,
     keepFocus: () -> Boolean = { false },
+    /** iiSU fork: a field's list ([ChoiceList]): over the field (its bounds in the window), no dim, in iiSU's white line. */
+    over: androidx.compose.ui.geometry.Rect? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val host = LocalSheetHost.current
     val dismiss by rememberUpdatedState(onDismiss)
     val keep by rememberUpdatedState(keepFocus)
-    if (host == null) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, null, returnTo, giveBack, { keep() }, content); return }
+    if (host == null) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, null, returnTo, giveBack, { keep() }, over, content); return }
     val locals = currentCompositionLocalContext
     val entry = remember { SheetEntry() }
-    entry.content = { CompositionLocalProvider(locals) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, host, returnTo, giveBack, { keep() }, content) } }
+    entry.content = { CompositionLocalProvider(locals) { SheetFrame({ dismiss() }, modifier, first, contentPadding, well, host, returnTo, giveBack, { keep() }, over, content) } }
     DisposableEffect(host) {
         host.sheets += entry
         onDispose { host.sheets -= entry }
@@ -97,7 +99,7 @@ fun GlassSheet(
 
 @Composable
 private fun SheetFrame(onDismiss: () -> Unit, modifier: Modifier, first: FocusRequester?, contentPadding: Dp, well: Color, host: SheetHost?,
-                       returnTo: FocusRequester?, giveBack: Boolean, keepFocus: () -> Boolean,
+                       returnTo: FocusRequester?, giveBack: Boolean, keepFocus: () -> Boolean, over: androidx.compose.ui.geometry.Rect?,
                        content: @Composable ColumnScope.() -> Unit) {
     val g = LocalGlass.current
     // the control that opened it (focused, or tapped) gets the focus back when it closes
@@ -111,23 +113,24 @@ private fun SheetFrame(onDismiss: () -> Unit, modifier: Modifier, first: FocusRe
     val shape = RoundedCornerShape(Radii.Modal)
     BackLayer(onBack = onDismiss) {
         // the scrim covers the whole window; the card stays clear of the system bars (a Dialog window's insets)
-        Box(Modifier.fillMaxSize().background(g.modalDim).pointerInput(Unit) { detectTapGestures { onDismiss() } }
-            .systemBarsPadding(), contentAlignment = Alignment.Center) {
+        Box((if (over == null) Modifier.fillMaxSize().background(g.modalDim) else Modifier.fillMaxSize()).pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .then(if (over == null) Modifier.systemBarsPadding() else Modifier), contentAlignment = Alignment.Center) {
             // build 18 (A14): a sheet's controls tell no legend (its header has none; the page's goes quiet while it is open)
             // device pass (final): and no page edge scroll — the page behind never scrolls from a choice in the popup
             CompositionLocalProvider(LocalInSheet provides true, LocalFocusRole provides null, LocalPageEdgeScroll provides null) {
                 val entry = rememberEntryFocus(first)
                 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-                CompositionLocalProvider(LocalEntryFocus provides entry) {
-                    Column(modifier
+                val card: @Composable () -> Unit = { CompositionLocalProvider(LocalEntryFocus provides entry) {
+                    Column((if (over == null) modifier else Modifier)
                         .pointerInput(Unit) { detectTapGestures { } }               // a tap on the card isn't "outside"
                         .focusRequester(enter)                                       // 1.5-beta4 (O-Y-1): [OpenModal]
                         .focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()   // the page behind is out of reach
                         // dev build 17 (WP8): one popup surface (was the base at .97 under raised frost)
-                        .modalSurface(g, shape, well)
+                        .then(if (over == null) Modifier.modalSurface(g, shape, well) else Modifier.listSurface(g))
                         .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-                }
+                } }
+                if (over == null) card() else OverField(over, card)
             }
         }
     }

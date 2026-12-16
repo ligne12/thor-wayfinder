@@ -1,5 +1,6 @@
 package app.wayfinder
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.DevicesOther
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +43,8 @@ import app.wayfinder.ui.LevelGauge
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.ModalHeader
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.focusId
+import app.wayfinder.ui.helpKey
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -120,6 +125,24 @@ internal fun ColumnScope.LevelGauges(levels: LevelSet, each: Boolean) {
     if (each) for (l in levels.each) LevelGauge(l.pos, "${levels.title}, ${l.name}: ${l.value ?: "…"}", Modifier.weight(1f).fillMaxWidth(),
         l.step, onChange = l.set) { ink -> NamedFace(l, ink) }
     if (sheet) GaugeSheet(levels, card) { sheet = false }
+}
+
+/** iiSU fork: a level in the app's settings, as iiSU's "UI effects volume": both screens' slider under its name, then each screen's
+ *  in one row that opens the precise window ([GaugeSheet]). [card]: where a link to it lands; [line]: its help. */
+@Composable
+internal fun LevelRows(levels: LevelSet, card: NavCard, line: String) {
+    var sheet by remember { mutableStateOf(false) }
+    val more = remember { FocusRequester() }
+    val both = levels.both
+    val slot = remember { app.wayfinder.ui.RowSlot() }
+    app.wayfinder.ui.GlassPanel(Modifier.fillMaxWidth().helpKey(card.id, card.title, line).focusId(card.id).focusGroup(), radius = app.wayfinder.ui.Radii.Card,
+        slot = slot) {
+        app.wayfinder.ui.SliderSetting(slot, levels.icon, if (levels.each.isEmpty()) levels.title else both.name, both.value ?: "…", both.pos, both.step, both.set) { focused ->
+            app.wayfinder.ui.HelpMark(card.id, card.title, line, focused = focused, returnId = card.id) }
+    }
+    if (levels.each.isNotEmpty()) app.wayfinder.ui.GlassListRow("Each screen", Modifier.focusRequester(more), icon = Icons.Rounded.DevicesOther,
+        value = "Top ${levels.each[0].value ?: "…"} · Bottom ${levels.each[1].value ?: "…"}", end = app.wayfinder.ui.RowEnd.CHEVRON) { sheet = true }
+    if (sheet) GaugeSheet(levels, more) { sheet = false }
 }
 
 /** The precise window: both screens, then each, a step down and up at their ends. */

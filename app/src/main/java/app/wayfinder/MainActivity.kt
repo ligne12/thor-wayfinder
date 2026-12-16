@@ -158,7 +158,12 @@ class MainActivity : ComponentActivity() {
             // were white on white. The page's own colours decide (Your own colours on a light background: dark icons)
             val lightBars = !app.wayfinder.ui.LocalGlass.current.dark
             androidx.compose.runtime.SideEffect {
-                androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = lightBars
+                androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).run {
+                    isAppearanceLightStatusBars = lightBars
+                    // iiSU fork: the whole screen, as iiSU's settings; a swipe from the top shows the clock for a moment
+                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                }
             }
             // dev build 16 (WP7): one Back path, the sheets, the focus memory and the hand's names (ui/WindowRoot.kt)
             app.wayfinder.ui.WindowRoot {

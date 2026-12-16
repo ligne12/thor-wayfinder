@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,6 +53,7 @@ import app.wayfinder.ui.IisuTab
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.fieldSurface
 import app.wayfinder.ui.glassSurface
 import app.wayfinder.ui.requestAfterLayout
 import app.wayfinder.ui.scrollFade
@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.first
 /** A part of the app: its page, its icon, what its row says in the home's list. */
 internal class Door(val page: String, val icon: ImageVector, val says: (android.content.Context) -> String) {
     /** The home is the rail's own "Overview". */
-    val name get() = if (page == HubPage.HOME) "Overview" else NavPages.title(page)
+    val name get() = when (page) { HubPage.HOME -> "Overview"; HubPage.HINTS -> "Hints"; HubPage.HELP -> "Help"; else -> NavPages.title(page) }
 }
 
 internal object HubRailRules {
@@ -100,7 +100,7 @@ internal fun hubDoors(): List<Door> = listOfNotNull(
     Door(HubPage.HELP, Icons.AutoMirrored.Rounded.HelpOutline, ::helpSummary),
 )
 
-private val ROW = 44.dp
+private val ROW = 47.dp
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -122,7 +122,8 @@ internal fun HubRail(page: String, focus: RailFocus, go: (String) -> Unit) {
         if (top < scroll.value) scroll.animateScrollTo(top) else if (top + row > scroll.value + room) scroll.animateScrollTo(top + 2 * row - room)
     }
     val open: (String) -> Unit = { p -> lastHubCard = p; go(p) }
-    Column(Modifier.statusBarsPadding().navigationBarsPadding().padding(start = 14.dp, top = 14.dp, bottom = 14.dp).width(186.dp).fillMaxHeight()
+    // iiSU's own measures (px on the Thor: 29 from the left, 376 wide, 42 above and below)
+    Column(Modifier.statusBarsPadding().padding(start = 12.5.dp, top = 18.dp, bottom = 18.dp).width(164.dp).fillMaxHeight()
         .glassSurface(g, RoundedCornerShape(Radii.Card))
         // Left from a page: the part it belongs to; only Right goes back to the page
         .focusProperties {
@@ -130,10 +131,10 @@ internal fun HubRail(page: String, focus: RailFocus, go: (String) -> Unit) {
             // (a page taking the focus as it opens is no direction: it passes)
             exit = { if (it == FocusDirection.Up || it == FocusDirection.Down || it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
         }.focusGroup()) {
-        FocusableGlass(onClick = { SearchState.query = ""; SearchState.returning = false; open(HubPage.SEARCH) }, radius = 20.dp,
+        FocusableGlass(onClick = { SearchState.query = ""; SearchState.returning = false; open(HubPage.SEARCH) }, radius = 16.dp, bare = true,
             focusRequester = focus.of(HubPage.SEARCH), contentAlignment = Alignment.CenterStart,
-            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 6.dp).fillMaxWidth().height(40.dp)) {
-            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).fillMaxWidth().height(32.dp).fieldSurface(g)) {
+            Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 Icon(Icons.Rounded.Search, null, tint = g.icon, modifier = Modifier.size(20.dp))
                 Text("Find a setting", color = g.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
