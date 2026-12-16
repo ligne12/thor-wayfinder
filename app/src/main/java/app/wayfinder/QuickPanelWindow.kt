@@ -757,11 +757,10 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
     Box(modifier, contentAlignment = Alignment.Center) {
         Column {
             app.wayfinder.ui.IisuSectionTitle("Screens")
-            Row((if (LocalCellSize.current == null) Modifier.height(44.dp) else Modifier.weight(1f)).fillMaxWidth()
-                .glassSurface(LocalGlass.current, RoundedCornerShape(SEGMENT_DP.dp))) { ScreenMode.values().forEachIndexed { i, m ->
+            app.wayfinder.ui.IisuTileRow(ScreenMode.values().size, if (LocalCellSize.current == null) Modifier.height(44.dp) else Modifier.weight(1f), SEGMENT_DP.dp) { i, place ->
+                val m = ScreenMode.values()[i]
                 IisuToggleTile(m.icon.takeIf { mode == i }, m.label, mode == i, Modifier.weight(1f).fillMaxHeight(), height = 44.dp, description = m.description,
-                    focusRequester = first.takeIf { i == 0 }, radius = SEGMENT_DP.dp,
-                    place = app.wayfinder.ui.RowGroups.Place(first = i == 0, last = i == ScreenMode.values().lastIndex)) {
+                    focusRequester = first.takeIf { i == 0 }, radius = SEGMENT_DP.dp, place = place) {
                     mode = i
                     PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
                     // "Top only" blanks THIS screen: close first, or the panel would sit invisible
@@ -771,7 +770,7 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
                         close(); ForegroundAppService.later(300) { ForegroundAppService.setScreenMode(i) }
                     } else ForegroundAppService.setScreenMode(i)
                 }
-            } }
+            }
         }
     }
 }

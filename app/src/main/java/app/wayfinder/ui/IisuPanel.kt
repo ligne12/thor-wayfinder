@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -94,8 +94,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
                    onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, place: RowGroups.Place? = null, radius: Dp = Radii.Card,
                    onClick: () -> Unit) {
     val g = LocalGlass.current
-    val tile = if (place == null) RoundedCornerShape(Radii.Tile)
-        else (if (place.first) radius else 0.dp).let { l -> (if (place.last) radius else 0.dp).let { r -> RoundedCornerShape(l, r, r, l) } }
+    val tile = place?.shape(radius) ?: RoundedCornerShape(Radii.Tile)
     val gate = remember { ReleaseGate() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }   // the tap handler is installed once
@@ -131,7 +130,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
         }
         .then(if (on) Modifier.clip(tile).background(Brush.linearGradient(g.accentStops), tile)
               else if (place == null) Modifier.glassSurface(g, tile) else Modifier)
-        .then(if (place?.first == false) Modifier.drawBehind { drawRect(g.line, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) } else Modifier)
+        .partLine(g, place)
         // not `clickable`: its focus is refused in touch mode (the quick panel opened with nothing focused)
         .focusable()
         .pointerInput(onLongClick != null) {
@@ -181,7 +180,8 @@ fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Mod
     if (InputMode.lastWasTouch) return
     val g = LocalGlass.current
     val shape = if (flush) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) else CapsuleShape
-    Row(modifier.height(height).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
+    // [flush]: its right edge is off the screen, as iiSU's
+    Row(modifier.then(if (flush) Modifier.offset(x = 3.dp) else Modifier).height(height).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 17.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for ((key, does) in keys) GlyphText("${app.wayfinder.Say.keyMenu(key)} ${tr(does)}", color = g.textPrimary,
             style = MaterialTheme.typography.labelLarge, maxLines = 1, translated = true)

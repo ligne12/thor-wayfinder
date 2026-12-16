@@ -7,7 +7,6 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,11 +35,11 @@ import androidx.compose.ui.unit.dp
 import app.wayfinder.ui.GlassTokens
 import app.wayfinder.ui.Haptics
 import app.wayfinder.ui.IisuRoundButton
+import app.wayfinder.ui.IisuTileRow
 import app.wayfinder.ui.IisuToggleTile
 import app.wayfinder.ui.LevelGauge
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.Radii
-import app.wayfinder.ui.RowGroups
 import app.wayfinder.ui.ThorGlassTheme
 import app.wayfinder.ui.glassSurface
 import app.wayfinder.ui.menuCard
@@ -260,11 +259,10 @@ object VolumeBar {
                 IisuRoundButton(Icons.Rounded.Close, "Close", { fadeOut() })
             }
             val modes = listOf(AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_SILENT)
-            Row(Modifier.fillMaxWidth().glassSurface(g, RoundedCornerShape(22.dp))) {
-                modes.forEachIndexed { i, m ->
-                    IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f), height = 44.dp, description = "Ringer: ${ringerName(m)}",
-                        radius = 22.dp, place = RowGroups.Place(first = i == 0, last = i == modes.lastIndex)) { onRingerMode(m) }
-                }
+            IisuTileRow(modes.size, radius = 22.dp) { i, place ->
+                val m = modes[i]
+                IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f), height = 44.dp, description = "Ringer: ${ringerName(m)}",
+                    radius = 22.dp, place = place) { onRingerMode(m) }
             }
             val levels = volumeLevels()
             GaugeLine(levels.both, 52.dp)

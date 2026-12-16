@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -417,8 +418,10 @@ fun FocusableGlass(
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: one solid card everywhere (upstream: more frost)
     /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
     slot: RowSlot? = null,
-    /** iiSU fork: no card of its own, only the focus look: a line of the page itself. */
+    /** iiSU fork: no card of its own, only the focus look: a line of the page itself, or a part of a card drawn behind it
+     *  ([place]: round only at the card's ends, a hairline before each part but the first). */
     bare: Boolean = false,
+    place: RowGroups.Place? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     val g = LocalGlass.current
@@ -440,7 +443,7 @@ fun FocusableGlass(
         onDispose { if (focusId != null && entry?.ids?.get(focusId) === req) entry.ids.remove(focusId) }
     }
     OfferEntry(req)
-    val shape = remember(slot, radius) { slot?.shape(radius) ?: RoundedCornerShape(radius) }
+    val shape = remember(slot, radius, place) { slot?.shape(radius) ?: if (place == null) RoundedCornerShape(radius) else place.shape(radius) }
     val interaction = remember { MutableInteractionSource() }
     // build 18 (A11): focused → in view with room above and below — device pass (P2-4): done by focusIndicator now, for every
     // control with the focus look (and once it has a size: an entry focused before its first measure was skipped here)
@@ -451,7 +454,7 @@ fun FocusableGlass(
         (if (slot != null) slot.then(modifier) else modifier)
             .focusRequester(req)
             .focusIndicator(shape, onFill = selected)
-            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else if (bare) Modifier else Modifier.glassSurface(g, shape, well = well))
+            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else if (bare || place != null) Modifier.partLine(g, place) else Modifier.glassSurface(g, shape, well = well))
             .onFocusChanged {
                 focused = it.isFocused
                 FocusTruth.report(req, it.hasFocus)          // device pass (P1-3): requestAfterLayout reads it
@@ -838,17 +841,19 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
                  *  ([oneLineSp]); and 2 dp less padding above and below. Plain words only (no button badges). */
                 fitSp: androidx.compose.runtime.MutableState<Float>? = null,
                 /** b3zc W12: the [caption]'s lines at most (the D-pad page's "with the left stick" was cut at one). */
-                captionLines: Int = 1) {
+                captionLines: Int = 1,
+                /** iiSU fork: a part of the one card its row is: filled when chosen, no check (the card shows which). */
+                place: RowGroups.Place? = null) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(Radii.Control)
+    val shape = place?.shape(Radii.Control) ?: RoundedCornerShape(Radii.Control)
     val sense = LocalWordSense.current                     // 1.5-beta4 (D#128 P4): TalkBack's words in the same sense
     // build 18 (A3): unselected, an opaque well under its glass — the app or the aurora behind can't tint it "half selected"
     FocusableGlass(onClick = onClick, modifier = modifier.focusProperties { canFocus = focusable }
         .then(if (showText || picture == null) Modifier else Modifier.semantics { contentDescription = tr(text, sense) }), radius = Radii.Control,
         focusRequester = focusRequester, focusId = focusId, contentAlignment = Alignment.Center,
-        role = role, selected = selected) {   // iiSU fork: an option is the same glass as the rest
+        role = role, selected = selected, place = place) {   // iiSU fork: an option is the same glass as the rest
         val start = align == Alignment.Start
-        Box(Modifier.fillMaxWidth().then(if (selected) Modifier.selectedFill(g, shape) else Modifier),
+        Box((if (place == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if (selected) Modifier.selectedFill(g, shape) else Modifier),
             contentAlignment = if (start) Alignment.CenterStart else Alignment.Center) {
             // dev build 17 (review WP8-2): a tight cell keeps its width for the text (2 dp a side — 8 cut "Usual" in the
             // compact header's 43 dp cells, "PlayStation" in the full one's); the corner check's ink sits above the glyphs.
@@ -857,7 +862,7 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
             // b3za (Z2): a tight cell's chosen option keeps the corner check's width at its end when the cell is wide enough for
             // a long name ([tightEndRoom]), so the check no longer covers its end ("Usual (Nintendo)", "Automatic (keeps run…");
             // a narrow cell (the compact header's 43 dp "Usual") keeps its 2 dp
-            Column(Modifier.then(if (tight && selected) Modifier.layout { m, c ->
+            Column(Modifier.then(if (tight && selected && place == null) Modifier.layout { m, c ->
                         val room = if (c.hasBoundedWidth) (tightEndRoom(c.maxWidth / density) - TIGHT_PAD_DP).dp.roundToPx() else 0
                         val p = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - room).coerceAtLeast(0)))
                         layout(p.width + room, p.height) { p.place(0, 0) }
@@ -887,7 +892,7 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
                 if (caption != null) GlyphText(caption, color = if (selected) g.chipInk.copy(alpha = 0.85f) else g.textSecondary,
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines = captionLines, overflow = TextOverflow.Ellipsis)
             }
-            if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = g.chipInk,
+            if (selected && place == null) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = g.chipInk,
                 modifier = Modifier.align(Alignment.TopEnd)
                     .padding(top = if (tight) 3.dp else 4.dp, end = if (tight) 4.dp else 6.dp).size(if (tight) 12.dp else 14.dp))
         }
@@ -1096,7 +1101,12 @@ fun GlassSegmentedControl(
         }, verticalArrangement = Arrangement.spacedBy(gap)) {
         val entry = LocalEntryFocus.current
         for (row in options.indices.chunked(cols)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // iiSU fork: words alone side by side are one card, as a choice in the quick panel; with pictures each is its own
+            val joined = pictures == null && row.size > 1
+            Row(Modifier.fillMaxWidth().then(if (joined) Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (joined) 0.dp else gap)) {
+              Row(Modifier.weight(row.size.toFloat()).then(if (joined) Modifier.fillMaxHeight().glassSurface(LocalGlass.current, RoundedCornerShape(Radii.Control)) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (joined) 0.dp else gap)) {
                 for (i in row) {
                     val selected = i == selectedIndex
                     // dev build 16 (WP7): a page opening on this row lands on the current choice, as the D-pad does (not the first)
@@ -1109,7 +1119,7 @@ fun GlassSegmentedControl(
                         GlassOption(options[i], selected, {
                             if (segmentTapMovesRing(inside[0], itemsFocusable)) runCatching { optFocus[i].requestFocus() }
                             onSelect(i)
-                        }, Modifier.weight(1f).onFocusChanged {
+                        }, Modifier.weight(1f).then(if (joined) Modifier.fillMaxHeight() else Modifier).onFocusChanged {
                                 if (it.isFocused) {
                                     at = i; hint?.show(segmentHint(options, hints, i, selectedIndex))
                                     if (app.wayfinder.BuildConfig.DEBUG) android.util.Log.d("ThorSeg", "focus $i")
@@ -1118,9 +1128,11 @@ fun GlassSegmentedControl(
                                 // it wins over GlassOption's own canFocus for that one search only)
                                 .focusProperties { if (leavingFrom[0] >= 0 && leavingFrom[0] != i) canFocus = false },
                             caption = captions?.getOrNull(i), tight = tight, focusRequester = optFocus[i], focusable = itemsFocusable,
-                            picture = pictures?.getOrNull(i)?.let { p -> { p(selected) } }, fitSp = fit, captionLines = captionLines)
+                            picture = pictures?.getOrNull(i)?.let { p -> { p(selected) } }, fitSp = fit, captionLines = captionLines,
+                            place = if (joined) RowGroups.Place(first = i == row.first(), last = i == row.last()) else null)
                     }
                 }
+              }
                 // a short last row keeps the cells one width
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }

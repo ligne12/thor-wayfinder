@@ -1,6 +1,9 @@
 package app.wayfinder.ui
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -57,6 +61,18 @@ internal fun Modifier.rowSurface(g: GlassColors, slot: RowSlot, radius: Dp): Mod
     }
 }
 
+/** iiSU fork: the hairline before a part of a card, its first but ([RowGroups.Place]). */
+internal fun Modifier.partLine(g: GlassColors, place: RowGroups.Place?): Modifier =
+    if (place?.first != false) this else drawWithContent { drawContent(); drawRect(g.line, size = Size(1.dp.toPx(), size.height)) }
+
+/** Tiles side by side in one card ([IisuToggleTile]'s place), its corners [radius]. */
+@Composable
+fun IisuTileRow(count: Int, modifier: Modifier = Modifier, radius: Dp = Radii.Card, tile: @Composable RowScope.(i: Int, place: RowGroups.Place) -> Unit) {
+    Row(modifier.fillMaxWidth().glassSurface(LocalGlass.current, RoundedCornerShape(radius))) {
+        repeat(count) { i -> tile(i, RowGroups.Place(first = i == 0, last = i == count - 1)) }
+    }
+}
+
 /** A page's column: [gap] between its parts, none between rows ([RowSlot]), whose card it draws. */
 @Composable
 fun RowsColumn(modifier: Modifier = Modifier, gap: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -93,7 +109,10 @@ private object RowsScope : ColumnScope {
 
 /** Where a [RowsColumn] puts its parts, and the cards behind its rows. Pure (RowGroupsTest). */
 object RowGroups {
-    data class Place(val first: Boolean, val last: Boolean)
+    data class Place(val first: Boolean, val last: Boolean) {
+        /** Side by side in a card whose corners are [radius]: round only at its ends. */
+        fun shape(radius: Dp): Shape = (if (first) radius else 0.dp).let { l -> (if (last) radius else 0.dp).let { r -> RoundedCornerShape(l, r, r, l) } }
+    }
     data class Card(val top: Int, val bottom: Int)
     data class Plan(val tops: List<Int>, val places: List<Place?>, val cards: List<Card>, val height: Int)
 
