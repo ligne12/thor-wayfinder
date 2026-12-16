@@ -125,14 +125,13 @@ fun Modifier.glassSurface(
     }
     .clip(shape)
     .background(if (well.isSpecified) androidx.compose.ui.graphics.SolidColor(well) else cardFall(g), shape)
-    // iiSU fork: iiSU's inner glow — a light band inside the edge, fading out over about 5 dp (measured: +40 % white at the
-    // edge on light, +14 % on dark). Strokes on the clipped edge: only their inner half shows.
+    // iiSU fork: the inside of iiSU's edge ([cardGlow]). Strokes on the clipped edge: only their inner half shows.
     .drawWithCache {
         val o = shape.createOutline(size, layoutDirection, this)
         val bands = cardGlow(g)
         onDrawBehind { for ((c, w) in bands) drawOutline(o, c, style = Stroke(w)) }
     }
-    .border(if (g.dark) 1.dp else 1.5.dp, if (g.dark) EDGE_DARK else Color.White, shape)
+    .then(if (g.dark) Modifier else Modifier.border(1.5.dp, Color.White, shape))
 
 /** iiSU's card from top to bottom: a touch lighter than its middle ([GlassColors.surfaceModal]), then darker (dark) or cooler (light). */
 private fun cardFall(g: GlassColors, height: Float = Float.POSITIVE_INFINITY): Brush {
@@ -141,13 +140,15 @@ private fun cardFall(g: GlassColors, height: Float = Float.POSITIVE_INFINITY): B
         else listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.10)), Color(TokenArgb.mix(c, 0xFFCDEBF8, 0.18))), endY = height)
 }
 
-/** The tight shadow under a card, and the glow inside its edge (each line's colour and width): [glassSurface]. */
+/** The tight shadow under a card, and the inside of its edge (each line's colour and width): [glassSurface]. Measured on iiSU's
+ *  tiles: on dark a line that fades out within 4 px (#59 #54 #4F #3D, then the card), on light a glow of about 5 dp (+40 %). */
 private fun androidx.compose.ui.unit.Density.cardShadow(g: GlassColors) = android.graphics.Paint().apply {
     color = if (g.dark) 0x33000000 else 0x38000000
     maskFilter = android.graphics.BlurMaskFilter((if (g.dark) 3 else 5).dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
 }
-private fun androidx.compose.ui.unit.Density.cardGlow(g: GlassColors): List<Pair<Color, Float>> = (if (g.dark) 0.12f else 0.40f).let { a ->
-    listOf(3.dp to 0.5f, 6.dp to 0.3f, 10.dp to 0.25f).map { (w, k) -> Color.White.copy(alpha = a * k) to w.toPx() } }
+private fun androidx.compose.ui.unit.Density.cardGlow(g: GlassColors): List<Pair<Color, Float>> =
+    (if (g.dark) listOf(3.5.dp to 0.08f, 2.6.dp to 0.09f, 0.9.dp to 0.06f) else listOf(3.dp to 0.2f, 6.dp to 0.12f, 10.dp to 0.1f))
+        .map { (w, a) -> Color.White.copy(alpha = a) to w.toPx() }
 
 /** iiSU fork: [glassSurface]'s card drawn [size] big, for what draws a card behind several elements ([RowsColumn]). */
 internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape: Shape, size: androidx.compose.ui.geometry.Size):
@@ -157,8 +158,8 @@ internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape:
     val shadow = cardShadow(g)
     val glow = if (g.plain) emptyList() else cardGlow(g)
     val fill = if (g.plain) g.panelFill else cardFall(g, size.height)
-    val edge = if (g.plain) g.rimTop else if (g.dark) EDGE_DARK else Color.White
-    val width = 2 * (if (g.dark || g.plain) 1.dp else 1.5.dp).toPx()     // its inner half shows
+    val edge = if (g.plain) g.rimTop else if (g.dark) null else Color.White   // on dark the glow is the line
+    val width = 2 * (if (g.plain) 1.dp else 1.5.dp).toPx()     // its inner half shows
     return {
         if (!g.plain) clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
             translate(0f, density) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), shadow) }
@@ -166,7 +167,7 @@ internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape:
         drawPath(path, fill)
         clipPath(path) {
             for ((c, w) in glow) drawOutline(o, c, style = Stroke(w))
-            drawOutline(o, edge, style = Stroke(width))
+            if (edge != null) drawOutline(o, edge, style = Stroke(width))
         }
     }
 }
@@ -295,9 +296,6 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
             if (halo > 0.01f) drawOutline(shape.createOutline(size, layoutDirection, this), focusTint(g.dark, onFill), alpha = halo)
         })
 }
-
-/** iiSU fork: a card's line on the dark theme, over the glow inside its edge: together iiSU's #545659 (measured). */
-private val EDGE_DARK = Color.White.copy(alpha = 0.08f)
 
 /** iiSU fork: the focus's tint over an element — iiSU's focused settings row, measured on the Thor (IisuPanelTest). [onFill]:
  *  over the selection gradient (an "on" tile, a chosen option) it darkens it plainly, in both themes: the row's tint moved it
