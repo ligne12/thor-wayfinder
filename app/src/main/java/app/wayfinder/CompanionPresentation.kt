@@ -46,6 +46,10 @@ import app.wayfinder.ui.fillSubtle
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.fillMaxHeight
+import app.wayfinder.ui.RowGroups
+import app.wayfinder.ui.glassSurface
+import app.wayfinder.ui.partLine
 
 /**
  * The Control Deck: a glass companion on the SECOND screen while the Hub is open.
@@ -162,6 +166,8 @@ private val CARD_PADDING_END = 10.dp
 private val CARD_ICON = 20.dp
 private val CARD_GAP_GLYPH = 8.dp
 private val CARD_GAP_LABEL = 6.dp
+/** Every combo's row, one height: two lines of its name, or a 28 dp badge with its room. */
+private val COMBO_ROW = 42.dp
 
 @androidx.compose.runtime.Composable
 private fun CompanionScreen(hubDisplay: Int) {
@@ -230,25 +236,25 @@ private fun CompanionScreen(hubDisplay: Int) {
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Your combos", color = g.textPrimary, style = MaterialTheme.typography.titleLarge)
-                    // one line, words only (it wrapped, leaving "to" alone on a line). Build 18 (E1, D10): the strip's words.
-                    // b3ze: and the screen, as the strip says it ("Top screen · stays where you send it"): under a top lock a
-                    // touch here never gave the sheet the controller, and nothing said so. Two lines at most: whole words
-                    val layout = Screens.forUi(ctx).layout
-                    Text("Controller: ${ScreenWords.stripController(layout, ScreenWords.controllerWhere(ctlScreen, bottomId), Say.controllerMode())}",
-                        color = g.textTertiary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-                // build 18 (E1, pF07 / hF12): the Hub's screen is Wayfinder's (displayApps never tracks it: the TOP chip named
-                // the game behind the Hub); the other one its app, else its home screen
-                val top = displayIds.getOrNull(0) ?: 0
-                // GitHub #153: the bottom chip only with a bottom screen (never a TV, never a made-up 4)
-                val bottom = bottomId
-                ScreenChip("TOP", displayApps[top], top == hubDisplay, Modifier.weight(0.6f))
-                if (bottom != null) ScreenChip("BOTTOM", displayApps[bottom], bottom == hubDisplay, Modifier.weight(0.6f))
+            Column(Modifier.padding(start = 6.dp)) {
+                Text("Your combos", color = g.textPrimary, style = MaterialTheme.typography.titleLarge)
+                // one line, words only (it wrapped, leaving "to" alone on a line). Build 18 (E1, D10): the strip's words.
+                // b3ze: and the screen, as the strip says it ("Top screen · stays where you send it"): under a top lock a
+                // touch here never gave the sheet the controller, and nothing said so. Two lines at most: whole words
+                val layout = Screens.forUi(ctx).layout
+                Text("Controller: ${ScreenWords.stripController(layout, ScreenWords.controllerWhere(ctlScreen, bottomId), Say.controllerMode())}",
+                    color = g.textTertiary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            // build 18 (E1, pF07 / hF12): the Hub's screen is Wayfinder's (displayApps never tracks it: the TOP chip named
+            // the game behind the Hub); the other one its app, else its home screen
+            val top = displayIds.getOrNull(0) ?: 0
+            // GitHub #153: the bottom chip only with a bottom screen (never a TV, never a made-up 4)
+            val bottom = bottomId
+            // iiSU fork: one card, a screen each
+            app.wayfinder.ui.IisuTileRow(if (bottom != null) 2 else 1, radius = Radii.Card) { i, place ->
+                if (i == 0) ScreenChip("Top screen", displayApps[top], top == hubDisplay, place, Modifier.weight(1f))
+                else ScreenChip("Bottom screen", displayApps[bottom], bottom == hubDisplay, place, Modifier.weight(1f))
             }
             // Two-column cheat sheet — takes the space left, scrolls if there are many
             // combos, so the Clear button below always stays on screen. Compact enough for the
@@ -258,10 +264,10 @@ private fun CompanionScreen(hubDisplay: Int) {
             val fadeColor = g.base
             if (tour) Text("The tour is on the top screen", color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
             WithWidestGlyph(cards.map { it.glyph }, Modifier.weight(1f).fillMaxWidth().alpha(if (tour) 0.5f else 1f)) { maxWidth, glyphW ->
-                // one label width for every card (two columns 10 dp apart): the card less its fixed parts and the widest combo
+                // one label width for every card (two columns): the card less its fixed parts and the widest combo
                 // on THIS sheet, measured. Review (E1): a fixed 100 dp reserve left the Thor's labels ~84 dp — "Lock the
                 // controller", "Keyboard & mouse" ended in "…" (the widest, AYN + hold, is ~87 dp; a DualSense's chips differ)
-                val labelW = ((maxWidth - 10.dp) / 2 - CARD_PADDING - CARD_PADDING_END - CARD_GAP_GLYPH - CARD_ICON - CARD_GAP_LABEL - glyphW)
+                val labelW = (maxWidth / 2 - CARD_PADDING - CARD_PADDING_END - CARD_GAP_GLYPH - CARD_ICON - CARD_GAP_LABEL - glyphW)
                     .coerceIn(72.dp, CARD_LABEL_MAX)
                 Column(Modifier.fillMaxSize().verticalScroll(listScroll)
                     .drawWithContent {
@@ -273,11 +279,16 @@ private fun CompanionScreen(hubDisplay: Int) {
                             topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 36.dp.toPx()),
                         )
                     },
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    cards.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { c -> ComboCard(c.glyph, c.icon, c.what, labelW, Modifier.weight(1f)) }
-                            if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    ) {
+                    // iiSU fork: one card, as iiSU's lists: a line between the rows and one between the two columns
+                    Column(Modifier.fillMaxWidth().glassSurface(g, androidx.compose.foundation.shape.RoundedCornerShape(Radii.Card))) {
+                        cards.chunked(2).forEachIndexed { n, row ->
+                            Row(Modifier.fillMaxWidth().height(COMBO_ROW).then(if (n == 0) Modifier else Modifier.drawWithContent {
+                                drawContent(); drawRect(g.line, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) })) {
+                                row.forEachIndexed { i, c -> ComboCard(c.glyph, c.icon, c.what, labelW,
+                                    Modifier.weight(1f).fillMaxHeight().partLine(g, RowGroups.Place(first = i == 0, last = i == 1))) }
+                                if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -312,8 +323,8 @@ private fun WithWidestGlyph(glyphs: List<@androidx.compose.runtime.Composable ()
 private fun ComboCard(glyph: @androidx.compose.runtime.Composable () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector,
                       what: String, labelW: androidx.compose.ui.unit.Dp, modifier: Modifier) {
     val g = LocalGlass.current
-    GlassPanel(modifier, radius = Radii.Row) {
-        Row(Modifier.padding(start = CARD_PADDING, end = CARD_PADDING_END, top = 4.dp, bottom = 4.dp),
+    androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+        Row(Modifier.padding(start = CARD_PADDING, end = CARD_PADDING_END),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { glyph() }
             androidx.compose.foundation.layout.Spacer(Modifier.width(CARD_GAP_GLYPH))
@@ -327,20 +338,18 @@ private fun ComboCard(glyph: @androidx.compose.runtime.Composable () -> Unit, ic
 }
 
 /** A screen and what it shows: [hub] = the Hub's screen (Wayfinder), else [app]'s name, else its home screen. Build 18 (E11,
- *  V07 / MORE-D35): drawn flat — a plain fill, no glass rim or light — so it reads as a label, not a button. */
+ *  V07 / MORE-D35): still, it reads as a label, not a button. iiSU fork: half of one card, its words on one line. */
 @androidx.compose.runtime.Composable
-private fun ScreenChip(label: String, app: String?, hub: Boolean, modifier: Modifier = Modifier) {
+private fun ScreenChip(label: String, app: String?, hub: Boolean, place: RowGroups.Place, modifier: Modifier = Modifier) {
     val g = LocalGlass.current
-    androidx.compose.foundation.layout.Box(modifier.background(g.fillSubtle, androidx.compose.foundation.shape.RoundedCornerShape(Radii.Row))) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(label, color = g.textTertiary, style = MaterialTheme.typography.labelLarge)
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val name = androidx.compose.runtime.remember(app, hub) {
-                if (hub) NavPages.title(HubPage.HOME)
-                else app?.let { runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it, 0)).toString() }.getOrDefault(it.substringAfterLast('.')) } ?: "Home screen"
-            }
-            Text(name, color = g.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Row(modifier.partLine(g, place).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, color = g.textSecondary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val name = androidx.compose.runtime.remember(app, hub) {
+            if (hub) NavPages.title(HubPage.HOME)
+            else app?.let { runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it, 0)).toString() }.getOrDefault(it.substringAfterLast('.')) } ?: "Home screen"
         }
+        Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
