@@ -52,11 +52,7 @@ class HwStats(private val ctx: Context) {
         }
         val ghz = (File("/sys/devices/system/cpu/cpufreq").listFiles() ?: emptyArray())
             .mapNotNull { read("$it/scaling_cur_freq")?.toLongOrNull() }.maxOrNull()?.let { it / 1_000_000f }
-        val mem = read("/proc/meminfo")?.lines()?.associate { l ->
-            l.substringBefore(':') to (l.substringAfter(':').trim().substringBefore(' ').toLongOrNull() ?: 0L)
-        }
-        val total = mem?.get("MemTotal")?.let { it / 1_048_576f }
-        val avail = mem?.get("MemAvailable")?.let { it / 1_048_576f }
+        val ram = read("/proc/meminfo")?.let { RecentsModel.ram(it) }   // iiSU fork: one reading for the panel and the multitask
         val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = b?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100) }
         val status = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
@@ -74,7 +70,7 @@ class HwStats(private val ctx: Context) {
             gpuLoad = read("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage")?.substringBefore(' ')?.trim()?.toIntOrNull(),
             gpuMhz = read("/sys/class/kgsl/kgsl-3d0/gpuclk")?.toLongOrNull()?.let { (it / 1_000_000).toInt() },
             gpuTemp = maxTemp(gpuZones),
-            ramUsedGb = if (total != null && avail != null) total - avail else null, ramTotalGb = total,
+            ramUsedGb = ram?.used, ramTotalGb = ram?.total,
             battery = level, batteryTemp = b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)?.takeIf { it > 0 }?.let { it / 10f },
             watts = watts, charging = charging, fanPct = fanPct,
         )

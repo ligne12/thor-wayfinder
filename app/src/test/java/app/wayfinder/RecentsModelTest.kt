@@ -38,11 +38,28 @@ class RecentsModelTest {
         assertEquals(-1, RecentsModel.initial(emptyList(), "a"))
     }
 
-    @Test fun ramText_usedOfTotal_inGigabytes() {
-        // the Thor Max: MemTotal 15621188 kB, MemAvailable 10075500 kB
-        assertEquals("RAM 5.7 / 16.0 GB", RecentsModel.ramText(total = 15_996_096_512L, available = 10_317_312_000L))
-        assertEquals("RAM 0.0 / 8.0 GB", RecentsModel.ramText(total = 8_000_000_000L, available = 8_000_000_000L))
-        assertEquals("RAM 0.0 / 0.0 GB", RecentsModel.ramText(total = 0L, available = 5L))   // never negative
+    // the Thor Max: what Android can take back at once is free (the panel said 3 GB where the multitask said 7.6)
+    private val meminfo = "MemTotal:       15621188 kB\nMemFree:          763480 kB\nMemAvailable:   11477604 kB\nCached:          6647932 kB"
+
+    @Test fun ram_isWhatAndroidCannotTakeBack() {
+        val r = RecentsModel.ram(meminfo)!!
+        assertEquals(4.24f, r.used, 0.01f); assertEquals(16.0f, r.total, 0.01f)
+        assertEquals("4.2 of 16 GB", r.text()); assertEquals(0.265f, r.share, 0.001f)
+        assertEquals(null, RecentsModel.ram("")); assertEquals(null, RecentsModel.ram("MemTotal: 5 kB"))
+        assertEquals(0f, RecentsModel.ram("MemTotal: 100 kB\nMemAvailable: 900 kB")!!.used, 0f)   // never negative
+    }
+
+    @Test fun memory_readsTheToolsAnswer_andSaysItShort() {
+        assertEquals(mapOf("a.b" to 2741, "c.d" to 88), RecentsModel.memory("OK a.b=2741 c.d=88 bad e.f=x"))
+        assertEquals(emptyMap<String, Int>(), RecentsModel.memory("ERR no"))
+        assertEquals("2.7 GB", RecentsModel.sizeText(2741)); assertEquals("88 MB", RecentsModel.sizeText(88)); assertEquals("1.0 GB", RecentsModel.sizeText(1000))
+    }
+
+    @Test fun cleared_saysWhatWasGained() {
+        assertEquals("DroidDeck closed · 2.9 GB freed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = 2.94f))
+        assertEquals("3 apps closed · 0.4 GB freed", RecentsModel.cleared(listOf("A", "B", "C"), freedGb = 0.41f))
+        assertEquals("DroidDeck closed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = 0.04f))   // too little to say
+        assertEquals("DroidDeck closed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = -1f))
     }
 
     @Test fun clearKeep_keepsLockedOtherScreenAndAlways() {

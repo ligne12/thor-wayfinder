@@ -5,7 +5,10 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,15 +30,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import app.wayfinder.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +69,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import app.wayfinder.ui.CappedFontScale
+import app.wayfinder.ui.accentStops
+import app.wayfinder.ui.CapsuleShape
+import app.wayfinder.ui.IisuLegend
+import app.wayfinder.ui.IisuLook
+import app.wayfinder.ui.IisuRoundButton
+import app.wayfinder.ui.selectedFill
 import app.wayfinder.ui.GlassButton
 import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.GlassTokens
@@ -74,9 +86,11 @@ import app.wayfinder.ui.glassSurface
 
 /**
  * iiSU fork: the multitask. Android's Recents (launcher3 Quickstep) can't be restyled, so this covers it as soon as its window
- * shows: the apps in iiSU's look ([RecentsSource]'s list, the oldest on the left), each card with its last picture, the screen
- * it is on (1 top, 2 bottom: tap to send it to the other) and a padlock ("Clear all" and "Close apps" leave it open). Tap a card
- * to open it, drag it up to close it; Screenshot, Clear all; a tap beside the cards, or Back, returns to the app left.
+ * shows: the apps in iiSU's look ([RecentsSource]'s list, the oldest on the left), each a picture of it as it is now. The chosen
+ * one, in iiSU's selection gradient, says its name, its screen and its memory under it, and can go to the other screen or be kept
+ * open ("Clear all" and "Close apps" leave it). Tap a card to open it, drag it up to close it; the memory in use at the bottom,
+ * with the controller's keys ([IisuLegend]) or, for a finger, Screenshot and Clear all. A tap beside the cards, or Back, returns
+ * to the app left.
  * Android's Recents stays underneath: when it goes (Home, a swipe), this goes too ([ForegroundAppService]). Main thread;
  * root calls on their own threads.
  */
@@ -255,9 +269,17 @@ object RecentsScreen {
         val rest = cards
         selectedId = rest.getOrNull(i.coerceAtMost(rest.lastIndex))?.taskId ?: -1
         RecentsSource.forget(t.taskId)
-        val remove = { PServiceBridge.exec("am stack remove ${t.taskId}"); RecentsSource.sweepAsync(s, setOf(t.pkg)) }
+        app.wayfinder.ui.Haptics.play(s, app.wayfinder.ui.Haptics.Feel.HEAVY)
+        val remove = { PServiceBridge.exec("am stack remove ${t.taskId}"); RecentsSource.sweepAsync(s, setOf(t.pkg), say = here, quiet = true) }
         if (rest.isEmpty()) leaveVia { remove(); goHome(s, here) }   // the last card: its home, once it is gone
         else bg { remove() }
+    }
+
+    /** Keeps the chosen app open when the others are cleared, or no longer. */
+    fun keepSelected() {
+        val t = selected() ?: return
+        service?.let { app.wayfinder.ui.Haptics.play(it, app.wayfinder.ui.Haptics.Feel.MEDIUM) }
+        AppSettings.toggleRecentsLock(t.pkg)
     }
 
     /** The controller's first Select of "close all": the button says the second one closes them, for [ms]. */
@@ -269,12 +291,13 @@ object RecentsScreen {
     fun clearAll() {
         val s = service ?: return
         val here = shownOn ?: return
+        app.wayfinder.ui.Haptics.play(s, app.wayfinder.ui.Haptics.Feel.HEAVY)
         val elsewhere = RecentsModel.runsElsewhere(otherScreenApps(), RecentsSource.tasks.orEmpty(), here)
         val keep = RecentsModel.clearKeep(AppSettings.recentsLocked, elsewhere, always).joinToString(",")
         leaveVia {
             // the tool ends the swipe's animation itself (one root call less than [goHome]: the home comes sooner)
             val out = PServiceBridge.runEntryPoint(s, "RecentsTool", keep); PServiceBridge.goHomeOnDisplay(here, animate = false)
-            RecentsSource.sweepAsync(s, RecentsModel.listed(out, "removed"))
+            RecentsSource.sweepAsync(s, RecentsModel.listed(out, "removed"), say = here)
             main.post { RecentsSource.refreshAsync(s) }   // the next open starts from what is left
         }
     }
@@ -322,9 +345,11 @@ object RecentsScreen {
         val ratios = remember { HashMap<Int, Float>() }
         GlassScreen(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { leave() } }) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val cardH = maxHeight * 0.6f
-                val half = maxWidth / 2
-                fun width(t: RecentTask): Dp = cardH * ratios.getOrPut(t.display) { aspect(ctx, t.display) }
+                // as tall as leaves room for the line under it, never so wide that its neighbours don't show
+                val tall = maxHeight * 0.55f; val wide = maxWidth * 0.64f
+                val half = maxWidth / 2; val full = maxWidth
+                fun ratio(t: RecentTask) = ratios.getOrPut(t.display) { aspect(ctx, t.display) }
+                fun width(t: RecentTask): Dp = minOf(tall * ratio(t), wide)
                 val state = rememberLazyListState()
                 val density = LocalDensity.current
                 val idx = list.indexOfFirst { it.taskId == selectedId }
@@ -337,31 +362,81 @@ object RecentsScreen {
                     val off = with(density) { (width(list[idx]) / 2).roundToPx() }
                     if (first[0]) { first[0] = false; state.scrollToItem(idx, off) } else state.animateScrollToItem(idx, off)
                 }
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (list.isEmpty()) Column(Modifier.height(cardH + 46.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
+                val chosen = list.getOrNull(idx)
+                Column(Modifier.fillMaxSize().padding(bottom = 52.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (list.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Rounded.GridView, null, tint = LocalGlass.current.textTertiary, modifier = Modifier.size(56.dp))
                         Text("No recent apps", color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.titleMedium)
-                    } else LazyRow(Modifier.fillMaxWidth(), state = state, contentPadding = PaddingValues(horizontal = half),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
-                        items(list, key = { it.taskId }) { t -> Card(ctx, t, width(t), cardH, t.taskId == selectedId) }
-                    }
-                    Spacer(Modifier.height(28.dp))
-                    // the memory in use, read again every second (closing apps frees it a moment later)
-                    val ram by produceState("") {
-                        val am = ctx.getSystemService(android.app.ActivityManager::class.java)
-                        val info = android.app.ActivityManager.MemoryInfo()
-                        while (true) { am.getMemoryInfo(info); value = RecentsModel.ramText(info.totalMem, info.availMem); kotlinx.coroutines.delay(1000) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(ram, color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.labelLarge)
-                        if (list.isNotEmpty()) {
-                            GlassButton("Screenshot", { screenshot() })
-                            GlassButton(if (clearArmed) "Select again: clear all" else "Clear all", { clearAll() },
-                                kind = if (clearArmed) app.wayfinder.ui.ButtonKind.DANGER else app.wayfinder.ui.ButtonKind.NORMAL)
+                    } else {
+                        LazyRow(Modifier.fillMaxWidth().height(tall + RING * 2), state = state, contentPadding = PaddingValues(horizontal = half),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            items(list, key = { it.taskId }) { t -> Card(ctx, t, width(t), width(t) / ratio(t), t.taskId == selectedId) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        // always there, so the cards don't move when the chosen one goes
+                        Box(Modifier.width(maxOf(chosen?.let { width(it) } ?: 0.dp, 360.dp).coerceAtMost(full - 32.dp)).height(44.dp)) {
+                            if (chosen != null) About(ctx, chosen)
                         }
                     }
                 }
+                Memory(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 10.dp), bar = maxWidth > 600.dp)
+                if (list.isNotEmpty()) {
+                    IisuLegend(listOfNotNull(ThorButton.A to "Open", ThorButton.Y to "Close", (ThorButton.X to "Keep open").takeIf { maxWidth > 600.dp },
+                        ThorButton.SELECT to if (clearArmed) "Again: clear all" else "Clear all"), Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp))
+                    if (app.wayfinder.ui.InputMode.lastWasTouch) Row(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassButton("Screenshot", { screenshot() })
+                        GlassButton("Clear all", { clearAll() })
+                    }
+                }
+            }
+        }
+    }
+
+    /** The memory in use, read again every second (closing apps frees it a moment later). */
+    @Composable
+    private fun Memory(modifier: Modifier, bar: Boolean) {
+        val g = LocalGlass.current
+        val ram by produceState<RecentsModel.Ram?>(null) {
+            while (true) { value = runCatching { RecentsModel.ram(java.io.File("/proc/meminfo").readText()) }.getOrNull(); kotlinx.coroutines.delay(1000) }
+        }
+        val r = ram ?: return
+        val share by animateFloatAsState(r.share, label = "ram")
+        Row(modifier.height(40.dp).glassSurface(g, CapsuleShape).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(r.text(), color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (bar) Box(Modifier.width(96.dp).height(8.dp).clip(CapsuleShape).background(g.textPrimary.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(share).background(Color(IisuLook.SLIDER), CapsuleShape))
+            }
+        }
+    }
+
+    private fun label(ctx: Context, pkg: String): String =
+        runCatching { ctx.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } }.getOrDefault(pkg)
+
+    /** The chosen app's line: what it is, where it runs, what it holds; send it to the other screen, keep it open. */
+    @Composable
+    private fun About(ctx: Context, t: RecentTask) {
+        val g = LocalGlass.current
+        val name = remember(t.pkg) { label(ctx, t.pkg) }
+        val icon = remember(t.pkg) { runCatching { ctx.packageManager.getApplicationIcon(t.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+        val kept = t.pkg in AppSettings.recentsLocked
+        val where = if (t.display == 0) "Top screen" else "Bottom screen"
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            icon?.let { Image(it, null, Modifier.size(38.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text(name, color = g.textPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(where, RecentsSource.memory[t.pkg]?.let { RecentsModel.sizeText(it) }).joinToString(" · "),
+                    color = g.textSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+            IisuRoundButton(Icons.Rounded.SwapVert, "Move to the other screen", { move(t) }, size = 40.dp)
+            Row(Modifier.height(40.dp).then(if (kept) Modifier.selectedFill(g, CapsuleShape) else Modifier.glassSurface(g, CapsuleShape))
+                .clip(CapsuleShape).clickable { keepSelected() }.padding(horizontal = 14.dp)
+                .semantics { contentDescription = if (kept) "$name is kept open" else "Keep $name open" },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ink = if (kept) g.onAccent else g.textPrimary
+                Icon(if (kept) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, tint = ink, modifier = Modifier.size(18.dp))
+                Text(if (kept) "Kept open" else "Keep open", color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
     }
@@ -370,9 +445,8 @@ object RecentsScreen {
     private fun Card(ctx: Context, t: RecentTask, w: Dp, h: Dp, chosen: Boolean) {
         val g = LocalGlass.current
         val shape = RoundedCornerShape(Radii.Card)
-        val pm = ctx.packageManager
-        val label = remember(t.pkg) { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(t.pkg, 0)).toString() }.getOrDefault(t.pkg) }
-        val icon = remember(t.pkg) { runCatching { pm.getApplicationIcon(t.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+        val name = remember(t.pkg) { label(ctx, t.pkg) }
+        val icon = remember(t.pkg) { runCatching { ctx.packageManager.getApplicationIcon(t.pkg).toBitmap(192, 192).asImageBitmap() }.getOrNull() }
         // decoded again with each read: the file is the task's latest picture (the app just left gets its new one a moment in)
         val pic by produceState<ImageBitmap?>(null, t.taskId, RecentsSource.reads) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decode(RecentsSource.shotFile(ctx, t.taskId)) }
@@ -381,25 +455,16 @@ object RecentsScreen {
         LaunchedEffect(chosen) { if (chosen) runCatching { focus.requestFocus() } }
         var lift by remember { mutableFloatStateOf(0f) }
         val hPx = with(LocalDensity.current) { h.toPx() }
-        val locked = t.pkg in AppSettings.recentsLocked
-        val screen = if (t.display == 0) "1" else "2"
-        Column(Modifier.width(w).graphicsLayer { translationY = lift; alpha = 1f - (-lift / hPx).coerceIn(0f, 1f) },
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                icon?.let { Image(it, null, Modifier.size(28.dp)) }
-                Text(label, color = g.textPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                // the screen it is on: a tap sends it to the other
-                Box(Modifier.size(36.dp).glassSurface(g, CircleShape, well = g.surfaceModal).clickable { move(t) }
-                    .semantics { contentDescription = "On screen $screen: move to the other screen" }, contentAlignment = Alignment.Center) {
-                    Text(screen, color = g.textPrimary, style = MaterialTheme.typography.labelLarge)
-                }
-                Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "Unlock $label" else "Lock $label",
-                    tint = if (locked) g.accent else g.textSecondary,
-                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable { AppSettings.toggleRecentsLock(t.pkg) }.padding(6.dp))
+        // iiSU's home: the chosen one in the selection gradient, the others a little back
+        val near by animateFloatAsState(if (chosen) 1f else 0f, androidx.compose.animation.core.spring(stiffness = 700f), label = "near")
+        Box(Modifier.graphicsLayer {
+                translationY = lift; scaleX = 0.86f + 0.14f * near; scaleY = scaleX
+                alpha = (0.55f + 0.45f * near) * (1f - (-lift / hPx).coerceIn(0f, 1f))
             }
+            .then(if (chosen) Modifier.border(3.dp, Brush.linearGradient(g.accentStops), RoundedCornerShape(Radii.Card + RING)) else Modifier)
+            .padding(RING)) {
             Box(Modifier.size(w, h)
-                .focusIndicator(shape, onFill = true)   // a picture: the strong tint
+                .focusIndicator(shape, tint = false)   // its ring says it
                 .onFocusChanged { if (it.isFocused) selectedId = t.taskId }
                 .focusRequester(focus)
                 .focusable()
@@ -411,7 +476,7 @@ object RecentsScreen {
                         onDragCancel = { lift = 0f },
                     ) { change, dy -> change.consume(); lift = (lift + dy).coerceAtMost(0f) }
                 }
-                .semantics { contentDescription = label },
+                .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center) {
                 val p = pic
                 if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -421,4 +486,7 @@ object RecentsScreen {
             }
         }
     }
+
+    /** The chosen card's ring and the gap inside it. */
+    private val RING = 6.dp
 }

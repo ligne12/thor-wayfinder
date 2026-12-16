@@ -1939,7 +1939,7 @@ class ForegroundAppService : AccessibilityService() {
                 // 1.4 (GitHub #68): a real tap on it, never the accessibility click (it froze Recents)
                 if (d == null || card == null || !tapRecentsCard(d, card)) recentsGesture(0.50f, 0.48f, 0.50f, 0.48f, 40)
             }
-            ThorButton.Y, ThorButton.X -> if (recentsCovered()) RecentsScreen.closeSelected()
+            ThorButton.Y, ThorButton.X -> if (recentsCovered()) { if (b == ThorButton.X) RecentsScreen.keepSelected() else RecentsScreen.closeSelected() }
                 else recentsGesture(0.50f, 0.50f, 0.50f, 0.04f, 160)   // swipe it away
             ThorButton.L1 -> recentsBrowse(-1)
             ThorButton.R1 -> recentsBrowse(1)
