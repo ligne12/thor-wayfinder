@@ -3365,6 +3365,8 @@ class ForegroundAppService : AccessibilityService() {
         // reading at once, and before it Features.lights was still its default (on), so Stick lights off got a red flash
         lowWatch()
         DirectAtFullWatch.start(this)                  // iiSU fork: Direct power once full on the charger
+        OwnCode.compileOnce(this) { hubOn != null || QuickPanelWindow.isOpen || NotificationCenter.isOpen || RecentsScreen.shownOn != null ||
+            ThorKeyboardService.isOpen() || inputDeck?.isShowing == true || swapInProgress }
         ControlsStore.init(this)
         buttonEngine = ButtonEngine(buttonHost)  // settings available even if the UI was never opened
         AppConfigStore.init(this)
