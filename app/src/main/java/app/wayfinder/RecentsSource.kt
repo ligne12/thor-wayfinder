@@ -54,8 +54,8 @@ object RecentsSource {
 
     /**
      * Ends what the [closed] apps left running, once they are at rest ([RecentsTool]'s sweep mode). Off the main thread.
-     * [say]: the screen to say it on — that an app is still finishing (DroidDeck looked like it wouldn't close), then what was
-     * freed; [quiet]: nothing when they were gone at once (one card swiped away).
+     * [say]: the screen to say it on — that an app still runs, then what was freed. No promise that it closes: DroidDeck ends its
+     * session first, Pulse's service never ends. [quiet]: nothing when they were gone at once (one card swiped away).
      */
     fun sweepAsync(ctx: Context, closed: Set<String>, say: Int? = null, quiet: Boolean = false) {
         if (closed.isEmpty()) return
@@ -78,7 +78,7 @@ object RecentsSource {
                 left = RecentsModel.listed(out, "left")
                 if (left.isEmpty()) { gone(); return@Thread }
                 val still = left - RecentsModel.listed(out, "killed")
-                if (!waited && still.isNotEmpty()) { waited = true; pill("${names(still).joinToString(", ")}: finishing, then closed") }
+                if (!waited && still.isNotEmpty()) { waited = true; pill("${names(still).joinToString(", ")}: still running in the background") }
             }
         }.apply { isDaemon = true; name = "recents-sweep" }.start()
     }
