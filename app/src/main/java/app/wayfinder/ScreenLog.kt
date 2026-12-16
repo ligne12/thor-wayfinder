@@ -393,7 +393,7 @@ internal object ScreenLogRules {
         append("AYN's screen mode: " + (h.mode?.let { "$it, read ${stamp(h.modeReadAt, tz, false)} (${h.via})" } ?: "unknown") + "\n")
         append("Watching AYN's screen mode: " + (if (h.watching) "yes" else "no") +
             (if (h.lastChangeAt > 0) " (last change seen ${stamp(h.lastChangeAt, tz, false)})" else "") + "\n")
-        append("Bottom screen off by: 3 fingers ${h.gesture}; When unused ${h.idle ?: "off"}; Wake with a double tap " +
+        append("Bottom screen off by: 3 fingers ${h.gesture}; When unused ${h.idle ?: "off"}; Double tap to wake " +
             (if (h.wakeDouble) "on" else "off") + "; app rules Off: " +
             (if (h.appRulesOff == 0) "none" else if (h.appRulesOff == 1) "1 app" else "${h.appRulesOff} apps") + "\n")
         append("Screens: " + (h.screens.joinToString().ifEmpty { "not read" }) + "; layout ${h.layout}; docked: " + (if (h.docked) "yes" else "no") + "\n")

@@ -10,13 +10,13 @@ internal object HelpNotes {
     val noSheet: Map<String, String> = mapOf(
         NavCards.EVERY.id to "a door to its page; its value lists what is inside",
         NavCards.COMBOS.id to "a door to its page",
-        NavCards.TEST_IT.id to "a door; Test it explains itself and the controller feeds that page",
+        NavCards.TEST_IT.id to "a door; Controller test explains itself and the controller feeds that page",
         NavCards.PAIRS.id to "a door to its page",
         NavCards.KB_DECK.id to "a fold: its value lists what is inside (folds get no sheet, N1)",
-        NavCards.HUB_SCREEN.id to "hidden while Simplify.M1 is on (Where Wayfinder opens says it)",
-        NavCards.YOUR_COMBOS.id to "hidden while Simplify.M1 is on (Where Wayfinder opens says it)",
+        NavCards.HUB_SCREEN.id to "hidden while Simplify.M1 is on (Open Wayfinder on says it)",
+        NavCards.YOUR_COMBOS.id to "hidden while Simplify.M1 is on (Open Wayfinder on says it)",
         "pad:recentre" to "an action its value explains (Re-centre its sticks)",
-        "pad:identity" to "What games see is a picture strip, not a setting (V7 drew it without a control); its text waits for a later release",
+        "pad:identity" to "Seen by games is a picture strip, not a setting (V7 drew it without a control); its text waits for a later release",
         "help:fix" to "the Help questions: the whole answer is on the card",
         "panel:ayn_rows" to "a row to Combos (Tap, hold and double tap)",
     )
@@ -30,8 +30,8 @@ internal object HelpNotes {
         HubPage.TOUR to "the tour explains itself step by step",
         HubPage.LICENSES to "a list of licenses",
         HubPage.APPS to "the list of games and apps: each tile is a door",
-        HubPage.PADTEST to "Test it: the controller feeds the page (its help button is a button under test)",
-        "padtest:*" to "Test it: the controller feeds the page (its help button is a button under test)",
+        HubPage.PADTEST to "Controller test: the controller feeds the page (its help button is a button under test)",
+        "padtest:*" to "Controller test: the controller feeds the page (its help button is a button under test)",
         HubPage.SHOTS to "the Screens page under another route: the sheets of the Screens page",
     )
 

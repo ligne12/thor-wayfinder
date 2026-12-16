@@ -81,7 +81,7 @@ internal fun ThorFaceCard() {
     // dev build 16 (theme F): the Thor's card speaks the Thor's names wherever it is shown (the page's look is the hand's)
     CompositionLocalProvider(LocalPadLook provides ButtonNames.thorLook) {
     SettingCard(
-        "Face buttons: every app",                                 // build 18 (C7, CTL-08): one title on both cards
+        "Face buttons",                                 // build 18 (C7, CTL-08): one title on both cards
         // step C review (mockups 3): the ring's legend first, today's words after it (nothing removed)
         "$RING_LEGEND " + when (style) {
             FaceStyle.NINTENDO -> "Nintendo: as printed, $ok on the right confirms"
@@ -159,7 +159,7 @@ internal fun PadFaceCard(pad: ExtPadsCtl.Pad) {
     // step C review (mockups 3): the ring's legend is the line (the approved mockup's), today's line first behind "?" (and
     // while the controller is on the card): nothing removed
     // 1.5-beta3 H0 review: docked (or playing as the Thor's), the line also says which button confirms now: its sheet can't
-    SettingCard("Face buttons: every app", short = if (docked) "$RING_LEGEND $short" else RING_LEGEND, more = "$short $more", help = "pad:face") {
+    SettingCard("Face buttons", short = if (docked) "$RING_LEGEND $short" else RING_LEGEND, more = "$short $more", help = "pad:face") {
         // 1.5-beta3 step C (V2): each choice as this controller's four buttons in its own print, the one that confirms ringed
         val base = ExtPadsCtl.padLook(pad.key)
         // 1.5-beta4 (item 6, H8 ii a): greyed and out of the controller's reach while it plays as the Thor's undocked

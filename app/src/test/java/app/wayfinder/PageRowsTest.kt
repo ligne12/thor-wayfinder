@@ -52,7 +52,7 @@ class PageRowsTest {
     @Test fun fourThemes_fitWithTheirTitlesAndTheLegend() {
         val ids = listOf(listOf("fps", "shot", "record"), listOf("controls", "aynmouse", "lights", "lightsonoff"), listOf("recents", "pairs", "clear", "guide"), listOf("wifi", "bt", "dnd", "keepon"))
         val p = plan(ids.flatMapIndexed { r, row -> row.mapIndexed { c, id -> PanelCell.shortcut(id, c, r) } })
-        assertEquals(listOf("Capture", "Controls", "Apps", "Thor", null), p.titles)
+        assertEquals(listOf("Capture", "Controls", "Apps", "System", null), p.titles)
         assertTrue("left ${p.left}", p.left >= PageRows.LEGEND - 0.1f)
         assertTrue(p.heights[0] - PageRows.THEME >= 60f)
     }

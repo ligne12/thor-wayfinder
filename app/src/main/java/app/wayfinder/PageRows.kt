@@ -78,7 +78,7 @@ internal enum class ShortcutTheme(val title: String, vararg val ids: String) {
     CONTROLS("Controls", "controls", "deck", "lock", "gyro", "aynmouse", "aynvmouse", "style", "trigger", "vibration", "lights", "lightsonoff"),
     APPS("Apps", "swap", "recents", "clear", "pairs", "guide", "hub"),
     SOUND("Sound", "speaker", "boost", "speakereq"),
-    THOR("Thor", "wifi", "bt", "airplane", "dnd", "rotate", "location", "saver", "dark", "night", "dim", "invert", "hotspot", "cast", "perf",
+    SYSTEM("System", "wifi", "bt", "airplane", "dnd", "rotate", "location", "saver", "dark", "night", "dim", "invert", "hotspot", "cast", "perf",
         "clustertune", "fan", "fancurve", "hz", "landscape", "bypass", "limit80", "sleep", "keepon", "bottomoff", "wfoff");
 
     companion object {

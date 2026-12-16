@@ -179,7 +179,7 @@ val SEARCH_INDEX: List<SearchEntry> = listOf(
     SearchEntry(NavCards.WHICH_SCREEN, "follow touch, lock, move it", "lock focus controller gamepad screen stay follow touch sticky move switch send right stick goes with game moved swap"),
     SearchEntry(NavCards.LAYER, null, "input layer where game controls work everywhere nowhere copy controller emergency home back game controls"),
     SearchEntry(NavCards.GC_SCREEN, "Game controls", "game controls other screen second screen bottom top pause paused pauses keep running resume emulator eden"),
-    SearchEntry("Test it · stick drift · deadzone", "test controller drift deadzone stick joystick calibrate trigger buttons check", HubPage.PADTEST),
+    SearchEntry("Controller test · stick drift · deadzone", "test controller drift deadzone stick joystick calibrate trigger buttons check", HubPage.PADTEST),
     SearchEntry("Connected controllers (Joy-Con, Bluetooth, USB) · their pages", "joycon joy-con bluetooth usb controller gamepad xbox playstation 8bitdo pro controller pair player remap set up buttons", HubPage.CONTROLLER),
     SearchEntry(NavCards.NAMES_PRINTED, null, "button names xbox nintendo printed on the thor a b x y labels hints"),
     SearchEntry(NavCards.HOME_TWICE, "AYN's setting", "home two presses double press accident accidental twice ayn"),
@@ -195,7 +195,7 @@ val SEARCH_INDEX: List<SearchEntry> = listOf(
     // b19 (H7, ps-F9): its own Home's three choices (its page's "What PS does" card)
     SearchEntry("A controller's Home button: Home, Game + combos or Game only", "ps button guide xbox button capture tap hold emulator menu retroarch mode game combos", HubPage.CONTROLLER, needsPad = true),
     // dev build 18f: two switches on a controller's page (its card needs which controller: the Controller page, as above)
-    SearchEntry("Plays as the Thor's controller (a connected controller)", "seat same as the thor odin emulator eden player 1 one player no mapping again remap merge both drive copy hidden", HubPage.CONTROLLER, needsPad = true),
+    SearchEntry("Use as built-in controller (a connected controller)", "seat same as the thor odin emulator eden player 1 one player no mapping again remap merge both drive copy hidden", HubPage.CONTROLLER, needsPad = true),
     SearchEntry("Touchpad moves the pointer (PlayStation controllers)", "touchpad trackpad mouse pointer cursor click tap scroll two fingers dualsense dualshock ps4 ps5 laptop", HubPage.CONTROLLER, needsPad = true),
     SearchEntry(NavCards.ORDER, "who is player 1", "player order first one two thor connected controller player 1", needsPad = true),
     // 1.5-beta3 b3zb (T16): how long a controller that goes away keeps its place (drawn with the Thor alone too, as HANDLES)

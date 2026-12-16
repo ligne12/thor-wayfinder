@@ -445,10 +445,7 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
             val fullWords = HomeHeader.fullWords(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
                 androidx.compose.ui.platform.LocalDensity.current.fontScale)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column {
-                    Text("Wayfinder", color = g.textPrimary, style = MaterialTheme.typography.headlineMedium)
-                    Text("For the AYN Thor", color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
-                }
+                Text("Wayfinder", color = g.textPrimary, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 6.dp))
                 StatusPill(if (st.ready) "Ready" else if (!st.running && st.offByUser) "Off" else "Setup needed", st.ready)
                 // 1.3.1 — a newer version on GitHub: a small orange-dot pill that opens the release page
                 // (the same pill as "Ready" — shape, padding, dot, text — only it can be pressed)
@@ -525,8 +522,8 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
                 }
             }
             else app.wayfinder.ui.RowsColumn(Modifier.fillMaxWidth()) {
-                if (Features.asked) { SectionHeader("Right now"); StatusStrip(myDisplayId, open) }
-                SectionHeader("Wayfinder")
+                if (Features.asked) { SectionHeader("Status"); StatusStrip(myDisplayId, open) }
+                SectionHeader("About")
                 GlassListRow("Take the tour", value = "2 min", icon = Icons.Rounded.Explore, end = RowEnd.CHEVRON) { go(HubPage.TOUR) }
                 GlassListRow("Support Wayfinder", value = "ko-fi.com/thorwayfinder", icon = Icons.Rounded.Coffee, end = RowEnd.EXTERNAL) { openKofi(ctx, myDisplayId) }
             }
@@ -642,7 +639,7 @@ private fun StatusStrip(myDisplayId: Int, open: ((String) -> Unit)? = null) {
     if (open != null) {
         GlassListRow("Controller", value = ScreenWords.stripController(Screens.forUi(ctx).layout, where, how), icon = Icons.Rounded.SportsEsports, id = "now:controller", end = RowEnd.CHEVRON) { open(HubPage.CONTROLLER) }
         if (layerProblem != null) GlassListRow("Game controls", value = layerProblem, icon = Icons.Rounded.Tune, id = "now:layer", end = RowEnd.CHEVRON) { open(HubPage.HELP) }
-        GlassListRow("On the screens", value = apps, icon = Icons.Rounded.ViewAgenda, id = "now:apps", end = RowEnd.CHEVRON) { open(HubPage.SCREENS) }
+        GlassListRow("Apps", value = apps, icon = Icons.Rounded.ViewAgenda, id = "now:apps", end = RowEnd.CHEVRON) { open(HubPage.SCREENS) }
         GlassListRow("Brightness", value = bright ?: "…", icon = Icons.Rounded.LightMode, id = "now:brightness", end = RowEnd.CHEVRON) { open(HubPage.SCREENS) }
         GlassListRow("Battery", value = battery, icon = Icons.Rounded.BatteryChargingFull, id = "now:battery", end = RowEnd.CHEVRON) { open(HubPage.BATTERY) }
     } else Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1294,7 +1291,7 @@ private fun ScreensPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Un
         }
         // dev build 17 (WP11): app pairs and the restart restore are screen switching — here, whatever the quick panel or
         // Features (with "Just switching screens" the quick panel is off: they were behind it)
-        SectionHeader("Apps on the screens")
+        SectionHeader("Apps")
         // build 18 (B11, D21): a chevron — it opens a page
         GlassListRow(NavCards.PAIRS.title, value = "${Layouts.pairs.size} saved · two apps, one press", icon = Icons.Rounded.ViewAgenda,
             id = NavCards.PAIRS.id, end = RowEnd.CHEVRON) { go(HubPage.PAIRS) }
@@ -1679,7 +1676,7 @@ private fun AppearancePage(myDisplayId: Int, onBack: () -> Unit) {
         AnimateCard()
         // 1.5-beta2 (help inventory 8.1): the combos sheet only shows while its switch is on (MainActivity.showCompanion).
         // 1.5-beta3 (M1): replaced by Screens › Where Wayfinder opens — kept for Simplify.M1 = false
-        if (!Simplify.M1) SettingCard(NavCards.HUB_SCREEN, "Where Wayfinder opens. " +
+        if (!Simplify.M1) SettingCard(NavCards.HUB_SCREEN, "Open Wayfinder on. " +
             (if (AppSettings.controlsSheet) "On the top screen, “Your combos” fills the bottom; on the bottom, the top stays free for your game."
              else "On the top screen, the bottom keeps what it shows; on the bottom, the top stays free for your game."), help = null) {
             GlassSegmentedControl(listOf("Top screen", "Bottom screen"), if (AppSettings.hubOnTop) 0 else 1, Modifier.fillMaxWidth()) { i ->
@@ -1962,7 +1959,7 @@ private fun ColumnScope.Troubleshooting(go: (String) -> Unit, fixBottom: FocusRe
         Fix("One screen or a TV",
             "With one screen, or docked with no bottom screen lit, Wayfinder uses only the screen you see. Moving apps, sending the controller, app pairs, " +
                 "Keyboard & mouse and the bottom screen's actions say why they can't act, and the quick panel dims them. Unplug the TV and they come back as you set them. " +
-                "Where Wayfinder opens: ${Say.path(NavCards.WHERE_OPENS)}.", NavCards.WHERE_OPENS),
+                "Open Wayfinder on: ${Say.path(NavCards.WHERE_OPENS)}.", NavCards.WHERE_OPENS),
         Fix("On a TV / monitor, the connected controller should be the Thor's",
             "${Say.path(NavCards.TV)} (on by default). It plays as the Thor's controller (same name, player 1) until you unplug the screen. A controller without a Home button: hold Select + Start for Wayfinder's combos.", NavCards.TV),
         // device pass (GC5's note): a game inside an emulator has Game controls of its own — the Games subtitle said it until GC5
@@ -2163,14 +2160,14 @@ private fun HelpPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Unit)
         }
         // 1.4: other apps that do what a part of Wayfinder does. Build 18 (B20, MORE-D25): a way to their page (chevron), not an "i"
         if (others.isNotEmpty()) {
-            SectionHeader("Other apps on this Thor", help = "help:others")
+            SectionHeader("Other apps", help = "help:others")
             for (o in others) GlassListRow(o.name + if (o.handled) ": handled" else ": can conflict",
                 Modifier.helpScope("help:others").then(toFix(last = o == others.last())), icon = Icons.Rounded.Apps, id = "other:${o.pkg}", end = RowEnd.CHEVRON) { go(o.page) }.also {
                 Text(o.text, color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
             }
         }
-        SectionHeader("If something's wrong")
+        SectionHeader("Troubleshooting")
         Troubleshooting(go, fixBottom = fixBottom.takeIf { link }, aboveFix = aboveFix)
         BackupSection(myDisplayId)
         // ── About: the tour, the combos, updates, support, the licenses, the version
@@ -2618,8 +2615,8 @@ private fun FeaturesPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> U
         val ctx = LocalContext.current
         val g = LocalGlass.current
         // 1.5-beta3 H0 review: its header carries the sheet's "?" (touch); the help button works on both cards
-        SectionHeader("Two setups", help = "features:setup")
-        SetupChoice(Modifier.helpScope("features:setup", "Two setups"))   // 1.5-beta3 step H0: the two setups' sheet
+        SectionHeader("Presets", help = "features:setup")
+        SetupChoice(Modifier.helpScope("features:setup", "Presets"))   // 1.5-beta3 step H0: the two setups' sheet
         SectionHeader("Always on")
         // build 18 (B11, MORE-05): information, not a row (A did nothing on it)
         GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Row) {
@@ -2632,7 +2629,7 @@ private fun FeaturesPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> U
                 }
             }
         }
-        SectionHeader("Parts")
+        SectionHeader("Optional")
         // review WP9-5: the Home that opens them (the Thor's, "on the Thor", when the hand's controller gives its Home to the game)
         SettingCard("More combos", if (Features.moreCombos) "Screenshots, brightness and volume, Game controls, Keyboard & mouse… on " +
                 Say.comboHome(ctx, app.wayfinder.ui.currentLook(), then = " + a button")

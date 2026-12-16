@@ -85,7 +85,7 @@ object PanelShortcuts {
         "shot" to Info(Icons.Rounded.PhotoCamera, "Screenshot", "Takes a screenshot. It asks which screen: the top, the bottom or both. The screenshot combo takes the usual one (${Say.path(NavCards.SCREENSHOTS)}) without asking.", Group.WAYFINDER),
         "recents" to Info(Icons.Rounded.GridView, "Recent apps", "Opens Android's recent-apps view on the screen with the controller.", Group.WAYFINDER),
         "clear" to Info(Icons.Rounded.DeleteSweep, "Close background apps", "Closes the apps running in the background to free memory. Press twice. The apps showing on the two screens stay open.", Group.WAYFINDER),
-        "bottomoff" to Info(Icons.Rounded.DarkMode, "Bottom screen", "Turns the bottom screen off to save battery while the top keeps running. Touch it to turn it back on, or tap it twice with Wake with a double tap on.", Group.WAYFINDER),
+        "bottomoff" to Info(Icons.Rounded.DarkMode, "Bottom screen", "Turns the bottom screen off to save battery while the top keeps running. Touch it to turn it back on, or tap it twice with Double tap to wake on.", Group.WAYFINDER),
         "guide" to Info(Icons.Rounded.MenuBook, "Guide & notes", "The game's guide page and your notes: on the other screen, or beside the game when there's only one.", Group.WAYFINDER),
         "sleep" to Info(Icons.Rounded.Bedtime, "Sleep", "Puts the Thor to sleep: both screens off, like a press on the power button.", Group.WAYFINDER),
         "keepon" to Info(Icons.Rounded.Coffee, "Stay awake", "The screens don't turn off on their own, for maps, videos, guides. The power button still works.", Group.WAYFINDER),

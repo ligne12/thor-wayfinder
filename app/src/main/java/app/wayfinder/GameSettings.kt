@@ -27,7 +27,7 @@ object GameSettingsRules {
 
     /** Player 1 (mockup 7b's words): the usual one, a connected controller, the Thor. Same stored values (null, true, false). */
     fun playerOne(usualConnected: Boolean): List<String> =
-        listOf(Say.usual(if (usualConnected) CONNECTED_ONE.lowercase() else "the Thor"), CONNECTED_ONE, "The Thor")
+        listOf(Say.usual(if (usualConnected) CONNECTED_ONE.lowercase() else "built-in"), CONNECTED_ONE, "Built-in")
     const val CONNECTED_ONE = "A connected one"
     fun playerOneIndex(own: Boolean?): Int = when (own) { null -> 0; true -> 1; false -> 2 }
     fun playerOneOf(i: Int): Boolean? = when (i) { 1 -> true; 2 -> false; else -> null }

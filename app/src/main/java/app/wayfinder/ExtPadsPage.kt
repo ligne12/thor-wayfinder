@@ -161,7 +161,7 @@ private fun PlayerOrderCard() {
     // order). Let go as soon as another of the card's controls takes the focus ([ControllerRules.orderButtonFocusable])
     var held by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     // b18n (N3-ui 3): "plays as it too" only while it is connected (as the Controller list's Thor row)
-    fun nameOf(t: String) = if (t == "thor") "The Thor" + (seat?.takeIf { !it.away }?.let { " · ${it.name} plays as it too" } ?: "")
+    fun nameOf(t: String) = if (t == "thor") NavPages.title(HubPage.THOR) + (seat?.takeIf { !it.away }?.let { " · ${it.name} plays as it too" } ?: "")
         else ExtPadsCtl.pads.values.firstOrNull { it.key == t }?.let { it.name + CtlWords.keptMark(it.away) } ?: t.substringAfter('-').replace('_', ' ')
     fun move(i: Int, d: Int) {
         if (ExtPadsCtl.making) return                                   // the last change is being made

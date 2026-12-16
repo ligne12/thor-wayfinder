@@ -191,7 +191,7 @@ object GameTabRules {
         }
         // dev build 18f: by its switch (undocked), these apply when that's off. b3zb (gc_words 1.1): which "that", and the
         // player place (not its settings: those are kept anyway)
-        val line = (if (!t.docked) "" else if (t.seated) "Plays as the Thor's controller now. These work when its switch is off · "
+        val line = (if (!t.docked) "" else if (t.seated) "Used as the built-in controller now. These work when its switch is off · "
             else "Docked, it plays as the Thor's controller. These work when undocked · ") + text +
             (if (away) " · away (its player place is kept)" else "")
         return Chip(line, if (everyEditor) emptyList() else pills)

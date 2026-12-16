@@ -115,7 +115,7 @@ private fun SleepWhenCard() {
 private fun SleepOnlyWhenCards() {
     @Suppress("UNUSED_VARIABLE") val v = SleepSettings.version.intValue   // redraw on change (GitHub #5)
     // build 18 (B9, D19): the conditions under one heading that says they all count
-    SectionHeader("Only when… (all must apply)")
+    SectionHeader("Conditions")
     val bat = listOf(0, 20, 30, 50, 80)
     SettingCard(NavCards.SLEEP_BATTERY, "At or below this level") {
         GlassSegmentedControl(bat.map { if (it == 0) "Any" else "$it %" }, bat.indexOf(SleepSettings.maxBattery).coerceAtLeast(0),
@@ -141,7 +141,7 @@ private fun SleepOnlyWhenCards() {
 private fun SleepLidCard() {
     @Suppress("UNUSED_VARIABLE") val v = SleepSettings.version.intValue   // redraw on change (GitHub #5)
     // build 18 (B6, hF13): on and off said; (B3) the lid's pause is a registry card (Search opens it)
-    SettingCard("Stay asleep, lid closed",
+    SettingCard("Stay asleep when closed",
         if (SleepSettings.lidProtection) "If it wakes in its case, it goes straight back to sleep. A button, the power key or a notification can wake it; it's checked every few seconds, and if it runs hot in there, music stops and performance drops to Standard. Not while docked on an external display."
         else "Off: if it wakes in its case, it stays awake",
         checked = SleepSettings.lidProtection, onChecked = { SleepSettings.set("lid", it) }, help = "sleep:lid")

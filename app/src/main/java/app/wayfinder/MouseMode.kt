@@ -114,7 +114,7 @@ object MouseModeRules {
      *  Nintendo one, R2 on a DualSense and on the Thor. */
     fun clickName(button: Int, look: PadLook): String = Vocab.spoken(clickPos(button), look)
     /** Once with it, when Wayfinder doesn't read other controllers ("Wayfinder handles controllers" off) and one is there. */
-    const val HANDLES_OFF = "Turn on Wayfinder handles controllers to use other controllers"
+    const val HANDLES_OFF = "Turn on Controller support to use other controllers"
     /** The action's line ([ThorAction.MOUSE]), in the Thor's own names (the picker's, as every action line). */
     fun line(click: String, right: String): String =
         "A pointer any controller moves: $click clicks, $right right clicks. Again to turn it off"

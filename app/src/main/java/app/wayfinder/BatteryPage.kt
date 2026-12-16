@@ -44,7 +44,7 @@ internal fun BatteryPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> U
         }
         SectionHeader("Charging")
         BatterySwitches()
-        SectionHeader("Asleep")
+        SectionHeader("Sleep")
         // build 18: its page's title and id (B12, pF21: Back from Sleep opened elsewhere lands here), a chevron (B11, D21)
         GlassListRow(NavPages.title(HubPage.SLEEP), value = sleepSummary(), icon = Icons.Rounded.Bedtime, id = HubPage.SLEEP,
             end = RowEnd.CHEVRON) { go(HubPage.SLEEP) }

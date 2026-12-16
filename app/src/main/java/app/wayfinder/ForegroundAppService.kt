@@ -5535,7 +5535,7 @@ class ForegroundAppService : AccessibilityService() {
             if (!PadTest.active) return false
             val ctl = controllerDisplay(); val screen = PadTest.screen()
             val holds = PadTestRules.holds(PadTest.inFront, ctl, screen)
-            if (!holds) Log.w(TAG, "Test it: press not held (in front ${PadTest.inFront}, page on $screen, controller on $ctl, model $focusModel)")
+            if (!holds) Log.w(TAG, "Controller test: press not held (in front ${PadTest.inFront}, page on $screen, controller on $ctl, model $focusModel)")
             return holds
         }
         override fun testPress(b: ThorButton, down: Boolean, src: Int) = PadTest.onHeld(b, down, src)

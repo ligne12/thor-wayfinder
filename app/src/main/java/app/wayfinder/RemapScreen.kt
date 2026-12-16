@@ -3151,7 +3151,7 @@ private fun ControlsRouter(fixedPad: String?, @Suppress("UNUSED_PARAMETER") v: I
     fun of(p: ExtPadsCtl.Pad) = TabPad(p.key, p.name, p.kind, p.number, p.node.removePrefix("hidraw").toIntOrNull() ?: 999, p.away, p.key == docked)
     if (fixedPad != null) return listOf(ExtPadsCtl.pads.values.firstOrNull { it.key == fixedPad }?.let(::of)
         ?: TabPad(fixedPad, padNameOf(fixedPad), ControllerKind.ofKey(fixedPad)))
-    return listOf(TabPad(null, "The Thor", ControllerKind.THOR)) + ExtPadsCtl.byPlayer().map(::of)
+    return listOf(TabPad(null, "Built-in", ControllerKind.THOR)) + ExtPadsCtl.byPlayer().map(::of)
 }
 
 /** dev build 16 (WP6): what More needs about the page and its tab. [compact]: the header left Performance out (here
