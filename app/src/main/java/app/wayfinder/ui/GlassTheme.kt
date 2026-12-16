@@ -114,7 +114,11 @@ data class GlassColors(
     val stops: List<Color> = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), Color(IisuLook.ACCENT2)),
     // iiSU fork: the same as words (iiSU's chosen category), each no fainter than reads
     val wordStops: List<Color> = stops,
-)
+) {
+    /** iiSU fork: a row's icon, and the hairline between two rows of a card, as measured in iiSU's settings. */
+    val icon: Color get() = if (plain) accent else if (dark) Color(0xFFC9C4CF) else Color(0xFF48454E)
+    val line: Color get() = if (plain) rimTop else if (dark) Color(0xFF434547) else Color(0xFFD7D7D9)
+}
 
 /** iiSU fork: the gradient of every accent fill: a tile that is on, a chosen option, a switch. */
 val GlassColors.accentStops: List<Color> get() = stops

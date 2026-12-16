@@ -126,7 +126,7 @@ internal fun ColumnScope.LevelGauges(levels: LevelSet, each: Boolean) {
 @Composable
 private fun GaugeSheet(levels: LevelSet, back: FocusRequester, close: () -> Unit) {
     GlassSheet(onDismiss = close, modifier = Modifier.fillMaxWidth(0.86f), returnTo = back) {
-        ModalHeader(levels.title, onClose = close, leading = { Icon(levels.icon, null, tint = LocalGlass.current.accent, modifier = Modifier.size(22.dp)) })
+        ModalHeader(levels.title, onClose = close, leading = { Icon(levels.icon, null, tint = LocalGlass.current.icon, modifier = Modifier.size(22.dp)) })
         GaugeLine(levels.both, 56.dp)
         for (l in levels.each) GaugeLine(l, 48.dp)
     }

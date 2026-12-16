@@ -317,7 +317,7 @@ private fun ComboCard(glyph: @androidx.compose.runtime.Composable () -> Unit, ic
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { glyph() }
             androidx.compose.foundation.layout.Spacer(Modifier.width(CARD_GAP_GLYPH))
-            androidx.compose.material3.Icon(icon, null, tint = g.accent, modifier = Modifier.size(CARD_ICON))
+            androidx.compose.material3.Icon(icon, null, tint = g.icon, modifier = Modifier.size(CARD_ICON))
             androidx.compose.foundation.layout.Spacer(Modifier.width(CARD_GAP_LABEL))
             Text(what, color = g.textSecondary,
                 style = MaterialTheme.typography.bodySmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2,

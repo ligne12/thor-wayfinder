@@ -1185,7 +1185,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
                                                 r.layoutInput.constraints.maxWidth.toFloat())
                                             if (next < titleSp.value) titleSp.value = next
                                         } })
-                                    if (!everyEditor) Icon(Icons.Rounded.ExpandMore, null, tint = g.accent, modifier = Modifier.padding(start = 4.dp).size(22.dp))
+                                    if (!everyEditor) Icon(Icons.Rounded.ExpandMore, null, tint = g.icon, modifier = Modifier.padding(start = 4.dp).size(22.dp))
                                 }
                                 // the scope line (scopeText, above); b3zc W01: compact, 2 lines before any "…"
                                 // 1.5-beta4 (R11, 2026-12-03): in the secondary text colour (the accent read at 3.1 : 1 on Glass Dark's frost)
@@ -2190,7 +2190,7 @@ private fun GyroPopup(gyro: GyroSettings, listening: Boolean, first: FocusReques
             leading = { Spacer(Modifier.width(0.dp)) }) { ResetOrNote(listening, canReset, note, reset, resetHold, first) }
         else ModalHeader(NavCards.GC_GYRO.title, close, closeVisible = !listening, status = "Now: ${gyro.summary()}", leading = {
             Box(Modifier.size(32.dp).border(2.5.dp, g.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ScreenRotation, null, tint = g.accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ScreenRotation, null, tint = g.icon, modifier = Modifier.size(18.dp))
             }
         }) {
             ResetOrNote(listening, canReset, note, reset, resetHold, first)          // build 18 (GC10, gd-D16)
@@ -3400,7 +3400,7 @@ private fun PadGyroPopup(pad: String, name: String, base: String, label: String,
             subtitle = "Turn and tilt $name to aim. ${MotionWords.SET_DOWN}",          // b3zb: 20 words
             leading = {
                 Box(Modifier.size(32.dp).border(2.5.dp, g.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ScreenRotation, null, tint = g.accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ScreenRotation, null, tint = g.icon, modifier = Modifier.size(18.dp))
                 }
             }) { ResetOrNote(false, canReset, note, reset, resetHold, first) }        // build 18 (GC10, gd-D16)
         Box(Modifier.focusRequester(first)) {

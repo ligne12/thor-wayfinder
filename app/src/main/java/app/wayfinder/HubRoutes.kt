@@ -29,7 +29,7 @@ object HubPage {
     const val PADTEST = "padtest"
     const val EXTPADS = "extpads"
     const val LICENSES = "licenses"
-    // 1.4
+    /** 1.4's page of lesser parts. iiSU fork: they are parts like the others; an old link to it opens the home. */
     const val MORE = "more"
     const val SOUND = "sound"
     const val HINTS = "hints"
@@ -37,7 +37,7 @@ object HubPage {
     /** dev build 17 (WP11): the Thor's page — the same template as each controller's ("extpad:<key>"). Also the Thor's key on
      *  the Test page ("padtest:thor"): it can never match [ExtRules.KEY] (8 hex digits and a dash). */
     const val THOR = "thor"
-    /** 1.5-beta3 step K (F28): the language of Wayfinder's words, under More. */
+    /** 1.5-beta3 step K (F28): the language of Wayfinder's words. */
     const val LANGUAGE = "language"
     fun lightsFor(pkg: String) = "lights:$pkg"
     fun controlsFor(pkg: String) = "controls:$pkg"
@@ -101,8 +101,5 @@ fun hubParent(page: String): String? = when {
     page == HubPage.SLEEP -> HubPage.BATTERY
     page == HubPage.PAIRS -> HubPage.SCREENS                                                 // dev build 17 (WP11): was the Quick panel
     page == HubPage.LICENSES -> HubPage.HELP
-    // 1.4: under More
-    page == HubPage.SOUND || page == HubPage.HINTS || page == HubPage.FEATURES || page == HubPage.LIGHTS ||
-        page == HubPage.APPEARANCE || page == HubPage.HELP || page == HubPage.LANGUAGE -> HubPage.MORE
     else -> HubPage.HOME
 }

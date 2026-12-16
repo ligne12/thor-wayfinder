@@ -115,10 +115,7 @@ fun Modifier.glassSurface(
     // through translucent glass and greys it.
     .drawWithCache {
         val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        val paint = android.graphics.Paint().apply {
-            color = if (g.dark) 0x33000000 else 0x38000000
-            maskFilter = android.graphics.BlurMaskFilter((if (g.dark) 3 else 5).dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-        }
+        val paint = cardShadow(g)
         val dy = 1f * density
         onDrawBehind {
             clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
@@ -132,17 +129,46 @@ fun Modifier.glassSurface(
     // edge on light, +14 % on dark). Strokes on the clipped edge: only their inner half shows.
     .drawWithCache {
         val o = shape.createOutline(size, layoutDirection, this)
-        val a = if (g.dark) 0.12f else 0.40f
-        val bands = listOf(3.dp.toPx() to 0.5f, 6.dp.toPx() to 0.3f, 10.dp.toPx() to 0.25f)
-        onDrawBehind { for ((w, k) in bands) drawOutline(o, Color.White.copy(alpha = a * k), style = Stroke(w)) }
+        val bands = cardGlow(g)
+        onDrawBehind { for ((c, w) in bands) drawOutline(o, c, style = Stroke(w)) }
     }
     .border(if (g.dark) 1.dp else 1.5.dp, if (g.dark) EDGE_DARK else Color.White, shape)
 
 /** iiSU's card from top to bottom: a touch lighter than its middle ([GlassColors.surfaceModal]), then darker (dark) or cooler (light). */
-private fun cardFall(g: GlassColors): Brush {
+private fun cardFall(g: GlassColors, height: Float = Float.POSITIVE_INFINITY): Brush {
     val c = TokenArgb.of(g.surfaceModal.toArgb())
-    return if (g.dark) Brush.verticalGradient(listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.008)), Color(TokenArgb.mix(c, 0xFF000000, 0.08))))
-        else Brush.verticalGradient(listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.10)), Color(TokenArgb.mix(c, 0xFFCDEBF8, 0.18))))
+    return Brush.verticalGradient(if (g.dark) listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.008)), Color(TokenArgb.mix(c, 0xFF000000, 0.08)))
+        else listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.10)), Color(TokenArgb.mix(c, 0xFFCDEBF8, 0.18))), endY = height)
+}
+
+/** The tight shadow under a card, and the glow inside its edge (each line's colour and width): [glassSurface]. */
+private fun androidx.compose.ui.unit.Density.cardShadow(g: GlassColors) = android.graphics.Paint().apply {
+    color = if (g.dark) 0x33000000 else 0x38000000
+    maskFilter = android.graphics.BlurMaskFilter((if (g.dark) 3 else 5).dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+}
+private fun androidx.compose.ui.unit.Density.cardGlow(g: GlassColors): List<Pair<Color, Float>> = (if (g.dark) 0.12f else 0.40f).let { a ->
+    listOf(3.dp to 0.5f, 6.dp to 0.3f, 10.dp to 0.25f).map { (w, k) -> Color.White.copy(alpha = a * k) to w.toPx() } }
+
+/** iiSU fork: [glassSurface]'s card drawn [size] big, for what draws a card behind several elements ([RowsColumn]). */
+internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape: Shape, size: androidx.compose.ui.geometry.Size):
+        androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit {
+    val o = shape.createOutline(size, layoutDirection, this)
+    val path = androidx.compose.ui.graphics.Path().apply { addOutline(o) }
+    val shadow = cardShadow(g)
+    val glow = if (g.plain) emptyList() else cardGlow(g)
+    val fill = if (g.plain) g.panelFill else cardFall(g, size.height)
+    val edge = if (g.plain) g.rimTop else if (g.dark) EDGE_DARK else Color.White
+    val width = 2 * (if (g.dark || g.plain) 1.dp else 1.5.dp).toPx()     // its inner half shows
+    return {
+        if (!g.plain) clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(0f, density) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), shadow) }
+        }
+        drawPath(path, fill)
+        clipPath(path) {
+            for ((c, w) in glow) drawOutline(o, c, style = Stroke(w))
+            drawOutline(o, edge, style = Stroke(width))
+        }
+    }
 }
 
 /** 1.5-beta3 (step L, PLAIN_LOOK_PLAN phase 2): [glassSurface] in the Plain look — the solid card ([GlassColors.panelFill] is
@@ -160,10 +186,12 @@ fun GlassPanel(
     modifier: Modifier = Modifier,
     radius: androidx.compose.ui.unit.Dp = Radii.Panel,
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: every card is iiSU's one solid card (upstream: more frost)
+    /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
+    slot: RowSlot? = null,
     content: @Composable () -> Unit,
 ) {
     val g = LocalGlass.current
-    Box(modifier.glassSurface(g, RoundedCornerShape(radius))) { content() }
+    Box(if (slot != null) slot.then(modifier).rowSurface(g, slot, radius) else modifier.glassSurface(g, RoundedCornerShape(radius))) { content() }
 }
 
 /**
@@ -389,6 +417,8 @@ fun FocusableGlass(
     /** iiSU fork: drawn on the selection gradient (a chosen option): its focus darkens it plainly ([focusTint]). */
     selected: Boolean = false,
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: one solid card everywhere (upstream: more frost)
+    /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
+    slot: RowSlot? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     val g = LocalGlass.current
@@ -410,7 +440,7 @@ fun FocusableGlass(
         onDispose { if (focusId != null && entry?.ids?.get(focusId) === req) entry.ids.remove(focusId) }
     }
     OfferEntry(req)
-    val shape = RoundedCornerShape(radius)
+    val shape = remember(slot, radius) { slot?.shape(radius) ?: RoundedCornerShape(radius) }
     val interaction = remember { MutableInteractionSource() }
     // build 18 (A11): focused → in view with room above and below — device pass (P2-4): done by focusIndicator now, for every
     // control with the focus look (and once it has a size: an entry focused before its first measure was skipped here)
@@ -418,10 +448,10 @@ fun FocusableGlass(
     val roles = if (role != null) LocalFocusRole.current else null
     if (roles != null) androidx.compose.runtime.DisposableEffect(roles) { onDispose { roles.clear(own) } }
     Box(
-        modifier
+        (if (slot != null) slot.then(modifier) else modifier)
             .focusRequester(req)
             .focusIndicator(shape, onFill = selected)
-            .glassSurface(g, shape, well = well)
+            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else Modifier.glassSurface(g, shape, well = well))
             .onFocusChanged {
                 focused = it.isFocused
                 FocusTruth.report(req, it.hasFocus)          // device pass (P1-3): requestAfterLayout reads it
@@ -603,7 +633,7 @@ fun GlassActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(icon, null, tint = tint ?: g.accent, modifier = Modifier.size(26.dp))
+            Icon(icon, null, tint = tint ?: g.icon, modifier = Modifier.size(26.dp))
             Column(Modifier.weight(1f)) {
                 GlyphText(label, color = g.textPrimary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                 if (subtitle != null)
@@ -668,14 +698,14 @@ fun GlassListRow(
         ReturnFocus.clicked = id; onClick()
         // a row that doesn't open a page (a switch, "More options") is forgotten
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (ReturnFocus.clicked == id) ReturnFocus.clicked = null }, 700)
-    }, modifier = modifier.helpKey(help, label, value), radius = Radii.Row, focusId = id, role = if (end == RowEnd.CHEVRON) FocusRole.OPEN else null) { rowFocused ->
+    }, modifier = modifier.helpKey(help, label, value), radius = Radii.Row, focusId = id, role = if (end == RowEnd.CHEVRON) FocusRole.OPEN else null, slot = remember { RowSlot() }) { rowFocused ->
         Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (leading != null) leading() else if (icon != null) Icon(icon, null, tint = g.accent, modifier = Modifier.size(22.dp))
+            if (leading != null) leading() else if (icon != null) Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp))
             val name: @Composable () -> Unit = if (afterLabel == null) { { GlyphText(label, color = g.textPrimary,
                 style = androidx.compose.material3.MaterialTheme.typography.bodyLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis) } }
             else { { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -691,10 +721,10 @@ fun GlassListRow(
             when (end) {
                 RowEnd.NONE -> {}
                 // iiSU fork: iiSU's "open" mark — a white chevron in a dark disc
-                RowEnd.CHEVRON -> Box(Modifier.size(26.dp).background(g.textPrimary, androidx.compose.foundation.shape.CircleShape),
+                RowEnd.CHEVRON -> Box(Modifier.size(22.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
-                        tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(20.dp))
+                        tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(18.dp))
                 }
                 RowEnd.EXTERNAL -> Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.OpenInNew, null,
                     tint = g.textTertiary, modifier = Modifier.size(18.dp))
@@ -749,17 +779,15 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, help: String? = n
     val g = LocalGlass.current
     if (help != null && helpOn(help)) {
         Row(modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlyphText(text.uppercase(), color = g.textTertiary, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+            GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
             HelpMark(help, text, null, focused = false)
         }
         return
     }
     // dev build 15 (WP2): a hint in it ("… ✕ on the wheel …") draws PlayStation's marks as shapes
-    // iiSU fork: iiSU's section title — its words, then a hairline to the edge
-    Row(modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-        Box(Modifier.padding(start = 12.dp).weight(1f).height(1.dp).background(g.textTertiary.copy(alpha = 0.35f)))
-    }
+    // iiSU fork: the title over a group of iiSU's settings — its words alone
+    GlyphText(text, modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp), color = g.textSecondary,
+        style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
 }
 
 /** A small status pill: colored dot + text. */

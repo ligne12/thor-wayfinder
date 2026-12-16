@@ -792,7 +792,7 @@ private fun LevelsCard() {
 private fun PanelLevelTitle(icon: ImageVector, title: String) {
     val g = LocalGlass.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
-        Icon(icon, null, tint = g.accent, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = g.icon, modifier = Modifier.size(18.dp))
         Text(title, color = g.textPrimary, style = MaterialTheme.typography.labelLarge)
     }
 }

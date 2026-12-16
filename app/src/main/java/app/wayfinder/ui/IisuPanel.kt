@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -198,23 +200,30 @@ fun IisuSectionTitle(icon: ImageVector, title: String, modifier: Modifier = Modi
  * the selection gradient, as iiSU's chosen category. A or a tap takes it.
  */
 @Composable
-fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
     val g = LocalGlass.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
     val gate = remember { ReleaseGate() }
-    val req = remember { FocusRequester() }
+    val own = remember { FocusRequester() }
+    val req = focusRequester ?: own
     val mem = LocalFocusMemory.current
     OfferEntry(req)
-    val style = MaterialTheme.typography.labelLarge
-    Box(modifier.focusRequester(req).focusIndicator(CapsuleShape)
+    val ink = if (chosen) Color.White else g.textSecondary
+    Box(modifier.focusRequester(req).focusIndicator(if (icon == null) CapsuleShape else androidx.compose.ui.graphics.RectangleShape)
         .onFocusChanged { FocusTruth.report(req, it.hasFocus); if (it.isFocused) mem?.last = req else gate.armed = false }
         .onKeyEvent { gate.onKey(it) { click() } }
         .focusable()
         .pointerInput(Unit) { detectTapGestures { mem?.last = req; click() } },
-        contentAlignment = Alignment.Center) {
-        Text(name, color = if (chosen) Color.Unspecified else g.textSecondary, maxLines = 1,
-            style = if (chosen) style.copy(brush = Brush.linearGradient(g.wordStops)) else style)
+        contentAlignment = if (icon == null) Alignment.Center else Alignment.CenterStart) {
+        // the chosen one: the gradient runs through its icon and its word (they are its mask)
+        Row(if (!chosen) Modifier else Modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+            .drawWithContent { drawContent(); drawRect(Brush.linearGradient(g.wordStops), blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn) },
+            verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, null, tint = if (chosen) ink else g.icon, modifier = Modifier.padding(start = 16.dp, end = 12.dp).size(22.dp))
+            Text(name, color = if (icon != null && !chosen) g.textPrimary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = if (icon == null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

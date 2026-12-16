@@ -25,7 +25,7 @@ internal object HelpNotes {
      *  drawn on it or a reason here. */
     val noSheetPages: Map<String, String> = mapOf(
         HubPage.HOME to "Wayfinder's home: tiles, a status strip and warnings that act in one press",
-        HubPage.MORE to "doors to the More pages: each value says what is on",
+        HubPage.MORE to "the home under an old route",
         HubPage.SEARCH to "a search box and its results",
         HubPage.TOUR to "the tour explains itself step by step",
         HubPage.LICENSES to "a list of licenses",
