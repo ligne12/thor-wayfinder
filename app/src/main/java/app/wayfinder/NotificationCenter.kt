@@ -205,7 +205,7 @@ object NotificationCenter {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - out }
                 .background(Color.Black.copy(alpha = 0.25f)).pointerInput(Unit) { detectTapGestures { close() } })
             // iiSU fork: the sheet comes down from the top, full width, as tall as its content up to 85 % of the screen
-            Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.85f).graphicsLayer { translationY = -out * size.height }
+            Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.92f).graphicsLayer { translationY = -out * size.height }
                 .background(app.wayfinder.ui.menuPage(g), RoundedCornerShape(bottomStart = Radii.Modal, bottomEnd = Radii.Modal))
                 .pointerInput(Unit) { detectTapGestures { } }   // a tap on the sheet itself stays there (the veil under it closes)
                 .padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 12.dp)) {
@@ -316,7 +316,7 @@ object NotificationCenter {
         app.wayfinder.ui.FocusableGlass(onClick = toggle, radius = Radii.Card, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (pkg in items.map { it.pkg }.distinct().take(4)) appOf(ctx, pkg).second?.let { Image(it, null, Modifier.size(24.dp).clip(CircleShape)) }
-                Text(if (items.size == 1) "${appOf(ctx, items[0].pkg).first} is running" else "${items.size} running in the background", color = g.textSecondary,
+                Text(if (items.size == 1) items[0].title ?: "${appOf(ctx, items[0].pkg).first} is running" else "${items.size} running in the background", color = g.textSecondary,
                     style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide them" else "Show them", tint = g.textSecondary, modifier = Modifier.size(22.dp))
             }

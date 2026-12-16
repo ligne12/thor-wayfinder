@@ -12,10 +12,11 @@ object NotificationModel {
     /** A finger that went down in the top strip: a pull opens the center — down at least [minPx], more down than sideways. */
     fun pullDown(dy: Float, dx: Float, minPx: Float): Boolean = dy >= minPx && dy > kotlin.math.abs(dx)
 
-    /** The cards: a group's summary only when none of its notifications is there (as Android's shade), the newest first. */
+    /** The cards: a group's summary only when none of its notifications is there (as Android's shade) and it says something, the
+     *  newest first. */
     fun visible(items: List<NotifItem>): List<NotifItem> {
         val withChildren = items.filter { !it.summary && it.group != null }.mapNotNull { it.group }.toSet()
-        return items.filterNot { it.summary && it.group in withChildren }.sortedByDescending { it.postTime }
+        return items.filterNot { it.summary && (it.group in withChildren || it.title == null && it.text == null && it.actions.isEmpty()) }.sortedByDescending { it.postTime }
     }
 
     /** What says something, then what only says that an app runs (ongoing, nothing to press on it: shown folded, after the rest).

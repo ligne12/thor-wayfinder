@@ -29,6 +29,11 @@ class NotificationModelTest {
         assertEquals(items, NotificationModel.remove(items, "zz"))                  // not listed: unchanged
     }
 
+    @Test fun visible_aSummaryWithNothingToSay_isNoCard() {
+        val bare = n("bg", 3).copy(title = null, text = null, group = "bg", summary = true)
+        assertEquals(listOf("said"), NotificationModel.visible(listOf(bare, n("said", 2).copy(group = "x", summary = true))).map { it.key })
+    }
+
     @Test fun split_putsWhatOnlyRunsAfterTheRest() {
         val call = n("call", 1, clearable = false).copy(actions = listOf(NotifAction("Hang up", 0)))   // ongoing, but to act on
         val items = listOf(n("usb", 50, clearable = false), n("mail", 40), call)
