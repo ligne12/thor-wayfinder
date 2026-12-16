@@ -26,13 +26,6 @@ class PanelReviewFixesTest {
         assertTrue(cancelled); assertTrue(ui.addAnywhere); assertNull(ui.addAt)
     }
 
-    /** Important 3: the names scroll by the width their box really has (L1 / R1 take some). */
-    @Test fun namesRoom_leavesTheBadgesOut() {
-        assertEquals(199f, PanelHeaderFit.namesRoom(275f, pad = true), 0.01f)
-        assertEquals(275f, PanelHeaderFit.namesRoom(275f, pad = false), 0.01f)
-        assertTrue(PanelHeaderFit.tabsScroll(PanelHeaderFit.namesRoom(275f, pad = true), 250f))
-    }
-
     /** Important 4: "On a new page" is a usable choice, never dimmed; "No room" and a blocked shortcut are. */
     @Test fun dimmed_onlyWhenItCantGo() {
         assertFalse(AddWords.dimmed(AddWhere.NEW_PAGE, blocked = false))

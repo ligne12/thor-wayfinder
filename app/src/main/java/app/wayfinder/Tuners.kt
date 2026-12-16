@@ -31,6 +31,9 @@ object Tuners {
     /** The tuners installed on this Thor as one name ("ClusterTune", "Pulse", "Pulse + ClusterTune"), or null. */
     fun installed(ctx: Context): String? = TunerRules.label(all(ctx))
 
+    /** iiSU fork: their packages, Pulse first (it manages the most). */
+    fun packages(ctx: Context): List<String> = all(ctx).let { on -> KNOWN.filterValues { it in on }.entries.sortedBy { it.value != "Pulse" }.map { it.key } }
+
     /** 1.5-beta4 (GitHub #156): ClusterTune is installed, Pulse too or not (iiSU fork: either or both, Thomas). */
     fun clusterTune(ctx: Context) = TunerRules.clusterTune(all(ctx))
 

@@ -417,6 +417,8 @@ fun FocusableGlass(
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: one solid card everywhere (upstream: more frost)
     /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
     slot: RowSlot? = null,
+    /** iiSU fork: no card of its own, only the focus look: a line of the page itself. */
+    bare: Boolean = false,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     val g = LocalGlass.current
@@ -449,7 +451,7 @@ fun FocusableGlass(
         (if (slot != null) slot.then(modifier) else modifier)
             .focusRequester(req)
             .focusIndicator(shape, onFill = selected)
-            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else Modifier.glassSurface(g, shape, well = well))
+            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else if (bare) Modifier else Modifier.glassSurface(g, shape, well = well))
             .onFocusChanged {
                 focused = it.isFocused
                 FocusTruth.report(req, it.hasFocus)          // device pass (P1-3): requestAfterLayout reads it
@@ -661,6 +663,16 @@ object ReturnFocus {
  *  (it leaves Wayfinder: a link, another app). */
 enum class RowEnd { NONE, CHEVRON, EXTERNAL }
 
+/** iiSU fork: iiSU's "open" mark — a chevron in a disc of the icons' colour. */
+@Composable
+fun RowChevron() {
+    val g = LocalGlass.current
+    Box(Modifier.size(22.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
+            tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
 /** A tappable list row: label + value + optional end mark ([end], build 18 A0: a row that opens a page shows a chevron, one
  *  that leaves Wayfinder the "open in new" mark). [id] = its stable id on the page (dev build 16, WP7: a controller's row
  *  "pad:<key>" — its label changes with its name). b18n (N3-ui 3): the label and the value share the row by [RowRules.split]
@@ -718,12 +730,7 @@ fun GlassListRow(
             if (helped && help != null) HelpMark(help, label, value, focused = rowFocused, returnId = id)
             when (end) {
                 RowEnd.NONE -> {}
-                // iiSU fork: iiSU's "open" mark — a white chevron in a dark disc
-                RowEnd.CHEVRON -> Box(Modifier.size(22.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
-                        tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(18.dp))
-                }
+                RowEnd.CHEVRON -> RowChevron()
                 RowEnd.EXTERNAL -> Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.OpenInNew, null,
                     tint = g.textTertiary, modifier = Modifier.size(18.dp))
             }

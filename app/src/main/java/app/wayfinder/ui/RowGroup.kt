@@ -92,7 +92,7 @@ private object RowsScope : ColumnScope {
 }
 
 /** Where a [RowsColumn] puts its parts, and the cards behind its rows. Pure (RowGroupsTest). */
-internal object RowGroups {
+object RowGroups {
     data class Place(val first: Boolean, val last: Boolean)
     data class Card(val top: Int, val bottom: Int)
     data class Plan(val tops: List<Int>, val places: List<Place?>, val cards: List<Card>, val height: Int)

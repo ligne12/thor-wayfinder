@@ -336,7 +336,7 @@ internal object PanelKeys {
 
 // iiSU fork: short names for the 36 dp tiles; the full phrase stays their description
 private enum class ScreenMode(val label: String, val description: String, val icon: ImageVector) {
-    BOTH("Both screens", "Both screens on", Icons.Rounded.ViewAgenda),
+    BOTH("Both", "Both screens on", Icons.Rounded.ViewAgenda),
     TOP("Top only", "Top screen only", Icons.Rounded.VerticalAlignTop),
     BOTTOM("Bottom only", "Bottom screen only", Icons.Rounded.VerticalAlignBottom),
 }
@@ -753,13 +753,15 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
         while (true) { kotlinx.coroutines.delay(500); mode = ForegroundAppService.screenMode() }
     }
     // 1.5-beta3 (SPEC 2.2): [modifier] = the cell in the grid (the control centred in it); the old panel: its full width.
-    // iiSU fork (part 7): the control center's face, iiSU's section title over three low toggle tiles
+    // iiSU fork: iiSU's section title over one choice of three: a single card, the one in force filled, with its picture
     Box(modifier, contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            app.wayfinder.ui.IisuSectionTitle(Icons.Rounded.ViewAgenda, "Screens")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { ScreenMode.values().forEachIndexed { i, m ->
-                IisuToggleTile(m.icon, m.label, mode == i, Modifier.weight(1f), height = 36.dp, description = m.description,
-                    focusRequester = first.takeIf { i == 0 }) {
+        Column {
+            app.wayfinder.ui.IisuSectionTitle("Screens")
+            Row((if (LocalCellSize.current == null) Modifier.height(44.dp) else Modifier.weight(1f)).fillMaxWidth()
+                .glassSurface(LocalGlass.current, RoundedCornerShape(SEGMENT_DP.dp))) { ScreenMode.values().forEachIndexed { i, m ->
+                IisuToggleTile(m.icon.takeIf { mode == i }, m.label, mode == i, Modifier.weight(1f).fillMaxHeight(), height = 44.dp, description = m.description,
+                    focusRequester = first.takeIf { i == 0 }, radius = SEGMENT_DP.dp,
+                    place = app.wayfinder.ui.RowGroups.Place(first = i == 0, last = i == ScreenMode.values().lastIndex)) {
                     mode = i
                     PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
                     // "Top only" blanks THIS screen: close first, or the panel would sit invisible
@@ -773,6 +775,9 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
         }
     }
 }
+
+/** The corners of a choice in one card: a capsule at the height it has. */
+private const val SEGMENT_DP = 23
 
 @Composable
 private fun LevelsCard() {
@@ -826,7 +831,7 @@ internal fun TileView(t: PanelTile, modifier: Modifier) {
     var options by remember { mutableStateOf(false) }
     IisuToggleTile(t.icon, t.label, t.on, modifier, height = 64.dp,
         description = listOfNotNull(t.label, t.value).joinToString(": "), value = t.value, disabled = t.disabled,
-        iconContent = { tint -> TileIcon(t.icon, t.pkg, tint, 22.dp) },
+        iconContent = { tint -> TileIcon(t.icon, t.pkg, tint, 22.dp) }, place = LocalTilePlace.current,
         onLongClick = tileLongPress(t) { options = true }, longClickLabel = t.longPressLabel) { t.action() }
     if (options && t.options != null) TileOptionsSheet(t) { options = false }
 }

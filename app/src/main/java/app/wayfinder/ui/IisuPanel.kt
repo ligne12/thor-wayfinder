@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,8 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -83,14 +84,18 @@ internal fun tileLayout(heightDp: Float, hasValue: Boolean): TileLayout = when {
  * gives the focus back to the tile that opened it.
  * iiSU fork: [onLongClick] — a finger held (Android's long-press delay) or A held [ReleaseGate.LONG_MS] runs it instead of
  * [onClick]; null, the tile acts on any release as before. No [icon] and no [iconContent]: the name alone.
+ * [place]: in a card it shares with the tiles beside it (the card is drawn behind them all, its corners [radius]): round only at
+ * the card's ends, a hairline before each but the first.
  */
 @Composable
 fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Modifier = Modifier, height: Dp = 72.dp,
                    description: String = label, value: String? = null, disabled: Boolean = false,
                    iconContent: (@Composable (tint: Color) -> Unit)? = null, focusRequester: FocusRequester? = null,
-                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, onClick: () -> Unit) {
+                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, place: RowGroups.Place? = null, radius: Dp = Radii.Card,
+                   onClick: () -> Unit) {
     val g = LocalGlass.current
-    val tile = RoundedCornerShape(16.dp)
+    val tile = if (place == null) RoundedCornerShape(Radii.Tile)
+        else (if (place.first) radius else 0.dp).let { l -> (if (place.last) radius else 0.dp).let { r -> RoundedCornerShape(l, r, r, l) } }
     val gate = remember { ReleaseGate() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }   // the tap handler is installed once
@@ -125,7 +130,8 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
             gate.onKey(e) { click() }
         }
         .then(if (on) Modifier.clip(tile).background(Brush.linearGradient(g.accentStops), tile)
-              else Modifier.glassSurface(g, tile))
+              else if (place == null) Modifier.glassSurface(g, tile) else Modifier)
+        .then(if (place?.first == false) Modifier.drawBehind { drawRect(g.line, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) } else Modifier)
         // not `clickable`: its focus is refused in touch mode (the quick panel opened with nothing focused)
         .focusable()
         .pointerInput(onLongClick != null) {
@@ -171,28 +177,29 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
  * hand's own badge.
  */
 @Composable
-fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Modifier = Modifier, flush: Boolean = true) {
+fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Modifier = Modifier, flush: Boolean = true, height: Dp = 40.dp) {
     if (InputMode.lastWasTouch) return
     val g = LocalGlass.current
     val shape = if (flush) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) else CapsuleShape
-    Row(modifier.height(40.dp).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(modifier.height(height).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for ((key, does) in keys) GlyphText("${app.wayfinder.Say.keyMenu(key)} ${tr(does)}", color = g.textPrimary,
             style = MaterialTheme.typography.labelLarge, maxLines = 1, translated = true)
     }
 }
 
-/** iiSU fork: a section's title, as "Launch Behavior" in iiSU's settings — icon, name, then a hairline to the edge. */
+/** iiSU fork: a section's title in a panel, as in iiSU's settings ([SectionHeader]): its words alone, over its block. */
 @Composable
-fun IisuSectionTitle(icon: ImageVector, title: String, modifier: Modifier = Modifier) {
-    val g = LocalGlass.current
-    Row(modifier.fillMaxWidth().heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = g.textSecondary, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(title, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1, lineHeight = 16.sp)
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(g.textTertiary.copy(alpha = 0.35f)))
-    }
+fun IisuSectionTitle(title: String, modifier: Modifier = Modifier) =
+    Text(title, modifier.padding(start = 6.dp, bottom = 7.dp), color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.labelLarge,
+        maxLines = 1, lineHeight = 16.sp)
+
+/** iiSU fork: a setting's value that a press changes, in iiSU's pill (its blue, or the user's selection colour). */
+@Composable
+fun ValuePill(text: String, modifier: Modifier = Modifier) {
+    val fill = LocalGlass.current.pill
+    Text(text, modifier.background(fill, CapsuleShape).padding(horizontal = 12.dp, vertical = 4.dp), color = inkOn(fill.toArgb()),
+        style = MaterialTheme.typography.labelLarge, maxLines = 1)
 }
 
 /**

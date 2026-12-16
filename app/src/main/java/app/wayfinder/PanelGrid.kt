@@ -1,31 +1,39 @@
 package app.wayfinder
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -36,6 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,16 +61,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -87,9 +97,9 @@ import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.GlyphText
 import app.wayfinder.ui.Icon
 import app.wayfinder.ui.LocalGlass
-import app.wayfinder.ui.glassSurface
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.glassSurface
 import app.wayfinder.ui.requestAfterLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -271,8 +281,11 @@ internal object PageRowFit {
 /** iiSU fork: the pages' slide, stiffer than the pager's default (~230 ms to rest instead of ~450: Thomas found it slow). */
 private val pageSpring = spring<Float>(stiffness = Spring.StiffnessMedium)
 
-/** Where a cell is in the grid (its layout id). */
-private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int)
+/** Where a cell is in the grid (its layout id); [run]: the card it shares with the shortcuts beside it. */
+private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int, val run: PageRows.Run? = null)
+
+/** iiSU fork: a shortcut's place in the card it shares ([PageRows.Run]); null: a tile of its own (arranging, a preview). */
+internal val LocalTilePlace = compositionLocalOf<app.wayfinder.ui.RowGroups.Place?> { null }
 
 /** The grid's measures in px (from the page area). */
 internal class GridGeo(val cellW: Float, val cellH: Float, val gap: Float) {
@@ -529,7 +542,8 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
 
     // the focus (SPEC 2.4): at the opening (only when it takes the controller), after a page change, after Done
     val cells = layout.pages.getOrNull(page)?.cells.orEmpty()
-    val firstKey = PanelFocusRules.firstStop(cells) { it.isShortcut || it.name !in WidgetCatalog.DISPLAY_ONLY }
+    // iiSU fork: the first thing to press, past Details' readouts (they only open their graphs)
+    val firstKey = PanelFocusRules.firstStop(cells) { it.isShortcut || (it.name !in WidgetCatalog.DISPLAY_ONLY && it.name != "details") }
     LaunchedEffect(Unit) {
         if (PanelRules.focusOnOpen(takes)) {
             val f = firstKey?.let { req(it) }
@@ -600,15 +614,29 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                             PanelGeometry.rowHeight(maxHeight.value).dp.toPx(), gap)
                     }
                     val widthPx = with(density) { maxWidth.toPx() }
-                    HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = (2 * PanelGeometry.PAD_H).dp,
+                    // iiSU fork: out of Arrange each row takes the height of what it holds ([PageRows])
+                    val ctx = LocalContext.current
+                    val area = maxHeight.value
+                    val perfRows = remember { if (Tuners.ownsFanAndHz(ctx)) 2 else 3 }
+                    val bigDetails = PanelPages.detailsLook() == CardSize.LARGE
+                    val rowsOf: (PanelPage) -> PageRows.Plan = { pg ->
+                        PageRows.plan(pg.cells + listOfNotNull(layout.pinned), area, PanelDims.GAP_DP.toFloat()) {
+                            PageRows.want(it, PanelGeometry.rowHeight(area), perfRows, bigDetails)
+                        }
+                    }
+                    val slides = app.wayfinder.ui.IisuLookSource.current.pageSlides != false
+                    val regular = animateFloatAsState(if (ui.arranging) 1f else 0f, if (slides) tween(PanelDims.PAGE_ANIM_MS) else snap(), label = "rows")
+                    // iiSU fork: as wide as the window, its pages inside its margins: clipped to them, it cut the cards' shadows
+                    HorizontalPager(pager, Modifier.requiredWidth(maxWidth + (2 * PanelGeometry.PAD_H).dp).fillMaxHeight(),
+                        contentPadding = PaddingValues(horizontal = PanelGeometry.PAD_H.dp), pageSpacing = (2 * PanelGeometry.PAD_H).dp,
                         userScrollEnabled = canSwipe,
                         flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = pageSpring)) { p ->
                         val shown = (ui.working ?: PanelPages.layout).let { l -> l.pages.getOrNull(p) }
-                        if (shown != null) PageGrid(shown, p, geo, widthPx, ui, arrange, blocked, close, ::req, targets, tour, header)
+                        if (shown != null) PageGrid(shown, p, geo, rowsOf(shown), regular, widthPx, ui, arrange, blocked, close, ::req, targets, tour, header)
                     }
                     // Details "On every page": drawn over the page area, still while pages slide
                     layout.pinned?.let { pin ->
-                        GridLayer(geo) {
+                        GridLayer(geo, rowsOf(layout.pages[page.coerceIn(layout.pages.indices)]), regular) {
                             key(pin.id) {
                                 Box(Modifier.layoutId(GridSpot(pin.col, pin.row, pin.size.w, pin.size.h))) {
                                     PanelCellView(pin, page, ui, arrange, close, ::req, targets, pinned = true, header = header)
@@ -616,6 +644,11 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                             }
                         }
                     }
+                    // iiSU fork: iiSU's legend, where the page leaves it room (the page row's L1 / R1 badges moved here)
+                    if (!ui.arranging && !tour.running && takes && (layout.pages.getOrNull(page)?.let { rowsOf(it).left } ?: 0f) >= PageRows.LEGEND - 0.5f)
+                        app.wayfinder.ui.IisuLegend(listOfNotNull(ThorButton.A to "Select", ThorButton.B to "Close",
+                            (ThorButton.L1 to "").takeIf { layout.pages.size > 1 }, (ThorButton.R1 to "Page").takeIf { layout.pages.size > 1 }),
+                            Modifier.align(Alignment.BottomEnd).offset(PanelGeometry.PAD_H.dp, (PanelGeometry.PAD_V - 4).dp), height = 32.dp)
                 }
             }
             // the sheets, as today's panel (SPEC 2.1)
@@ -713,25 +746,36 @@ internal class ArrangeActions(
     val stepNow: (String, Int, Int) -> Unit,
 )
 
-/** A grid of whole cells: each child carries its [GridSpot] as its layout id. */
+/** A page's cells: each child carries its [GridSpot] as its layout id. iiSU fork: between [rows] (each as high as what it holds,
+ *  shortcuts side by side in one card) and the regular grid Arrange needs, by [regular] (0 to 1, read as it is measured). */
 @Composable
-private fun GridLayer(geo: GridGeo, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
+private fun GridLayer(geo: GridGeo, rows: PageRows.Plan, regular: State<Float>, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, c ->
+        val t = regular.value
+        fun mix(own: Float, even: Float) = own + (even - own) * t
         val placed = measurables.map { m ->
             val s = m.layoutId as GridSpot
-            val w = (s.w * geo.cellW + (s.w - 1) * geo.gap).toInt().coerceAtLeast(0)
-            val h = (s.h * geo.cellH + (s.h - 1) * geo.gap).toInt().coerceAtLeast(0)
-            m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) to s
+            val top = mix(rows.tops[s.row].dp.toPx(), geo.y(s.row))
+            val last = s.row + s.h - 1
+            val bottom = mix((rows.tops[last] + rows.heights[last]).dp.toPx(), geo.y(last) + geo.cellH)
+            val even = geo.x(s.col); val evenW = s.w * geo.cellW + (s.w - 1) * geo.gap
+            // in a shared card, an even part of it
+            val run = s.run
+            val part = if (run == null) evenW else (run.size * geo.cellW + (run.size - 1) * geo.gap) / run.size
+            val x = mix(if (run == null) even else geo.x(run.col) + (s.col - run.col) * part, even)
+            val w = mix(part, evenW)
+            // edges rounded, not sizes: two cells of one card never leave a line of page between them
+            val left = Math.round(x); val y = Math.round(top)
+            m.measure(androidx.compose.ui.unit.Constraints.fixed((Math.round(x + w) - left).coerceAtLeast(0), (Math.round(bottom) - y).coerceAtLeast(0))) to
+                androidx.compose.ui.unit.IntOffset(left, y)
         }
-        layout(c.maxWidth, c.maxHeight) {
-            placed.forEach { (p, s) -> p.place(geo.x(s.col).toInt(), geo.y(s.row).toInt()) }
-        }
+        layout(c.maxWidth, c.maxHeight) { placed.forEach { (p, at) -> p.place(at) } }
     }
 }
 
 /** One page: its cells (keyed by id: a moved one is the same node), Arrange's free spots, the Add list's hole preview. */
 @Composable
-private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, widthPx: Float, ui: PanelUi, arrange: ArrangeActions,
+private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, rows: PageRows.Plan, regular: State<Float>, widthPx: Float, ui: PanelUi, arrange: ArrangeActions,
                      blocked: Set<Int>, close: () -> Unit, req: (String) -> FocusRequester,
                      targets: HashMap<String, LayoutCoordinates>, tour: PanelTourState, header: FocusRequester? = null) {
     val g = LocalGlass.current
@@ -747,7 +791,12 @@ private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, widthPx: Float, 
         if (!ui.arranging && cells.isEmpty() && pageData.cells.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(PanelWords.EMPTY_PAGE, color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
         }
-        GridLayer(geo) {
+        // iiSU fork: shortcuts side by side are one card (arranging, each is a tile to take)
+        val runs = if (ui.arranging) emptyList() else PageRows.runs(cells)
+        GridLayer(geo, rows, regular) {
+            for (r in runs) key("run:${r.row},${r.col}") {
+                Box(Modifier.layoutId(GridSpot(r.col, r.row, r.size, 1)).glassSurface(g, RoundedCornerShape(Radii.Card)))
+            }
             if (ui.arranging) {
                 val free = PanelGridRules.free(PanelPage(pageData.name, cells), blocked)
                 val hole = ui.preview?.takeIf { ui.addAt != null || ui.addAnywhere }
@@ -774,10 +823,17 @@ private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, widthPx: Float, 
                 }
             }
             for (c in cells) key(c.id) {
-                Box(Modifier.layoutId(GridSpot(c.col, c.row, c.size.w, c.size.h))
+                val run = if (c.isShortcut) runs.find { it.row == c.row && c.col in it.col until it.col + it.size } else null
+                Box(Modifier.layoutId(GridSpot(c.col, c.row, c.size.w, c.size.h, run))
                     .zIndex(if (ui.lift?.id == c.id || dragId == c.id) 1f else 0f)) {
-                    PanelCellView(c, p, ui, arrange, close, req, targets, pinned = false, geo = geo, widthPx = widthPx, tour = tour, header = header)
+                    CompositionLocalProvider(LocalTilePlace provides run?.place(c.col)) {
+                        PanelCellView(c, p, ui, arrange, close, req, targets, pinned = false, geo = geo, widthPx = widthPx, tour = tour, header = header)
+                    }
                 }
+            }
+            // on light a card's edge is white and round everything in it, a filled tile too
+            if (!g.dark && !g.plain) for (r in runs) key("edge:${r.row},${r.col}") {
+                Box(Modifier.layoutId(GridSpot(r.col, r.row, r.size, 1)).border(1.5.dp, Color.White, RoundedCornerShape(Radii.Card)))
             }
         }
     }
@@ -864,19 +920,20 @@ internal fun PanelCellBody(cell: PanelCell, close: () -> Unit, ui: PanelUi) {
     } }
     // iiSU fork (part 7): a full-width widget under iiSU's section title, as the control center's sections were
     val spec = WidgetCatalog.ALL[cell.name]
-    if (spec != null && LocalSectionTitles.current && SectionTitles.shown(cell.name, cell.size)) Column(fill, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        app.wayfinder.ui.IisuSectionTitle(widgetIcon(cell.name), spec.title)
+    if (spec != null && LocalSectionTitles.current && SectionTitles.shown(cell.name, cell.size)) Column(fill) {
+        app.wayfinder.ui.IisuSectionTitle(spec.title)
         Box(Modifier.fillMaxWidth().weight(1f)) { face() }
     } else face()
 }
 
 /** iiSU fork (part 7): which widgets get iiSU's section title (pure, SectionTitlesTest): the full-width ones, but Screen modes
- *  (its face carries its own) and any a title would crowd ([EXCEPTIONS], from the device pass). */
+ *  (its face carries its own) and any a title would crowd or say nothing new ([EXCEPTIONS], from the device pass). */
 /** iiSU fork (part 7): false where a cell is a preview with its own caption (the Add list): no section title there. */
 internal val LocalSectionTitles = androidx.compose.runtime.staticCompositionLocalOf { true }
 
 internal object SectionTitles {
-    private val EXCEPTIONS = setOf("temps", "fps")   // device pass 2026-12-13: their numbers and labels clipped under a title
+    // device pass 2026-12-13: the first two's numbers and labels clipped under a title; Details' readouts name themselves
+    private val EXCEPTIONS = setOf("temps", "fps", "details")
     fun shown(name: String, size: CellSize): Boolean = size.w == PanelGridRules.COLS && name != "screens" && name !in EXCEPTIONS
 }
 
@@ -898,8 +955,8 @@ private fun CellNoticeBody(title: String, line: String) {
 private const val NOTICE_ALPHA = 0.6f
 
 /**
- * The page row (SPEC 2.3), with every duty of today's header: the page names (or the name and dots), L1 / R1 badges while a
- * controller drives, the numbers at the top, the clock, Arrange (the focus fallback), the compass and close. In Arrange:
+ * The page row (SPEC 2.3), with every duty of today's header: the page names (or the name and dots; iiSU fork: L1 / R1 are said
+ * by the legend), the numbers at the top, the clock, Arrange (the focus fallback), the compass and close. In Arrange:
  * the names, the key line, the clock as a chip (the Top row options) and Done.
  */
 @Composable
@@ -910,11 +967,10 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
     val g = LocalGlass.current
     val ctx = LocalContext.current
     val arranging = ui.arranging
-    val pad = !app.wayfinder.ui.InputMode.lastWasTouch && takes
     val count = layout.pages.size
     // iiSU fork (part 7): one line, the page names first (they never turn into dots): the readouts yield, then Arrange's key
     // line ([PanelHeaderFit]); then the names scroll. iiSU's round buttons: (+), Arrange (Done while arranging), the compass, close
-    val tabs = pageTabsWidthDp(layout) + (if (pad) 2 * PAD_BADGE_DP + 16f else 0f)
+    val tabs = pageTabsWidthDp(layout)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
             val room = maxWidth.value
@@ -925,19 +981,16 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
                 else -> PanelHeaderFit.readouts(room, tabs, READOUTS_MIN_DP)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pad) GlyphText(Say.key(ThorButton.L1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
                 // TalkBack turns the page from here
-                val names = PanelHeaderFit.namesRoom(room, pad)
-                Box(Modifier.widthIn(max = names.dp)
+                Box(Modifier.widthIn(max = room.dp)
                     .onGloballyPositioned { targets[TARGET_NAMES] = it }
                     .semantics {
                         if (count > 1) customActions = listOfNotNull(
                             CustomAccessibilityAction(PanelWords.NEXT_PAGE) { onPage(page + 1); true }.takeIf { page + 1 < count },
                             CustomAccessibilityAction(PanelWords.PREVIOUS_PAGE) { onPage(page - 1); true }.takeIf { page > 0 })
                     }) {
-                    PageNamesRow(layout, page, names, onPage)
+                    PageNamesRow(layout, page, room, onPage)
                 }
-                if (pad) GlyphText(Say.key(ThorButton.R1), color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
                 if (trailing) Box(Modifier.weight(1f, fill = false)) {
                     // Arrange's key line, read here (a focus move draws only this row again); the panel's touch
                     if (arranging) KeyLine(PanelWords.keyLine(touch, ui.lift != null, ui.focused?.startsWith("free:") == true,
@@ -980,20 +1033,16 @@ private fun PanelPageRow(layout: PanelLayout, page: Int, ui: PanelUi, takes: Boo
 }
 
 /** iiSU fork (part 7): what the page row gives up for the page names (pure, PanelHeaderFitTest). [roomDp]: the line's width
- *  left of the round buttons; [tabsDp]: the names (and L1 / R1) as wide as they draw. True = it shows, or the names scroll. */
+ *  left of the round buttons; [tabsDp]: the names as wide as they draw. True = it shows, or the names scroll. */
 internal object PanelHeaderFit {
     fun readouts(roomDp: Float, tabsDp: Float, readoutsDp: Float): Boolean = roomDp - tabsDp >= readoutsDp
     fun keyLine(roomDp: Float, tabsDp: Float, keyLineDp: Float): Boolean = roomDp - tabsDp >= keyLineDp
     fun tabsScroll(roomDp: Float, tabsDp: Float): Boolean = tabsDp > roomDp
-    /** The names' own room: [roomDp] less the L1 / R1 badges and their gaps while the controller drives ([pad]). */
-    fun namesRoom(roomDp: Float, pad: Boolean): Float = (roomDp - if (pad) 2 * PAD_BADGE_DP + 16f else 0f).coerceAtLeast(0f)
 }
 
 /** The least room the readouts and the key line are worth showing in (their words shrink below it). */
 private const val READOUTS_MIN_DP = 220f   // device pass: at 160 the clock was cut ("16")
 private const val KEY_LINE_MIN_DP = 180f
-/** An L1 / R1 badge's width beside the names. */
-private const val PAD_BADGE_DP = 30f
 
 /** The page names' width as [PageNamesRow] draws them (dp). */
 @Composable

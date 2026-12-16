@@ -66,6 +66,9 @@ val CapsuleShape = RoundedCornerShape(percent = 50)
 /** dev build 17 (WP8): the hex field's colour square (22 dp -> 6, 40 dp -> 11). */
 val SwatchPreviewShape = RoundedCornerShape(percent = 27)
 
+/** iiSU fork: iiSU's own selection gradient, until its user chooses one. */
+private val IISU_STOPS = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), Color(IisuLook.ACCENT2))
+
 data class GlassColors(
     val dark: Boolean,
     val base: Color,               // backdrop base under the aurora
@@ -111,13 +114,15 @@ data class GlassColors(
     val glassPrimary: Boolean = false,
     // iiSU fork: what is on or chosen is filled with these ([accentStops]): iiSU's own control gradient, or its user's
     // selection gradient ([IisuLook.stops])
-    val stops: List<Color> = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), Color(IisuLook.ACCENT2)),
+    val stops: List<Color> = IISU_STOPS,
     // iiSU fork: the same as words (iiSU's chosen category), each no fainter than reads
     val wordStops: List<Color> = stops,
 ) {
     /** iiSU fork: a row's icon, and the hairline between two rows of a card, as measured in iiSU's settings. */
     val icon: Color get() = if (plain) accent else if (dark) Color(0xFFC9C4CF) else Color(0xFF48454E)
     val line: Color get() = if (plain) rimTop else if (dark) Color(0xFF434547) else Color(0xFFD7D7D9)
+    /** iiSU fork: a value's pill: iiSU's blue, or the middle of the selection gradient its user chose. */
+    val pill: Color get() = if (plain || stops != IISU_STOPS) stops[stops.size / 2] else Color(0xFF2F5DF4)
 }
 
 /** iiSU fork: the gradient of every accent fill: a tile that is on, a chosen option, a switch. */
