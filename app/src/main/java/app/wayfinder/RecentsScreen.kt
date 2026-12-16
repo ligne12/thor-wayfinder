@@ -116,6 +116,7 @@ object RecentsScreen {
     private var clearArmed by mutableStateOf(false)   // the controller's first Select: "Clear all" asks for the second   // an app or the home is on its way: the cover waits for Recents to go (see [leaveVia])
 
     private val cards: List<RecentTask> get() = RecentsModel.order(RecentsSource.tasks.orEmpty()).filter { it.taskId !in removed }
+    private var browsed: Pair<Boolean, Long>? = null
     private fun selected(): RecentTask? = cards.firstOrNull { it.taskId == selectedId }
     private fun bg(work: () -> Unit) = Thread(work).apply { isDaemon = true; name = "recents-act" }.start()
 
@@ -142,7 +143,7 @@ object RecentsScreen {
                     // the D-pad (a HAT made into arrows by this window): left / right browse; up / down would take the focus to
                     // a badge or a button while A still opens the chosen card
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_DOWN) browse(if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+                        if (event.action == KeyEvent.ACTION_DOWN) browse(if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1, arrow = true)
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return true
@@ -238,8 +239,12 @@ object RecentsScreen {
         return true
     }
 
-    /** The next card [dir] (-1 older, on the left; +1 newer), stopping at the ends. */
-    fun browse(dir: Int) {
+    /** The next card [dir] (-1 older, on the left; +1 newer), stopping at the ends. One D-pad press comes twice, as this window's
+     *  [arrow] and from the controller itself: it moves one card. */
+    fun browse(dir: Int, arrow: Boolean = false) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (RecentsModel.samePress(browsed, arrow, now)) return
+        browsed = arrow to now
         val c = cards
         if (c.isEmpty()) return
         val i = c.indexOfFirst { it.taskId == selectedId }.let { if (it < 0) c.lastIndex else it }

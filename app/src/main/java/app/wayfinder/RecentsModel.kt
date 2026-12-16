@@ -28,6 +28,10 @@ object RecentsModel {
      */
     fun opening(top: String?, host: String, waitedMs: Long): Boolean = waitedMs < OPENING_MS && (top == null || top == host)
 
+    /** A D-pad press the other way round ([last]: which way the last one came, and when) within this is the same press. */
+    private const val SAME_PRESS_MS = 120L
+    fun samePress(last: Pair<Boolean, Long>?, arrow: Boolean, now: Long): Boolean = last != null && last.first != arrow && now - last.second < SAME_PRESS_MS
+
     /** The carousel's order, Android's: the oldest on the left. */
     fun order(tasks: List<RecentTask>): List<RecentTask> = tasks.sortedWith(compareBy({ it.lastActive }, { it.taskId }))
 

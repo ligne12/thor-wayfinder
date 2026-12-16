@@ -1,6 +1,8 @@
 package app.wayfinder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecentsModelTest {
@@ -102,5 +104,13 @@ class RecentsModelTest {
         // no task listed for it (list not read, or lagging): no proof, kept
         assertEquals(listOf("un.known"), RecentsModel.runsElsewhere(listOf("un.known"), tasks, here = 0))
         assertEquals(listOf("steam.deck"), RecentsModel.runsElsewhere(listOf("steam.deck"), emptyList(), here = 0))
+    }
+
+    @Test fun `a D-pad press heard twice moves one card`() {
+        assertFalse(RecentsModel.samePress(null, arrow = true, now = 1000))
+        assertTrue(RecentsModel.samePress(true to 1000L, arrow = false, now = 1030))      // the window's, then the controller's own
+        assertTrue(RecentsModel.samePress(false to 1000L, arrow = true, now = 1030))
+        assertFalse(RecentsModel.samePress(true to 1000L, arrow = true, now = 1030))      // two presses of one kind
+        assertFalse(RecentsModel.samePress(true to 1000L, arrow = false, now = 1200))     // a new press
     }
 }

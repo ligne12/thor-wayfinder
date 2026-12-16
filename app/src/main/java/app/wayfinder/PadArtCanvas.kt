@@ -449,7 +449,8 @@ internal fun PadArtCanvas(
                 tm.measureMarked(t.first, style(36f, if (t.second) co.onAccent else co.accentText, true), ((w - ArtLabels.PAD) * k).toInt(),
                     app.wayfinder.L10n.NAME)                                         // 1.5-beta4 (D#128 P4): "Next", "Ctrl+C" as printed
             val laid = items.map { (_, t) -> measure(t, ArtLabels.MAX_W) }
-            val placed = ArtLabels.place(art, items.mapIndexed { i, (c, _) -> c to laid[i].size.width / k + ArtLabels.PAD }, viewBox,
+            // (placed for the whole view: while the drawing steps back for them, the words come in whole, not as "…")
+            val placed = ArtLabels.place(art, items.mapIndexed { i, (c, _) -> c to laid[i].size.width / k + ArtLabels.PAD }, ArtLabels.view(art),
                 pills + listOfNotNull(faceBox))
             placed.forEachIndexed { i, lb ->
                 val t = items[i].second
