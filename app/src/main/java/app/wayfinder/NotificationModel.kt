@@ -26,6 +26,12 @@ object NotificationModel {
         return news to running.filterNot { it.pkg == own }
     }
 
+    /** The card the controller goes to as [key]'s is cleared: the one that takes its place, else the one before. */
+    fun after(items: List<NotifItem>, key: String): String? {
+        val i = items.indexOfFirst { it.key == key }
+        return if (i < 0) null else (items.getOrNull(i + 1) ?: items.getOrNull(i - 1))?.key
+    }
+
     /** The card's title; null when it is only the app's name again. */
     fun title(title: String?, app: String): String? = title?.takeUnless { it.trim().equals(app.trim(), ignoreCase = true) }
 

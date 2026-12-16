@@ -48,6 +48,12 @@ class NotificationModelTest {
         assertEquals(listOf("warn"), news.map { it.key }); assertEquals(emptyList<String>(), running.map { it.key })
     }
 
+    @Test fun after_theCardThatTakesItsPlace_elseTheOneBefore() {
+        val items = listOf(n("a", 3), n("b", 2), n("c", 1))
+        assertEquals("b", NotificationModel.after(items, "a")); assertEquals("b", NotificationModel.after(items, "c"))
+        assertEquals(null, NotificationModel.after(listOf(n("a", 1)), "a")); assertEquals(null, NotificationModel.after(items, "gone"))
+    }
+
     @Test fun title_isNotSaidTwice() {
         assertEquals(null, NotificationModel.title("Wayfinder", "Wayfinder")); assertEquals(null, NotificationModel.title("wayfinder ", "Wayfinder"))
         assertEquals("3 new updates", NotificationModel.title("3 new updates", "Play Store")); assertEquals(null, NotificationModel.title(null, "x"))

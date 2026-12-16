@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -187,7 +188,7 @@ object NotificationCenter {
 
     private fun remove() {
         val v = view ?: return
-        view = null
+        view = null; cardFocus.clear()
         runCatching { wm?.removeViewImmediate(v) }
         owner?.base?.destroy()
         wm = null; owner = null; shown = false; clearArmed = false
@@ -269,7 +270,7 @@ object NotificationCenter {
                         Text("No notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                items(news, key = { it.key }) { n -> Card(ctx, n) }
+                items(news, key = { it.key }) { n -> Card(ctx, n, NotificationModel.after(news, n.key)) }
                 if (running.isNotEmpty()) item(key = "running", span = { GridItemSpan(maxLineSpan) }) {
                     Running(ctx, running, unfolded) { unfolded = !unfolded }
                 }
@@ -285,6 +286,9 @@ object NotificationCenter {
         }
         optionsFor?.let { tiles[it] }?.takeIf { it.options != null }?.let { TileOptionsSheet(it) { optionsFor = null } }
     }
+
+    /** Each card's focus, by its key (forgotten with the sheet). */
+    private val cardFocus = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
 
     /** The time, the day and the battery: what the sheet covers of the screen under it (iiSU's own corner, Android's bar). */
     @Composable
@@ -328,7 +332,7 @@ object NotificationCenter {
     } ?: "now"
 
     @Composable
-    private fun Card(ctx: Context, n: NotifItem) {
+    private fun Card(ctx: Context, n: NotifItem, next: String? = null) {
         val g = LocalGlass.current
         val (appName, icon) = remember(n.pkg) { appOf(ctx, n.pkg) }
         val now = System.currentTimeMillis()
@@ -344,13 +348,14 @@ object NotificationCenter {
         val dismiss = { feel(app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.dismiss(n.key) }
         Column(Modifier.fillMaxWidth()
             .graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 1f) }
+            .focusRequester(cardFocus.getOrPut(n.key) { androidx.compose.ui.focus.FocusRequester() })
             .focusIndicator(shape)
             // the controller: A opens (on its release), X clears it (an ongoing one stays)
             .onKeyEvent { e ->
                 if (e.key == androidx.compose.ui.input.key.Key.ButtonX) {
                     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && n.clearable) {
-                        // the next card takes the focus first (else it restarted at the first tile)
-                        if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+                        // the card that takes its place has the focus first (the one below skipped one; none: it restarted at the first tile)
+                        if (cardFocus[next]?.let { f -> runCatching { f.requestFocus() }.isSuccess } != true && !focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
                         dismiss()
                     }
                     true
