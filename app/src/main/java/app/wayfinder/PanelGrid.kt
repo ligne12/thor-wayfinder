@@ -87,6 +87,7 @@ import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.GlyphText
 import app.wayfinder.ui.Icon
 import app.wayfinder.ui.LocalGlass
+import app.wayfinder.ui.glassSurface
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.Text
 import app.wayfinder.ui.requestAfterLayout
@@ -1051,32 +1052,21 @@ private fun PageNamesRow(layout: PanelLayout, page: Int, room: Float, onPage: (I
     LaunchedEffect(page, scrolls) {
         if (scrolls) scroll.animateScrollTo(with(density) { (widths.take(page).sum() + TAB_GAP_DP * page).dp.roundToPx() })
     }
-    Row(Modifier.then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier),
-        horizontalArrangement = Arrangement.spacedBy(TAB_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        names.forEachIndexed { i, n -> PageTab(n, i == page, i, names.size) { onPage(i) } }
-    }
-}
-
-private const val TAB_PAD_DP = 8
-private const val TAB_GAP_DP = 2
-
-/** A page's name: the page in view in the text colour with an accent underline, the others secondary. A or a tap opens it. */
-@Composable
-private fun PageTab(name: String, current: Boolean, index: Int, count: Int, onClick: () -> Unit) {
+    // iiSU fork: one capsule for all of them, the page in view's name in the selection gradient. TalkBack: which is in view, and where
     val g = LocalGlass.current
-    // TalkBack: which page is in view, and where each is
-    FocusableGlass(onClick = onClick, radius = Radii.Chip, strong = false, modifier = Modifier.semantics {
-        selected = current
-        contentDescription = app.wayfinder.ui.tr(name) + ", " + app.wayfinder.ui.tr(PanelWords.pageOf(index, count))
-    }) {
-        Text(name, color = if (current) g.textPrimary else g.textSecondary, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-            modifier = Modifier.padding(horizontal = TAB_PAD_DP.dp, vertical = 6.dp).drawWithContent {
-                drawContent()
-                if (current) drawRoundRect(g.accent, topLeft = Offset(0f, size.height - 2.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()), cornerRadius = CornerRadius(1.dp.toPx()))
-            })
+    Row(Modifier.height(PanelDims.PAGE_ROW_DP.dp).glassSurface(g, app.wayfinder.ui.CapsuleShape).then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(TAB_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+        names.forEachIndexed { i, n ->
+            app.wayfinder.ui.IisuTab(n, i == page, Modifier.width(widths[i].dp).fillMaxHeight().semantics {
+                selected = i == page
+                contentDescription = app.wayfinder.ui.tr(n) + ", " + app.wayfinder.ui.tr(PanelWords.pageOf(i, names.size))
+            }) { onPage(i) }
+        }
     }
 }
+
+private const val TAB_PAD_DP = 14
+private const val TAB_GAP_DP = 0
 
 /** The numbers at the top (0 to [PanelDims.MAX_ROW_NUMBERS]): ONE power number, the 10 s average (PanelStats.watts). */
 @Composable

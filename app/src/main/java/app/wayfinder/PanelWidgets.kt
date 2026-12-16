@@ -2,6 +2,8 @@ package app.wayfinder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,7 +120,9 @@ internal fun DetailsCard(open: (() -> Unit)?) {
     CardShell(open, "Details: " + DetailsText.spoken(if (cell == null) items else shown, r), cellModifier(cell)) {
         InCell(cell) {
             when (shape.kind) {
-                DetailsShapes.Kind.LINE -> FitLine(shown.map { id -> (DetailsItems.NAMES[id] ?: id).let { n -> n to DetailsText.short(id, r, shown).removePrefix(n) } })
+                DetailsShapes.Kind.LINE -> if (cell != null) Columns(shown.map { id ->
+                    (DetailsItems.NAMES[id] ?: id).let { n -> Triple(n, DetailsText.short(id, r, shown).removePrefix(n).trim(), heatColour(LocalGlass.current, DetailsText.heat(id, r))) } })
+                else FitLine(shown.map { id -> (DetailsItems.NAMES[id] ?: id).let { n -> n to DetailsText.short(id, r, shown).removePrefix(n) } })
                 DetailsShapes.Kind.BIG -> DetailsLarge(shown, r, tight = cell != null)
                 DetailsShapes.Kind.ROWS -> shown.chunked(shape.perRow).let { rows ->
                     ReadoutRows(rows.map { row -> row.map { (DetailsItems.NAMES[it] ?: it) to DetailsText.value(it, r, shown) } },
@@ -168,6 +172,22 @@ private fun DetailsLarge(items: List<String>, r: PanelReadings, tight: Boolean =
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             Text(DetailsText.under(id, r), color = g.textSecondary, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** iiSU fork: a full-width row's readouts, a column each behind a hairline: the value, its name under it (they floated in one
+ *  line across the card). */
+@Composable
+private fun Columns(parts: List<Triple<String, String, Color>>) {
+    val g = LocalGlass.current
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        parts.forEachIndexed { i, (name, value, colour) ->
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(g.textPrimary.copy(alpha = 0.12f)))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(value, color = colour, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                Text(name, color = g.textSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

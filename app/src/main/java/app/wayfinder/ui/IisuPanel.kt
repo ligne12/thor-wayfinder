@@ -193,6 +193,31 @@ fun IisuSectionTitle(icon: ImageVector, title: String, modifier: Modifier = Modi
     }
 }
 
+/**
+ * iiSU fork: one choice of a row that shares a capsule (the panel's page names): no surface of its own, the chosen one's word in
+ * the selection gradient, as iiSU's chosen category. A or a tap takes it.
+ */
+@Composable
+fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val g = LocalGlass.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
+    val gate = remember { ReleaseGate() }
+    val req = remember { FocusRequester() }
+    val mem = LocalFocusMemory.current
+    OfferEntry(req)
+    val style = MaterialTheme.typography.labelLarge
+    Box(modifier.focusRequester(req).focusIndicator(CapsuleShape)
+        .onFocusChanged { FocusTruth.report(req, it.hasFocus); if (it.isFocused) mem?.last = req else gate.armed = false }
+        .onKeyEvent { gate.onKey(it) { click() } }
+        .focusable()
+        .pointerInput(Unit) { detectTapGestures { mem?.last = req; click() } },
+        contentAlignment = Alignment.Center) {
+        Text(name, color = if (chosen) Color.Unspecified else g.textSecondary, maxLines = 1,
+            style = if (chosen) style.copy(brush = Brush.linearGradient(g.wordStops)) else style)
+    }
+}
+
 /** iiSU fork: the control center's round button — a circle of [size] with a 20 dp icon. Also a page's Back (part 6) and the
  *  Hub's Ko-fi. */
 @Composable

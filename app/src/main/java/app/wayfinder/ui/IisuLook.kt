@@ -114,7 +114,7 @@ data class IisuLook(
         val ink = listOf(0xFF0A0C14, 0xFFFFFFFF).maxBy { c -> fills.minOf { TokenArgb.contrast(c, it) } }
         // the user's selection colours fill as they are; as an icon or a word, no fainter than reads (a pale pink on light cards)
         fun ink(target: Double) = Color(readable(TokenArgb.of(base.accent.toArgbInt()), under, text, target).toInt())
-        return base.copy(stops = stops().map { Color(it) }, accent = ink(3.0), inkOverride = ink(4.5), panelFill = fill, panelFillFocused = fill, panel = veil,
+        return base.copy(stops = stops().map { Color(it) }, wordStops = fills.map { Color(readable(it, under, text, 4.5).toInt()) }, accent = ink(3.0), inkOverride = ink(4.5), panelFill = fill, panelFillFocused = fill, panel = veil,
             textSecondary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 4.5, 0.82) }.toFloat()),
             textTertiary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 3.0, 0.58) }.toFloat()),
             onAccent = Color(ink.toInt()))

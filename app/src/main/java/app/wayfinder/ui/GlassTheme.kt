@@ -112,6 +112,8 @@ data class GlassColors(
     // iiSU fork: what is on or chosen is filled with these ([accentStops]): iiSU's own control gradient, or its user's
     // selection gradient ([IisuLook.stops])
     val stops: List<Color> = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), Color(IisuLook.ACCENT2)),
+    // iiSU fork: the same as words (iiSU's chosen category), each no fainter than reads
+    val wordStops: List<Color> = stops,
 )
 
 /** iiSU fork: the gradient of every accent fill: a tile that is on, a chosen option, a switch. */

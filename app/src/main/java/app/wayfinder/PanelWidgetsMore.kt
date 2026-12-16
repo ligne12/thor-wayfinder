@@ -5,6 +5,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.wayfinder.ui.selectedFill
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -344,8 +346,8 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     }
     val levels = PerfMode.ayn
     val fanNow = FanMode.values().firstOrNull { it.value == fan }?.label ?: FanMode.CUSTOM.label
-    ControlsShell {
-        if (size.h >= 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
+    if (size.h >= 2) ControlsShell {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
             PartRow("Performance") {
                 if (tuner != null) PartChip(PerfWords.tunerLine(tuner), null, false, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickPerf(perf) }
                 else for (m in levels) PartChip(m.label, null, m.value == perf, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickPerf(m.value) }
@@ -358,8 +360,11 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
                 for (on in listOf(false, true)) PartChip(PerfWords.hz(on), null, on == hz120, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickHz(on) }
             }
         }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
+    }
+    // iiSU fork: a row high, its parts are tiles of the panel like the others, not cards in a card
+    else Box(Modifier.fillMaxSize().then(inert(arranging))) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) {
             // Performance: its three levels; Fan: its value, A the next (never Off); Refresh rate: A switches
             if (tuner != null) PartChip("Performance", PerfWords.tunerLine(tuner), false, Modifier.weight(3f)) { pickPerf(perf) }
             else for (m in levels) PartChip(m.label, if (m.value == perf) "Performance" else null, m.value == perf, Modifier.weight(1f)) { pickPerf(m.value) }
@@ -381,20 +386,20 @@ private fun PartRow(title: String, choices: @Composable RowScope.() -> Unit) {
     }
 }
 
-/** One part a press acts on (a level, the fan, the refresh rate, a sound switch): its name, its value under it; [on] = washed
- *  with the accent, as an on tile; [dim] = it can't act now (its press says why). */
+/** One part a press acts on (a level, the fan, the refresh rate, a sound switch): its name, its value under it; [on] = filled
+ *  with the selection gradient, as an on tile; [dim] = it can't act now (its press says why). */
 @Composable
 private fun PartChip(label: String, value: String?, on: Boolean, modifier: Modifier, icon: ImageVector? = null, pkg: String? = null,
                      dim: Boolean = false, onClick: () -> Unit) {
     val g = LocalGlass.current
-    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxHeight(), radius = Radii.Row, strong = false,
-        well = if (on) g.accent.copy(alpha = WidgetDims.ON_WELL) else Color.Unspecified) {
-        Column(Modifier.fillMaxSize().alpha(if (dim) WidgetDims.DIM else 1f).padding(horizontal = 4.dp, vertical = 2.dp),
+    val ink = if (on) g.onAccent else g.textPrimary
+    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxHeight(), radius = Radii.Tile, strong = false, selected = on) {
+        Column(Modifier.fillMaxSize().then(if (on) Modifier.selectedFill(g, RoundedCornerShape(Radii.Tile)) else Modifier).alpha(if (dim) WidgetDims.DIM else 1f).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (icon != null) TileIcon(icon, pkg, if (on) g.accent else g.textSecondary, WidgetDims.CHIP_ICON.dp)
-            FitText(label, MaterialTheme.typography.labelMedium, g.textPrimary, align = TextAlign.Center)
+            if (icon != null) TileIcon(icon, pkg, if (on) ink else g.textSecondary, WidgetDims.CHIP_ICON.dp)
+            FitText(label, MaterialTheme.typography.labelMedium, ink, align = TextAlign.Center)
             if (value != null) FitText(value, MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) FontWeight.SemiBold else null),
-                g.textSecondary, align = TextAlign.Center)
+                if (on) ink else g.textSecondary, align = TextAlign.Center)
         }
     }
 }
@@ -483,8 +488,6 @@ internal object WidgetDims {
     const val PART_LABEL = 96
     /** Text shrinks to this much of its size to fit, then clips (the panel's readable floor, as the Details card). */
     const val FIT_FLOOR = 0.72f
-    /** An on part: the accent under its glass, as an on tile. */
-    const val ON_WELL = 0.14f
     /** A part that can't act now, dimmed as a dimmed tile. */
     const val DIM = 0.5f
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -417,7 +418,8 @@ private fun Modifier.gapBefore(gap: Dp): Modifier = layout { m, c ->
 val LocalHeaderPreview = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /**
- * dev build 17 (WP8): a popup's or sheet's header — Close / Back on the LEFT (with the hand's Back button), the title
+ * dev build 17 (WP8): a popup's or sheet's header — Back on the LEFT (with the hand's Back button; iiSU fork: Close is iiSU's X on
+ * the right), the title
  * (titleMedium semibold: popups must fit the bottom screen), what's on the right ([trailing]: Reset, Save), and an optional
  * line under it. [status] = a current value after the title, in the accent ("Now: …"): it takes the room left, the title
  * keeps its own; [fillTitle] false: the same without a status ([trailing] takes the room: a search field). [closeFocus]: only
@@ -431,7 +433,17 @@ fun ModalHeader(title: String, onClose: () -> Unit, modifier: Modifier = Modifie
                 trailing: @Composable RowScope.() -> Unit = {}) {
     val g = LocalGlass.current
     val titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-    val closeVisible = closeVisible && !LocalHeaderPreview.current   // b3za (Z5-S5)
+    // iiSU fork: closing is iiSU's X, at the right end, as the panel's; going back a step keeps its arrow on the left
+    val shown = closeVisible && !LocalHeaderPreview.current   // b3za (Z5-S5)
+    val atEnd = shown && closeLabel != "Back"
+    val closeVisible = shown && !atEnd
+    val own = trailing
+    val trailing: @Composable RowScope.() -> Unit = {
+        own()
+        if (atEnd) CompositionLocalProvider(LocalEntryFocus provides if (closeFocus != null) LocalEntryFocus.current else null) {
+            IisuRoundButton(Icons.Rounded.Close, closeLabel, onClose, closeFocus)
+        }
+    }
     // b3zd W11: the line its buttons ask for under the header ([LocalHeaderNote])
     val noteLine = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     androidx.compose.runtime.CompositionLocalProvider(LocalHeaderNote provides noteLine) {
