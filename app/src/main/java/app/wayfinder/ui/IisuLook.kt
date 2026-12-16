@@ -39,7 +39,7 @@ data class IisuLook(
             bg = tint(bg, 0.10),
             card = (tint(plain, 0.13) and 0x00FFFFFF) or (Math.round(opacity * 255) shl 24),
             text = if (dark) 0xFFF7F8FA.toInt() else 0xFF4E4A56.toInt(),
-            accent = selection().second, accent2 = ACCENT2,   // iiSU's selected text: the selection gradient's middle
+            accent = selection().second, accent2 = stops().last(),   // iiSU's selected text: the selection gradient's middle
             ring = selection().first,
             outline = true,   // iiSU draws its rim on every card and tile, whatever its glass outline setting (home only)
         )

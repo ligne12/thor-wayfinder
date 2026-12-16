@@ -29,6 +29,25 @@ class NotificationModelTest {
         assertEquals(items, NotificationModel.remove(items, "zz"))                  // not listed: unchanged
     }
 
+    @Test fun split_putsWhatOnlyRunsAfterTheRest() {
+        val call = n("call", 1, clearable = false).copy(actions = listOf(NotifAction("Hang up", 0)))   // ongoing, but to act on
+        val items = listOf(n("usb", 50, clearable = false), n("mail", 40), call)
+        val (news, running) = NotificationModel.split(items, own = "app.wayfinder")
+        assertEquals(listOf("mail", "call"), news.map { it.key }); assertEquals(listOf("usb"), running.map { it.key })
+    }
+
+    @Test fun split_leavesOutWayfindersOwnRunningNote() {
+        val own = n("own", 9, clearable = false).copy(pkg = "app.wayfinder")
+        val warning = n("warn", 8).copy(pkg = "app.wayfinder")
+        val (news, running) = NotificationModel.split(listOf(own, warning), own = "app.wayfinder")
+        assertEquals(listOf("warn"), news.map { it.key }); assertEquals(emptyList<String>(), running.map { it.key })
+    }
+
+    @Test fun title_isNotSaidTwice() {
+        assertEquals(null, NotificationModel.title("Wayfinder", "Wayfinder")); assertEquals(null, NotificationModel.title("wayfinder ", "Wayfinder"))
+        assertEquals("3 new updates", NotificationModel.title("3 new updates", "Play Store")); assertEquals(null, NotificationModel.title(null, "x"))
+    }
+
     @Test fun anyClearable_ignoresOngoing() {
         assertEquals(false, NotificationModel.anyClearable(listOf(n("a", 1, clearable = false))))
         assertEquals(true, NotificationModel.anyClearable(listOf(n("a", 1, clearable = false), n("b", 2))))

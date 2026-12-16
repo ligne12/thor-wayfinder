@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +62,10 @@ import app.wayfinder.ui.ButtonSize
 import app.wayfinder.ui.CappedFontScale
 import app.wayfinder.ui.GlassButton
 import app.wayfinder.ui.GlassTokens
+import app.wayfinder.ui.IisuLegend
 import app.wayfinder.ui.IisuToggleTile
+import app.wayfinder.ui.Radii
+import app.wayfinder.ui.scrollFade
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.ThorGlassTheme
 import app.wayfinder.ui.focusIndicator
@@ -67,7 +73,6 @@ import app.wayfinder.ui.glassSurface
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import app.wayfinder.ui.menuCard
 
 /**
  * iiSU fork: the notification center, opened by a pull down from the top ([NotificationGesture]) in place of Android's
@@ -201,9 +206,9 @@ object NotificationCenter {
                 .background(Color.Black.copy(alpha = 0.25f)).pointerInput(Unit) { detectTapGestures { close() } })
             // iiSU fork: the sheet comes down from the top, full width, as tall as its content up to 85 % of the screen
             Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.85f).graphicsLayer { translationY = -out * size.height }
-                .background(app.wayfinder.ui.menuPage(g), RoundedCornerShape(bottomStart = app.wayfinder.ui.Radii.Modal, bottomEnd = app.wayfinder.ui.Radii.Modal))
+                .background(app.wayfinder.ui.menuPage(g), RoundedCornerShape(bottomStart = Radii.Modal, bottomEnd = Radii.Modal))
                 .pointerInput(Unit) { detectTapGestures { } }   // a tap on the sheet itself stays there (the veil under it closes)
-                .padding(start = 20.dp, top = 36.dp, end = 20.dp, bottom = 20.dp)) {   // Thomas: the tiles looked stuck to the top
+                .padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 12.dp)) {
                 Sheet(ctx)
             }
         }
@@ -219,6 +224,9 @@ object NotificationCenter {
                 refresh = { ms -> main.postDelayed({ tick++ }, ms) })
         }
         val items = NotificationModel.visible(NotificationsListener.items)
+        val (news, running) = NotificationModel.split(items, ctx.packageName)
+        var unfolded by remember { mutableStateOf(false) }
+        val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         var pull by remember { mutableFloatStateOf(0f) }
         // iiSU fork: the tile whose options window is open (a long press) — out here: the grid's items come and go
         var optionsFor by remember { mutableStateOf<String?>(null) }
@@ -230,7 +238,9 @@ object NotificationCenter {
         }
         // iiSU fork: the cards in two columns, filled row by row (the newest top left); the handle under them says up closes
         Column {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f, fill = false),
+            Status(ctx, Modifier.fillMaxWidth().then(pullUp).padding(bottom = 12.dp))
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f, fill = false)
+                    .scrollFade(top = grid.canScrollBackward, bottom = grid.canScrollForward, size = 28.dp), grid,
                 verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth().then(pullUp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -241,13 +251,16 @@ object NotificationCenter {
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth().then(pullUp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        GlassButton(if (clearArmed) "Select again: clear all" else "Clear notifications", { NotificationsListener.clearAll() },
+                        Text("Notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
+                        if (news.isNotEmpty()) Text("${news.size}", color = g.textSecondary, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 8.dp))
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        GlassButton(if (clearArmed) "Select again: clear all" else "Clear notifications", { app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.clearAll() },
                             icon = Icons.Rounded.DeleteSweep, enabled = NotificationModel.anyClearable(items),
                             kind = if (clearArmed) app.wayfinder.ui.ButtonKind.DANGER else app.wayfinder.ui.ButtonKind.NORMAL)
                     }
                 }
-                if (items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                if (news.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(56.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
@@ -256,12 +269,58 @@ object NotificationCenter {
                         Text("No notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                items(items, key = { it.key }) { n -> Card(ctx, n) }
+                items(news, key = { it.key }) { n -> Card(ctx, n) }
+                if (running.isNotEmpty()) item(key = "running", span = { GridItemSpan(maxLineSpan) }) {
+                    Running(ctx, running, unfolded) { unfolded = !unfolded }
+                }
+                if (unfolded) items(running, key = { it.key }) { n -> Card(ctx, n) }
             }
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp).size(40.dp, 5.dp).clip(CircleShape)   // Thomas: not stuck to the last card
-                .background(g.textTertiary.copy(alpha = 0.5f)))
+            // the handle says up closes; the controller's keys beside it
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(40.dp)) {
+                Box(Modifier.align(Alignment.Center).size(40.dp, 5.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.5f)))
+                IisuLegend(listOfNotNull(ThorButton.A to "Open", (ThorButton.X to "Clear").takeIf { NotificationModel.anyClearable(news) },
+                    (ThorButton.SELECT to if (clearArmed) "Again: clear all" else "Clear all").takeIf { NotificationModel.anyClearable(news) },
+                    ThorButton.B to "Close"), Modifier.align(Alignment.CenterEnd), flush = false)
+            }
         }
         optionsFor?.let { tiles[it] }?.takeIf { it.options != null }?.let { TileOptionsSheet(it) { optionsFor = null } }
+    }
+
+    /** The time, the day and the battery: what the sheet covers of the screen under it (iiSU's own corner, Android's bar). */
+    @Composable
+    private fun Status(ctx: Context, modifier: Modifier) {
+        val g = LocalGlass.current
+        val now by androidx.compose.runtime.produceState(Triple("", "", "")) {
+            while (true) {
+                val t = System.currentTimeMillis()
+                val b = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                val level = b?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0) * 100 / it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) }
+                val charging = (b?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+                value = Triple(DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_TIME),
+                    DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR),
+                    listOfNotNull(level?.let { "$it %" }, "charging".takeIf { charging }).joinToString(" · "))
+                kotlinx.coroutines.delay(5_000)
+            }
+        }
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(now.first, color = g.textPrimary, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text(now.second, color = g.textSecondary, style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(now.third, color = g.textPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+    }
+
+    /** The apps that only say they run, in one line; a press shows or hides their cards. */
+    @Composable
+    private fun Running(ctx: Context, items: List<NotifItem>, open: Boolean, toggle: () -> Unit) {
+        val g = LocalGlass.current
+        app.wayfinder.ui.FocusableGlass(onClick = toggle, radius = Radii.Card, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (pkg in items.map { it.pkg }.distinct().take(4)) appOf(ctx, pkg).second?.let { Image(it, null, Modifier.size(24.dp).clip(CircleShape)) }
+                Text(if (items.size == 1) "${appOf(ctx, items[0].pkg).first} is running" else "${items.size} running in the background", color = g.textSecondary,
+                    style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide them" else "Show them", tint = g.textSecondary, modifier = Modifier.size(22.dp))
+            }
+        }
     }
 
     private fun nowWord(): String = android.content.res.Resources.getSystem().let { r ->
@@ -277,10 +336,12 @@ object NotificationCenter {
         val age = if (now - n.postTime < DateUtils.MINUTE_IN_MILLIS) nowWord()
             else DateUtils.getRelativeTimeSpanString(n.postTime, now, DateUtils.MINUTE_IN_MILLIS).toString()
         var slide by remember { mutableFloatStateOf(0f) }
-        val shape = RoundedCornerShape(20.dp)
+        val shape = RoundedCornerShape(Radii.Card)
         val gate = remember { app.wayfinder.ui.ReleaseGate() }
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
-        val open = { NotificationsListener.open(n.key); close() }
+        val feel = { f: app.wayfinder.ui.Haptics.Feel -> app.wayfinder.ui.Haptics.play(ctx, f) }
+        val open = { feel(app.wayfinder.ui.Haptics.Feel.MEDIUM); NotificationsListener.open(n.key); close() }
+        val dismiss = { feel(app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.dismiss(n.key) }
         Column(Modifier.fillMaxWidth()
             .graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 1f) }
             .focusIndicator(shape)
@@ -290,16 +351,16 @@ object NotificationCenter {
                     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && n.clearable) {
                         // the next card takes the focus first (else it restarted at the first tile)
                         if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
-                        NotificationsListener.dismiss(n.key)
+                        dismiss()
                     }
                     true
                 } else gate.onKey(e, open)
             }
-            .glassSurface(g, shape, well = g.surfaceModal)
+            .glassSurface(g, shape)
             .clickable { open() }
             .then(if (!n.clearable) Modifier else Modifier.pointerInput(n.key) {
                 // swiped aside past 30 % of its width: cleared (an ongoing one doesn't move)
-                detectHorizontalDragGestures(onDragEnd = { if (kotlin.math.abs(slide) > size.width * 0.3f) NotificationsListener.dismiss(n.key); slide = 0f },
+                detectHorizontalDragGestures(onDragEnd = { if (kotlin.math.abs(slide) > size.width * 0.3f) dismiss(); slide = 0f },
                     onDragCancel = { slide = 0f }) { change, dx -> change.consume(); slide += dx }
             })
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,7 +373,7 @@ object NotificationCenter {
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Text(age, color = g.textSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
-                    n.title?.let { Text(it, color = g.textPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    NotificationModel.title(n.title, appName)?.let { Text(it, color = g.textPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     n.text?.let { Text(it, color = g.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 }
             }

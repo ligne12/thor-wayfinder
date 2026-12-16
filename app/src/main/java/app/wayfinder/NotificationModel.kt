@@ -18,6 +18,16 @@ object NotificationModel {
         return items.filterNot { it.summary && it.group in withChildren }.sortedByDescending { it.postTime }
     }
 
+    /** What says something, then what only says that an app runs (ongoing, nothing to press on it: shown folded, after the rest).
+     *  Wayfinder's own such note ([own]) is left out: its center is open. */
+    fun split(items: List<NotifItem>, own: String): Pair<List<NotifItem>, List<NotifItem>> {
+        val (running, news) = items.partition { !it.clearable && it.actions.isEmpty() }
+        return news to running.filterNot { it.pkg == own }
+    }
+
+    /** The card's title; null when it is only the app's name again. */
+    fun title(title: String?, app: String): String? = title?.takeUnless { it.trim().equals(app.trim(), ignoreCase = true) }
+
     /** A notification posted (or updated): it replaces the one with its key in place, else it is added. */
     fun upsert(items: List<NotifItem>, item: NotifItem): List<NotifItem> =
         if (items.any { it.key == item.key }) items.map { if (it.key == item.key) item else it } else items + item

@@ -163,6 +163,23 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
     }
 }
 
+/**
+ * iiSU fork: iiSU's legend, what the controller's buttons do here: a half capsule on the screen's right edge, near the bottom
+ * ([flush]), or a whole one inside a sheet. Only while a controller drives (a touch has the buttons themselves). Each key as the
+ * hand's own badge.
+ */
+@Composable
+fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Modifier = Modifier, flush: Boolean = true) {
+    if (InputMode.lastWasTouch) return
+    val g = LocalGlass.current
+    val shape = if (flush) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) else CapsuleShape
+    Row(modifier.height(40.dp).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for ((key, does) in keys) GlyphText("${app.wayfinder.Say.keyMenu(key)} ${tr(does)}", color = g.textPrimary,
+            style = MaterialTheme.typography.labelLarge, maxLines = 1, translated = true)
+    }
+}
+
 /** iiSU fork: a section's title, as "Launch Behavior" in iiSU's settings — icon, name, then a hairline to the edge. */
 @Composable
 fun IisuSectionTitle(icon: ImageVector, title: String, modifier: Modifier = Modifier) {

@@ -686,6 +686,6 @@ internal fun IisuSwitch(checked: Boolean) {
             listOf(g.textTertiary.copy(alpha = 0.22f), g.textTertiary.copy(alpha = 0.22f))), CapsuleShape)) {
         androidx.compose.foundation.layout.Box(Modifier.padding(3.dp).offset(x = 22.dp * at).size(24.dp)
             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
-            .border(1.dp, g.accent2.copy(alpha = 0.25f * at), androidx.compose.foundation.shape.CircleShape))
+            .border(1.dp, Color.Black.copy(alpha = 0.16f * at), androidx.compose.foundation.shape.CircleShape))   // it shows on a pale gradient too
     }
 }

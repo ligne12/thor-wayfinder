@@ -53,7 +53,8 @@ class IisuLookTest {
         val c = look.colours(dark = false)
         assertEquals(0xFF699CA1.toInt(), c.ring)
         assertEquals(look.selection().second, c.accent)
-        assertEquals(IisuLook.ACCENT2, c.accent2)
+        assertEquals(look.selection().third, c.accent2)
+        assertEquals(IisuLook.ACCENT2, IisuLook().colours(dark = false).accent2)
         assertEquals(IisuLook.BRAND_CYAN, IisuLook().colours(dark = true).ring)
     }
 
