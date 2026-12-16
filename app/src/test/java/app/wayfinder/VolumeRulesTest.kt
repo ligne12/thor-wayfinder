@@ -18,16 +18,6 @@ class VolumeRulesTest {
         assertEquals(VolumeRules.Speaker.HIGH, VolumeRules.speaker(8, 15))
     }
 
-    @Test fun nextRingerMode_cyclesNormalVibrateSilent() {
-        assertEquals(VIBRATE, VolumeRules.nextRingerMode(NORMAL, dndAccess = true))
-        assertEquals(SILENT, VolumeRules.nextRingerMode(VIBRATE, dndAccess = true))
-        assertEquals(NORMAL, VolumeRules.nextRingerMode(SILENT, dndAccess = true))
-    }
-
-    @Test fun nextRingerMode_withoutDnd_skipsSilent() {
-        assertEquals(NORMAL, VolumeRules.nextRingerMode(VIBRATE, dndAccess = false))
-    }
-
     @Test fun direction_volumeKeysOnly() {
         assertEquals(1, VolumeRules.direction(24)); assertEquals(-1, VolumeRules.direction(25)); assertEquals(0, VolumeRules.direction(96))
     }

@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 /*
  * iiSU fork: the quick panel's brightness and volume as gauges (Thomas: the sliders of 1.5 were left 62 dp of a 250 dp card).
  * A card is one gauge, for both screens; its window ([GaugeSheet]: the arrow, a long press, A held) has one for both and one a
- * screen, with a button a step down and up. The pages' sliders (LevelControls.kt) are iiSU's settings sliders, unchanged.
+ * screen, with a button a step down and up; the volume bar's side panel has the same ([VolumeBar]). The pages' sliders (LevelControls.kt) are iiSU's settings sliders, unchanged.
  */
 
 /** One level: for both screens, the top or the bottom one. [pos] null: not read yet. */
@@ -133,7 +133,7 @@ private fun GaugeSheet(levels: LevelSet, back: FocusRequester, close: () -> Unit
 }
 
 @Composable
-private fun GaugeLine(l: Level, height: Dp) {
+internal fun GaugeLine(l: Level, height: Dp) {
     val move = { dir: Int -> l.pos?.let { l.set(GaugeRules.stepped(it, l.step, dir)) }; Unit }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         IisuRoundButton(Icons.Rounded.Remove, "${l.name}: lower", { move(-1) }, size = 40.dp)

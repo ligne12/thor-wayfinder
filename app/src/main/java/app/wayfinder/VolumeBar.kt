@@ -4,30 +4,25 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.media.AudioManager
 import android.view.KeyEvent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,33 +32,30 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.wayfinder.ui.CapsuleShape
 import app.wayfinder.ui.GlassTokens
+import app.wayfinder.ui.Haptics
+import app.wayfinder.ui.IisuRoundButton
+import app.wayfinder.ui.IisuToggleTile
+import app.wayfinder.ui.LevelGauge
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.Radii
+import app.wayfinder.ui.RowGroups
 import app.wayfinder.ui.ThorGlassTheme
-import app.wayfinder.ui.accentStops
 import app.wayfinder.ui.glassSurface
-import app.wayfinder.ui.iisuSlider
 import app.wayfinder.ui.menuCard
 
 /**
  * iiSU fork: the volume bar. The volume keys set the media volume themselves (no FLAG_SHOW_UI: Android's bar stays away)
- * and this one shows instead, on the controller's screen, at the right edge where Android's was: the ringer mode, the
- * volume track (tap or drag it), the speaker and the level, and "…" which widens it into a sound side panel (ringer mode
- * and the volume of both screens, top, bottom). It is drawn as iiSU's menus are: a solid card, its 20 dp corners, its
- * slider colour. It goes 1.5 s after the last press or touch (4 s when widened), and at once on a touch outside it (the
+ * and this one shows instead, on the controller's screen, at the right edge where Android's was: one of the panel's gauges,
+ * standing (drag it, or tap above or under its level), and "…" which opens a sound side panel (ringer mode and the volume of both
+ * screens, top, bottom). It goes 1.5 s after the last press or touch (4 s when widened), and at once on a touch outside it (the
  * touch still goes to the game). Touch only, as Android's: the controller stays with the game.
  */
 object VolumeBar {
     private const val HIDE_MS = 1500L
     private const val HIDE_WIDE_MS = 4000L
+    private const val IN_MS = 120L
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var view: android.view.View? = null
     private var wm: android.view.WindowManager? = null
@@ -72,6 +64,8 @@ object VolumeBar {
     private var level by mutableIntStateOf(0)
     private var max by mutableIntStateOf(15)
     private var ringer by mutableIntStateOf(AudioManager.RINGER_MODE_NORMAL)
+    /** Headphones or Bluetooth (the level is each one's own); null: the speakers. */
+    private var out by androidx.compose.runtime.mutableStateOf<HeadphoneEq.Out?>(null)
     private var wide by androidx.compose.runtime.mutableStateOf(false)
     private val hide = Runnable { fadeOut() }
     private val keys = VolumeRules.Keys()
@@ -116,6 +110,9 @@ object VolumeBar {
     /** Media volume one step [direction] (ADJUST_RAISE / ADJUST_LOWER), then the bar on [display] (Android's if it can't show). */
     fun adjust(ctx: Context, direction: Int, display: Int) {
         val audio = ctx.getSystemService(AudioManager::class.java)
+        // already at its end: the press is felt, there is nothing more to see
+        val at = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (at == (if (direction > 0) audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) else 0)) Haptics.play(ctx, Haptics.Feel.HEAVY)
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, WARNINGS)
         // posted: the key filter answers at once (Android waits 500 ms for it at most, then applies the key itself)
         main.post {
@@ -141,10 +138,12 @@ object VolumeBar {
         max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         level = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         ringer = audio.ringerMode
+        out = HeadphoneEq.now(ctx)
     }
 
     private fun bump() {
-        main.removeCallbacks(hide); view?.animate()?.cancel(); view?.alpha = 1f
+        main.removeCallbacks(hide)
+        view?.let { if (it.alpha < 1f || it.translationX != 0f) it.animate().alpha(1f).translationX(0f).setDuration(IN_MS).withEndAction(null).start() }
         main.postDelayed(hide, if (wide) HIDE_WIDE_MS else HIDE_MS)
     }
 
@@ -173,12 +172,6 @@ object VolumeBar {
             setContent {
                 ThorGlassTheme(dark = GlassTokens.isDark(ctx)) { app.wayfinder.ui.CappedFontScale {
                     Bar(
-                        onRinger = {
-                            val audio = ctx.getSystemService(AudioManager::class.java)
-                            val dnd = ctx.getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted ||
-                                PServiceBridge.isAvailable()   // cached by the look's read when the bar opened
-                            setRinger(ctx, VolumeRules.nextRingerMode(audio.ringerMode, dnd))
-                        },
                         onLevel = { v ->
                             ctx.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, v, WARNINGS)
                             read(ctx)
@@ -204,6 +197,8 @@ object VolumeBar {
         return try {
             wm.addView(root, lp)
             view = root; this.wm = wm; this.owner = owner; shownOn = display
+            // it comes from its edge; at once when iiSU's own slides are off
+            if (app.wayfinder.ui.IisuLookSource.current.pageSlides != false) { root.alpha = 0f; root.translationX = lp.x.toFloat() }
             bump()
             true
         } catch (t: Throwable) {
@@ -229,88 +224,57 @@ object VolumeBar {
             .apply { isDaemon = true; name = "dnd-access" }.start()
     }
 
+    /** The bar: one gauge standing at the screen's edge, as the panel's: its number at the head, where the sound goes at the foot;
+     *  "…" under it opens the side panel. */
     @Composable
-    private fun Bar(onRinger: () -> Unit, onLevel: (Int) -> Unit, onRingerMode: (Int) -> Unit, onMore: () -> Unit) {
+    private fun Bar(onLevel: (Int) -> Unit, onRingerMode: (Int) -> Unit, onMore: () -> Unit) {
         val g = LocalGlass.current
-        // iiSU's menus: a solid card (no home-tile veil: it would vanish over a game), 20 dp corners
-        val card = RoundedCornerShape(Radii.Modal)
-        if (wide) { Wide(card, onRingerMode); return }
-        Column(Modifier.padding(8.dp).width(68.dp).glassSurface(g, card, well = menuCard(g)).padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(44.dp).glassSurface(g, androidx.compose.foundation.shape.CircleShape, well = g.surfaceModal)
-                .clickable(onClick = onRinger).semantics { contentDescription = "Ringer: ${ringerName(ringer)}" },
-                contentAlignment = Alignment.Center) {
-                Icon(ringerIcon(ringer), null, tint = g.textPrimary, modifier = Modifier.size(22.dp))
-            }
+        if (wide) { Wide(onRingerMode); return }
+        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val pct = VolumeRules.percent(level, max)
-            // the track: iiSU's slider colour, filled from the bottom; a tap or a drag sets the level where the finger is
-            Box(Modifier.width(40.dp).height(170.dp)
-                .semantics { contentDescription = "Volume $pct %" }
-                .pointerInput(max) {
-                    fun at(y: Float) = Math.round((1f - (y / size.height).coerceIn(0f, 1f)) * max)
-                    detectTapGestures { onLevel(at(it.y)) }
-                }
-                .pointerInput(max) {
-                    fun at(y: Float) = Math.round((1f - (y / size.height).coerceIn(0f, 1f)) * max)
-                    detectVerticalDragGestures { change, _ -> onLevel(at(change.position.y)) }
-                }, contentAlignment = Alignment.BottomCenter) {
-                // iiSU's slider, standing: filled from the bottom, a dot per step, the bar thumb across
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                    iisuSlider(if (max > 0) level / max.toFloat() else 0f, max + 1, g.dark, 0f, size.height, vertical = true)
-                }
+            LevelGauge(if (max > 0) level / max.toFloat() else null, "Volume $pct %", Modifier.size(BAR_W.dp, BAR_H.dp), 1f / max.coerceAtLeast(1),
+                radius = (BAR_W / 2).dp, vertical = true, onChange = { onLevel(Math.round(it * max)) }) { ink ->
+                Text("$pct", Modifier.align(Alignment.TopCenter).padding(top = 14.dp), color = ink, style = MaterialTheme.typography.titleMedium)
+                Icon(outIcon(), null, tint = ink, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).size(22.dp))
             }
-            Icon(when (VolumeRules.speaker(level, max)) {
-                VolumeRules.Speaker.OFF -> Icons.Rounded.VolumeOff
-                VolumeRules.Speaker.LOW -> Icons.Rounded.VolumeDown
-                VolumeRules.Speaker.HIGH -> Icons.Rounded.VolumeUp
-            }, null, tint = g.textPrimary, modifier = Modifier.size(22.dp))
-            Text("$pct", color = g.textPrimary, style = MaterialTheme.typography.labelLarge)
-            Icon(Icons.Rounded.MoreHoriz, "More sound", tint = g.textSecondary,
-                modifier = Modifier.size(36.dp).clip(CapsuleShape).clickable(onClick = onMore).padding(6.dp))
+            IisuRoundButton(Icons.Rounded.MoreHoriz, "More sound", onMore, size = 44.dp)
         }
     }
 
-    /** "…": the bar widened into a sound side panel at the same edge — the ringer mode and the volume of each screen. */
+    private fun outIcon() = when {
+        level <= 0 -> Icons.AutoMirrored.Rounded.VolumeOff
+        out == HeadphoneEq.Out.BT -> Icons.Rounded.Bluetooth
+        out != null -> Icons.Rounded.Headphones
+        VolumeRules.speaker(level, max) == VolumeRules.Speaker.LOW -> Icons.AutoMirrored.Rounded.VolumeDown
+        else -> Icons.AutoMirrored.Rounded.VolumeUp
+    }
+
+    /** "…": the sound side panel at the same edge: the ringer, one choice of three in one card, then each level's gauge. */
     @Composable
-    private fun Wide(card: RoundedCornerShape, onRingerMode: (Int) -> Unit) {
+    private fun Wide(onRingerMode: (Int) -> Unit) {
         val g = LocalGlass.current
-        Column(Modifier.padding(8.dp).width(360.dp).glassSurface(g, card, well = menuCard(g)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Sound", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
-            // the ringer mode: three tiles, icon and word; the chosen one in the selection gradient (no tick mark)
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (m in listOf(AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_SILENT))
-                    app.wayfinder.ui.IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f),
-                        description = "Ringer: ${ringerName(m)}") { onRingerMode(m) }
+        Column(Modifier.padding(8.dp).width(360.dp).glassSurface(g, RoundedCornerShape(Radii.Modal), well = menuCard(g)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sound", Modifier.weight(1f).padding(start = 4.dp), color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
+                IisuRoundButton(Icons.Rounded.Close, "Close", { fadeOut() })
             }
-            // the volumes, in iiSU's slider: flat fill, a bar for a thumb, big enough for a finger
-            var top by androidx.compose.runtime.remember { mutableIntStateOf(LinkedVolume.top()) }
-            var bottom by androidx.compose.runtime.remember { mutableIntStateOf(LinkedVolume.bottom()) }
-            val changed = LinkedVolume.changes.intValue
-            androidx.compose.runtime.LaunchedEffect(changed) { top = LinkedVolume.top(); bottom = LinkedVolume.bottom() }
-            BigSlider("Both screens", top) { t -> LinkedVolume.setBoth(t); top = t; bottom = (t + LinkedVolume.offset).coerceIn(0, 15) }
-            BigSlider("Top screen", top) { t -> LinkedVolume.setTopOnly(t); top = t }
-            BigSlider("Bottom screen", bottom) { b -> LinkedVolume.setBottomOnly(b); bottom = b }
+            val modes = listOf(AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_SILENT)
+            Row(Modifier.fillMaxWidth().glassSurface(g, RoundedCornerShape(22.dp))) {
+                modes.forEachIndexed { i, m ->
+                    IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f), height = 44.dp, description = "Ringer: ${ringerName(m)}",
+                        radius = 22.dp, place = RowGroups.Place(first = i == 0, last = i == modes.lastIndex)) { onRingerMode(m) }
+                }
+            }
+            val levels = volumeLevels()
+            GaugeLine(levels.both, 52.dp)
+            for (l in levels.each) GaugeLine(l, 44.dp)
         }
     }
 
-    /** A volume in iiSU's slider, sized for a finger: its name and value above. */
-    @Composable
-    private fun BigSlider(label: String, value: Int, onChange: (Int) -> Unit) {
-        val g = LocalGlass.current
-        val steps = 15
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth()) {
-                Text(label, color = g.textPrimary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text(volumeText(value), color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            }
-            // iiSU's slider (GlassSlider draws it): its dots, the bar thumb, ◂ ▸ to step
-            app.wayfinder.ui.GlassSlider(value.coerceIn(0, steps) / steps.toFloat(),
-                Modifier.semantics { contentDescription = "$label: ${volumeText(value)}" }, step = 1f / steps, height = 44.dp) { v ->
-                onChange(Math.round(v * steps)); bump()
-            }
-        }
-    }
+    /** The standing gauge (dp): a finger wide, and no more of the game behind it than that. */
+    private const val BAR_W = 56
+    private const val BAR_H = 192
 
     private fun ringerLabel(mode: Int) = when (mode) {
         AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"; AudioManager.RINGER_MODE_SILENT -> "Silent"; else -> "Ring"

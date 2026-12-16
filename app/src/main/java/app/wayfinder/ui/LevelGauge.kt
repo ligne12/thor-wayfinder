@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,6 +31,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,11 +62,11 @@ internal val GAUGE_MORE = 48.dp
  * thumb: the fill's edge is the value. [content] is drawn twice, in the theme's ink and dark over the fill.
  * Touch: a drag moves it by as much as the finger goes (a finger put down never makes a volume jump); [onMore] (null: none) on a
  * long press, or a tap on its right end. Controller: as [GlassSlider] — in the quick panel A first, then ←/→ —, A held: [onMore].
- * [value] null: not known yet, empty and inert.
+ * [value] null: not known yet, empty and inert. [vertical]: standing, filled from its foot; a tap above or under the level moves it a step.
  */
 @Composable
 fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier, step: Float = 0.05f, radius: Dp = Radii.Card,
-               focusRequester: FocusRequester? = null, onMore: (() -> Unit)? = null, moreLabel: String? = null,
+               focusRequester: FocusRequester? = null, onMore: (() -> Unit)? = null, moreLabel: String? = null, vertical: Boolean = false,
                onChange: (Float) -> Unit, content: @Composable BoxScope.(ink: Color) -> Unit) {
     val g = LocalGlass.current
     val shape = RoundedCornerShape(radius)
@@ -132,16 +135,21 @@ fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier
         .pointerInput(Unit) {
             detectTapGestures(onLongPress = { mem?.last = req; more?.invoke() }) {
                 mem?.last = req
-                if (it.x > size.width - GAUGE_MORE.toPx()) more?.invoke()
+                val v = now
+                if (!vertical) { if (it.x > size.width - GAUGE_MORE.toPx()) more?.invoke() }
+                else if (v != null) change(GaugeRules.stepped(v, step, if (1f - it.y / size.height > v) 1 else -1))
             }
         }
-        // sideways only: a vertical swipe that starts on it stays the page's
-        .pointerInput(Unit) {
-            detectHorizontalDragGestures(onDragStart = { drag = now }, onDragEnd = { drag = null }, onDragCancel = { drag = null }) { c, dx ->
-                val from = drag ?: return@detectHorizontalDragGestures
+        // along it only: a swipe across that starts on it stays the page's
+        .pointerInput(vertical) {
+            val start = { _: Offset -> drag = now }; val end = { drag = null }
+            fun moved(c: PointerInputChange, by: Float, of: Int) {
+                val from = drag ?: return
                 c.consume()
-                GaugeRules.dragged(from, dx, size.width.toFloat()).let { drag = it; change(it) }
+                GaugeRules.dragged(from, by, of.toFloat()).let { drag = it; change(it) }
             }
+            if (vertical) detectVerticalDragGestures(start, end, end) { c, dy -> moved(c, -dy, size.height) }
+            else detectHorizontalDragGestures(start, end, end) { c, dx -> moved(c, dx, size.width) }
         }
         .semantics {
             contentDescription = description
@@ -152,7 +160,7 @@ fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier
     ) {
         Box(Modifier.matchParentSize().clearAndSetSemantics { }) { content(g.textPrimary) }
         Box(Modifier.matchParentSize().clip(shape).clearAndSetSemantics { }.drawWithContent {
-            clipRect(right = size.width * shown) { drawRect(FILL); this@drawWithContent.drawContent() }
+            clipRect(top = if (vertical) size.height * (1f - shown) else 0f, right = if (vertical) size.width else size.width * shown) { drawRect(FILL); this@drawWithContent.drawContent() }
         }) { content(FILL_INK) }
     }
 }

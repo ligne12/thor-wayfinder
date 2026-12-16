@@ -2,10 +2,8 @@ package app.wayfinder
 
 /** iiSU fork: the volume bar's rules ([VolumeBar]), pure so they are tested off the device. */
 object VolumeRules {
-    // AudioManager.RINGER_MODE_SILENT / VIBRATE / NORMAL
+    // AudioManager.RINGER_MODE_SILENT
     private const val SILENT = 0
-    private const val VIBRATE = 1
-    private const val NORMAL = 2
 
     fun percent(level: Int, max: Int): Int = if (max <= 0) 0 else Math.round(100f * level.coerceIn(0, max) / max)
 
@@ -14,13 +12,6 @@ object VolumeRules {
         level <= 0 || max <= 0 -> Speaker.OFF
         level * 2 < max -> Speaker.LOW
         else -> Speaker.HIGH
-    }
-
-    /** Android's order: ring, vibrate, silent. Silent needs Do Not Disturb access; without it, ring and vibrate only. */
-    fun nextRingerMode(mode: Int, dndAccess: Boolean): Int = when (mode) {
-        NORMAL -> VIBRATE
-        VIBRATE -> if (dndAccess) SILENT else NORMAL
-        else -> NORMAL
     }
 
     /** Android 13 lets an app into or out of Silent only with Do Not Disturb access (it toggles DND). */
