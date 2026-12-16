@@ -38,7 +38,7 @@ object RecentsModel {
     /** The memory in use, in GB (10^9 bytes, as the Thor's 16). */
     class Ram(val used: Float, val total: Float) {
         val share: Float get() = if (total > 0) (used / total).coerceIn(0f, 1f) else 0f
-        fun text(): String = String.format(java.util.Locale.ROOT, "%.1f of %.0f GB", used, total)
+        fun text(): String = String.format("%.1f of %.0f GB", used, total)
     }
 
     /** From /proc/meminfo: what is in use is what Android could not take back at once (MemAvailable), the same here, in the
@@ -54,12 +54,12 @@ object RecentsModel {
     fun memory(out: String?): Map<String, Int> = if (out?.startsWith("OK") != true) emptyMap()
         else out.split(' ').drop(1).mapNotNull { f -> f.substringAfter('=', "").toIntOrNull()?.let { f.substringBefore('=') to it } }.toMap()
 
-    fun sizeText(mb: Int): String = if (mb < 1000) "$mb MB" else String.format(java.util.Locale.ROOT, "%.1f GB", mb / 1000f)
+    fun sizeText(mb: Int): String = if (mb < 1000) "$mb MB" else String.format("%.1f GB", mb / 1000f)
 
     /** Said once the apps cleared are really gone: "DroidDeck closed · 2.9 GB freed". */
     fun cleared(names: List<String>, freedGb: Float): String =
         (names.singleOrNull() ?: "${names.size} apps") + " closed" +
-            if (freedGb < 0.1f) "" else String.format(java.util.Locale.ROOT, " · %.1f GB freed", freedGb)
+            if (freedGb < 0.1f) "" else String.format(" · %.1f GB freed", freedGb)
 
     /** What "Clear all" keeps: the locked apps, every app seen on the other screen, and [always] (the homes, Wayfinder). */
     fun clearKeep(locked: Set<String>, otherScreenApps: Collection<String>, always: Set<String>): Set<String> =

@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RecentsModelTest {
+    /** The app writes numbers the device's way: the same one on every build machine. */
+    @org.junit.Before fun numbers() = java.util.Locale.setDefault(java.util.Locale.US)
+
     @Test fun parse_keepsStandardAndUnknownTasks() {
         val t = RecentsModel.parse(listOf(
             "1201\tcom.android.chrome\t4\t971314107\t1",
