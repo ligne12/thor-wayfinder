@@ -370,6 +370,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.iisuSlider(value: Float?, p
     val gap = 6.dp.toPx(); val inner = 2.dp.toPx(); val outer = track / 2
     val k0 = (across - track) / 2; val k1 = k0 + track
     val fill = Color(IisuLook.SLIDER); val rest = if (dark) Color(0xFFE1E1E1) else Color(0xFFFCFEFE)
+    val rim = Color.Black.copy(alpha = 0.16f)     // on light the empty track and the thumb are white on a white card
     // along the axis → the canvas: left to right, or bottom to top
     fun rect(a0: Float, a1: Float, c0: Float, c1: Float) =
         if (!vertical) androidx.compose.ui.geometry.Rect(a0, c0, a1, c1) else androidx.compose.ui.geometry.Rect(c0, size.height - a1, c1, size.height - a0)
@@ -380,7 +381,9 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.iisuSlider(value: Float?, p
         val r = rect(a0, a1, k0, k1)
         val rr = if (!vertical) androidx.compose.ui.geometry.RoundRect(r, topLeft = s, topRight = e, bottomRight = e, bottomLeft = s)
                  else androidx.compose.ui.geometry.RoundRect(r, topLeft = e, topRight = e, bottomRight = s, bottomLeft = s)
-        drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(rr) }, color)
+        val path = androidx.compose.ui.graphics.Path().apply { addRoundRect(rr) }
+        drawPath(path, color)
+        if (color == rest && !dark) drawPath(path, rim, style = Stroke(1.dp.toPx()))
     }
     if (value == null) { seg(from, to, outer, outer, rest); return }
     val len = to - from
@@ -399,6 +402,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.iisuSlider(value: Float?, p
     }
     val t = rect(c - thumbW / 2, c + thumbW / 2, (across - thumbL) / 2, (across + thumbL) / 2)
     drawRoundRect(Color.White, t.topLeft, t.size, androidx.compose.ui.geometry.CornerRadius(thumbW / 2))
+    if (!dark) drawRoundRect(rim, t.topLeft, t.size, androidx.compose.ui.geometry.CornerRadius(thumbW / 2), style = Stroke(1.dp.toPx()))
 }
 
 /**

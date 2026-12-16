@@ -91,10 +91,12 @@ data class IisuLook(
      *  iiSU's own controls. */
     fun stops(): List<Int> = if (customGradient == true) selection().toList() else listOf(SKY, ACCENT, ACCENT2)
 
-    /** [c] moved toward [text] until it reads at [target] : 1 on each of [under]. */
-    private fun readable(c: Long, under: List<Long>, text: Long, target: Double): Long {
-        for (i in 0..20) TokenArgb.mix(c, text, i / 20.0).let { m -> if (under.all { TokenArgb.contrast(m, it) >= target }) return m }
-        return text or 0xFF000000
+    /** [c] darkened (lightened on [dark]) until it reads at [target] : 1 on each of [under]: its hue stays — moved toward the
+     *  text's grey, the chosen part's name read as the others'. */
+    private fun readable(c: Long, under: List<Long>, dark: Boolean, target: Double): Long {
+        val end = if (dark) 0xFFFFFFFF else 0xFF000000
+        for (i in 0..20) TokenArgb.mix(c, end, i / 20.0).let { m -> if (under.all { TokenArgb.contrast(m, it) >= target }) return m }
+        return end
     }
 
     /**
@@ -113,8 +115,8 @@ data class IisuLook(
         val fills = stops().map { TokenArgb.of(it) }
         val ink = listOf(0xFF0A0C14, 0xFFFFFFFF).maxBy { c -> fills.minOf { TokenArgb.contrast(c, it) } }
         // the user's selection colours fill as they are; as an icon or a word, no fainter than reads (a pale pink on light cards)
-        fun ink(target: Double) = Color(readable(TokenArgb.of(base.accent.toArgbInt()), under, text, target).toInt())
-        return base.copy(stops = stops().map { Color(it) }, wordStops = fills.map { Color(readable(it, under, text, 4.5).toInt()) }, accent = ink(3.0), inkOverride = ink(4.5), panelFill = fill, panelFillFocused = fill, panel = veil,
+        fun ink(target: Double) = Color(readable(TokenArgb.of(base.accent.toArgbInt()), under, dark, target).toInt())
+        return base.copy(stops = stops().map { Color(it) }, wordStops = fills.map { Color(readable(it, under, dark, 4.5).toInt()) }, accent = ink(3.0), inkOverride = ink(4.5), panelFill = fill, panelFillFocused = fill, panel = veil,
             textSecondary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 4.5, 0.82) }.toFloat()),
             textTertiary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 3.0, 0.58) }.toFloat()),
             onAccent = Color(ink.toInt()))
