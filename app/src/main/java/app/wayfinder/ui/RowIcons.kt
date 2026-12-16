@@ -70,8 +70,12 @@ internal object RowIcons {
         "Accessibility service" to Icons.Rounded.AccessibilityNew, "Clear the Guide's site data" to Icons.Rounded.CleaningServices,
         "Remove the offline copies" to Icons.Rounded.DeleteSweep, "Automatic backups" to Icons.Rounded.CloudSync,
         // a game's page
-        "Wayfinder combos" to Icons.Rounded.Link, "When the app moves" to Icons.Rounded.SwapVert, "Back button" to Icons.AutoMirrored.Rounded.Undo,
-        "Player 1" to Icons.Rounded.Person, "Game controls in this app" to Icons.Rounded.Tune, "Controller when the app moves" to Icons.Rounded.SportsEsports,
+        "When the app moves" to Icons.Rounded.Autorenew, "Back button" to Icons.AutoMirrored.Rounded.Undo,
+        "Player 1" to Icons.Rounded.Person, "Controller when it moves" to Icons.Rounded.SwapVert, "Performance" to Icons.Rounded.Speed, "Power" to Icons.Rounded.Bolt, "Fan" to Icons.Rounded.Air, "Refresh rate" to Icons.Rounded.Autorenew,
+        "Bottom screen" to Icons.Rounded.ViewAgenda, "Colours and brightness" to Icons.Rounded.Palette,
+        "Layout" to Icons.Rounded.SportsEsports, "Edit its combos" to Icons.Rounded.Edit, "Open the guide" to Icons.AutoMirrored.Rounded.OpenInNew,
+        "Shift button" to Icons.Rounded.Layers, "Presets" to Icons.Rounded.AutoFixHigh, "Share these controls" to Icons.Rounded.Share,
+        "Bring back its earlier controls" to Icons.Rounded.SettingsBackupRestore,
         "Bring back" to Icons.Rounded.SettingsBackupRestore, "Gyro" to Icons.Rounded.ScreenRotation,
     ) }
 }

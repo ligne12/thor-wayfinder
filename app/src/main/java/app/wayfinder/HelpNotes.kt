@@ -43,7 +43,7 @@ internal object HelpNotes {
         "features:deck" to "Keyboard & mouse, and Mouse mode where it can't open: its two clicks and its stick-click hold",
         // 1.5-beta4 (GitHub D#158): Korean joins Japanese and Chinese; its seven Shift letters count as seven words
         // 1.5-beta4 (b4l, 2026-12-04): the button under the drawing says where it goes ("Lights and more")
-        "gc:page" to "the page's whole walk: the drawing, reset, controllers, Change a button and the button to the settings below",
+        "gc:page" to "the page's whole walk: the drawing, reset, its two pages, the controllers and Find a button",
         "keyboard:languages" to "three typing engines, each with its own keys, and which installs get them by default",
         "sleep:lid" to "the guard, its heat check, its default and the magnetic cable exception",   // 1.5-beta3 (GitHub D#149)
         // 1.5 (GitHub #159, 2026-12-06b): one sentence for AYN's bottom screen off undone as it comes on (device pass W1)

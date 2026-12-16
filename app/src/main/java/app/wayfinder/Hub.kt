@@ -930,7 +930,7 @@ fun navTarget(card: NavCard, page: String? = null, again: Boolean = false): Stri
     if (again || app.wayfinder.ui.ReturnFocus.shown != to) {
         NavTarget.expand = card.id.takeIf { card.inMore }
         // b3za: a Game controls card has no row of its own on the page: the return opens it on Game controls' drawing
-        app.wayfinder.ui.ReturnFocus.pending = if (GamePageRules.controlsLink(card.id, page) != null) GamePageRules.CONTROLS_LANDING else card.id
+        app.wayfinder.ui.ReturnFocus.pending = if (GamePageRules.controlsLink(card.id, page) != null && card.id !in GamePageRules.SETTINGS_ROWS) GamePageRules.CONTROLS_LANDING else card.id
     }
     if (BuildConfig.DEBUG) android.util.Log.d("ThorNav", "goTo ${card.id}")     // device test S14
     return to

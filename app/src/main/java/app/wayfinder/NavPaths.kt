@@ -220,21 +220,21 @@ object NavCards {
     /** A connected controller's Back and AYN button (theme G's row on its page). 1.5-beta2 (GitHub #137): its Home too. */
     val PAD_SPARES = NavCard("pad:spares", NavPages.CONTROLLER_PAGE, "Home, Back and AYN buttons")
     // ── a game's page: its app's own settings, and Game controls' popups ──
-    val APP_COMBOS = NavCard("game:combos", NavPages.GAME, "Wayfinder combos")
+    val APP_COMBOS = NavCard("game:combos", NavPages.GAME, "Combos")
     val APP_LIGHTS = NavCard("game:lights", NavPages.GAME, "Stick lights")
     // 1.5-beta3 (F5): an app's two rare settings, in its page's More options (per-app values unchanged)
-    // b3zb (gc_words 1.10 and 3d): "When the app moves", paired with Game settings' [GC_MOVE]
+    // b3zb (gc_words 1.10 and 3d): "When the app moves", paired with [GC_MOVE]
     val APP_MOVE = NavCard("game:move", NavPages.GAME, "When the app moves", inMore = true)
     val APP_BACK = NavCard("game:back", NavPages.GAME, "Back button", inMore = true)
     // build 18 (B11, MORE-12): Game controls' section is "Game settings" — "More" named the Hub page too
-    val GC_PLAYER1 = NavCard("gc:player1", NavPages.GAME, "Player 1", section = "Game settings")
-    val GC_APP_LAYER = NavCard("gc:layer", NavPages.GAME, "Game controls in this app", section = "Game settings")
+    val GC_PLAYER1 = NavCard("gc:player1", NavPages.GAME, "Player 1", section = "Settings")
+    val GC_APP_LAYER = NavCard("gc:layer", NavPages.GAME, "Game controls", section = "Settings")
     val GC_LIGHTS = NavCard("gc:lights", NavPages.GAME, "Stick lights", section = "Performance")
     /** 1.5-beta3 b3zb: does the controller follow this app to the other screen
      *  (was "When it moves to the other screen"); its line names [APP_MOVE]'s place, and that card's names this one. */
-    val GC_MOVE = NavCard("gc:move", NavPages.GAME, "Controller when the app moves", section = "Game settings")
+    val GC_MOVE = NavCard("gc:move", NavPages.GAME, "Controller when it moves", section = "Settings")
     /** What a controller's change or Remove replaced (D7 / critique B5): the pills send here. */
-    val GC_BRING_BACK = NavCard("gc:bringback", NavPages.GAME, "Bring back", section = "Game settings › These controls")
+    val GC_BRING_BACK = NavCard("gc:bringback", NavPages.GAME, "Bring back", section = "Settings › Controls")
     /** The Thor's gyro for a game (its pill on the drawing opens it). */
     val GC_GYRO = NavCard("gc:gyro", NavPages.GAME, "Gyro")
 

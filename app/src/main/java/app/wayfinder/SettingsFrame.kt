@@ -9,19 +9,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +50,7 @@ import app.wayfinder.ui.LocalOptionsHere
 import app.wayfinder.ui.LocalPageClose
 import app.wayfinder.ui.LocalSettingsLook
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.helpKey
 import app.wayfinder.ui.tr
 import app.wayfinder.ui.tuck
 
@@ -69,13 +75,14 @@ internal object SettingsDims {
 @Composable
 internal fun SettingsFrame(back: () -> Unit, x: String = "Options", bareX: Boolean = true, keys: Pair<String?, List<Pair<ThorButton, String>>>? = null, content: @Composable BoxScope.() -> Unit) {
     val here = remember { mutableStateOf(false) }
-    CompositionLocalProvider(LocalSettingsLook provides true, LocalFocusFoot provides SettingsDims.LEGEND, LocalOptionsHere provides here) {
+    val legend = remember { mutableStateOf(LegendNow()) }
+    CompositionLocalProvider(LocalSettingsLook provides true, LocalFocusFoot provides SettingsDims.LEGEND, LocalOptionsHere provides here, LocalLegend provides legend) {
         GlassScreen {
             Box(Modifier.fillMaxSize()) {
                 content()
                 if (bareX) PageX(LocalPageClose.current ?: back, Modifier.align(Alignment.TopEnd))
                 val foot = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp)
-                if (keys != null) IisuLegend(keys.second, foot, height = SettingsDims.LEGEND, lead = keys.first) else PageLegend(x.takeIf { here.value }, foot)
+                if (keys != null) IisuLegend(keys.second, foot, height = SettingsDims.LEGEND, lead = keys.first) else PageLegend(legend.value, x.takeIf { here.value }, foot)
             }
         }
     }
@@ -101,15 +108,21 @@ private fun PageX(close: () -> Unit, modifier: Modifier) {
     }
 }
 
+/** What a page says of its keys while it is like this ([LocalLegend]): A where the focus says nothing ([a]), X ([x]), help on the whole page,
+ *  what L1 and R1 go through ([pages]); [only]: these and no other. */
+internal class LegendNow(val a: String? = null, val x: String? = null, val help: Boolean = false, val pages: String? = null, val only: List<Pair<ThorButton, String>>? = null)
+internal val LocalLegend = compositionLocalOf<MutableState<LegendNow>?> { null }
+
 @Composable
-private fun PageLegend(x: String?, modifier: Modifier) {
+private fun PageLegend(now: LegendNow, x: String?, modifier: Modifier) {
     val state = LocalFocusRole.current
     val role = state?.role
-    IisuLegend(listOfNotNull(
-        (ThorButton.A to legendWord(role)).takeIf { role != FocusRole.SLIDER },
-        x?.let { ThorButton.X to it },
-        (ThorButton.Y to "Help").takeIf { (state?.help ?: 0) > 0 },
-        ThorButton.B to "Back"), modifier, height = SettingsDims.LEGEND, lead = if (role == FocusRole.SLIDER) "◀▶ ${tr("Change")}" else null)
+    IisuLegend(now.only ?: listOfNotNull(
+        (ThorButton.A to if (role == null && now.a != null) now.a else legendWord(role)).takeIf { role != FocusRole.SLIDER },
+        (x ?: now.x)?.let { ThorButton.X to it },
+        (ThorButton.Y to "Help").takeIf { now.help || (state?.help ?: 0) > 0 },
+        (ThorButton.L1 to "").takeIf { now.pages != null }, now.pages?.let { ThorButton.R1 to it },
+        ThorButton.B to "Back"), modifier, height = SettingsDims.LEGEND, lead = if (role == FocusRole.SLIDER && now.only == null) "◀▶ ${tr("Change")}" else null)
 }
 
 internal fun legendWord(role: FocusRole?): String = when (role) {
@@ -118,4 +131,19 @@ internal fun legendWord(role: FocusRole?): String = when (role) {
     FocusRole.OPEN -> "Open"
     FocusRole.VALUE, FocusRole.LIST, FocusRole.SLIDER -> "Change"
     null -> "Select"
+}
+
+/** A row that undoes or deletes something: it asks twice. */
+@Composable
+internal fun ConfirmRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.RestartAlt, help: String? = null, onConfirm: () -> Unit) {
+    val g = LocalGlass.current
+    val sure = app.wayfinder.ui.rememberConfirmState()
+    app.wayfinder.ui.FocusableGlass({ sure.press(onConfirm) }, Modifier.fillMaxWidth().helpKey(help).onFocusChanged { if (!it.isFocused) sure.cancel() },
+        radius = app.wayfinder.ui.Radii.Card, slot = remember { app.wayfinder.ui.RowSlot() }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = app.wayfinder.ui.ROW_MIN).padding(start = 16.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = g.danger, modifier = Modifier.size(22.dp))
+            Text(if (sure.asked) "Press again to confirm" else title, color = g.danger, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }

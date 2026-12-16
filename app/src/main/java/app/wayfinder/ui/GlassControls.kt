@@ -444,10 +444,6 @@ private fun Modifier.gapBefore(gap: Dp): Modifier = layout { m, c ->
     layout(p.width + lead, p.height) { p.place(lead, 0) }
 }
 
-/** b3za (Z5-S5): a panel drawn as a read-only preview (Game controls' side slot): its header shows no Close or B badge, so the
- *  page's own "Back to Games (B)" is the only B in sight. */
-val LocalHeaderPreview = androidx.compose.runtime.staticCompositionLocalOf { false }
-
 /**
  * dev build 17 (WP8): a popup's or sheet's header — Back on the LEFT (with the hand's Back button; iiSU fork: Close is iiSU's X on
  * the right), the title
@@ -465,7 +461,7 @@ fun ModalHeader(title: String, onClose: () -> Unit, modifier: Modifier = Modifie
     val g = LocalGlass.current
     val titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
     // iiSU fork: closing is iiSU's X, at the right end, as the panel's; going back a step keeps its arrow on the left
-    val shown = closeVisible && !LocalHeaderPreview.current   // b3za (Z5-S5)
+    val shown = closeVisible
     val atEnd = shown && closeLabel != "Back"
     val closeVisible = shown && !atEnd
     val own = trailing
@@ -489,9 +485,6 @@ fun ModalHeader(title: String, onClose: () -> Unit, modifier: Modifier = Modifie
         // b3y (T10, R2 F2): the title takes 2 lines before it is cut (beside Reset and its Y badge it read "Start b…"). b3z (T10
         // on b3y): and when even 2 lines beside Close and Reset would cut it ("R1 / becom… / Now: R…" on the top screen's side
         // panel), the title and its status go on a line of their own under them, the header's whole width
-        // b3zb (T10): a host that asks for it (Game controls' side panel) has the title on its own
-        // line first, its status, Close, the "?" and Reset on the line under it: the title is never cut beside them
-        else if (LocalHeaderStyle.current.titleFirst) TitleFirstRow(title, status, titleStyle, closeVisible, onClose, closeLabel, closeFocus, leading, trailing)
         else HeaderTitleRow(title, status, titleStyle, closeVisible, onClose, closeLabel, closeFocus, leading, trailing)
         // b3zd W11: on a line of its own under the buttons, at their end (beside Reset it pushed Reset out of its line)
         noteLine.value?.let { GlyphText(it, Modifier.fillMaxWidth(), color = g.accent,
@@ -584,10 +577,9 @@ private const val HEADER_TRAIL = "header:trail"
 private const val HEADER_TITLE = "header:title"
 
 /** 1.5-beta3 b3zb: what a panel host asks of the [ModalHeader]s drawn in it (Game controls'
- *  side panel and the bottom screen's panel beside the mini drawing): [titleFirst] = the title on a line of its own, Close,
- *  the status and the buttons under it ([TitleFirstRow], T10); [help] = the "?" of that sheet before the header's buttons
- *  (touch opens it; the help button opens it from anywhere in the panel). Elsewhere: neither. */
-data class HeaderStyle(val titleFirst: Boolean = false, val help: String? = null)
+ *  side panel and the bottom screen's panel beside the mini drawing): [help] = the "?" of that sheet before the header's buttons
+ *  (touch opens it; the help button opens it from anywhere in the panel). Elsewhere: none. */
+data class HeaderStyle(val help: String? = null)
 
 val LocalHeaderStyle = androidx.compose.runtime.compositionLocalOf { HeaderStyle() }
 
@@ -596,30 +588,6 @@ val LocalHeaderStyle = androidx.compose.runtime.compositionLocalOf { HeaderStyle
 private fun HeaderHelp() {
     val id = LocalHeaderStyle.current.help ?: return
     HelpMark(id, null, null, focused = false)
-}
-
-/** b3zb (T10): [ModalHeader] with [HeaderStyle.titleFirst]. b3zc W02: line 1 = [leading] and the title with its status
- *  ([TitleAndStatus]: beside it when it fits whole, else under it); line 2 = Close, then the "?" and [trailing] at the end.
- *  The status never shares Reset's line (it was squeezed to a dot there), and [leading] (the gyro icon) leaves the
- *  buttons' line (Reset's badge was cut at the panel's edge). */
-@Composable
-private fun TitleFirstRow(title: String, status: String?, titleStyle: androidx.compose.ui.text.TextStyle, closeVisible: Boolean,
-                          onClose: () -> Unit, closeLabel: String, closeFocus: FocusRequester?, leading: (@Composable () -> Unit)?,
-                          trailing: @Composable RowScope.() -> Unit) {
-    val g = LocalGlass.current
-    Column(verticalArrangement = Arrangement.spacedBy(HEADER_BELOW_GAP_DP.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            leading?.invoke()
-            if (status != null) TitleAndStatus(title, status, titleStyle, Modifier.weight(1f))
-            else GlyphText(title, Modifier.weight(1f), color = g.textPrimary, style = titleStyle, maxLines = HEADER_TITLE_LINES, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (closeVisible) BackPill(onClose, label = closeLabel, focusRequester = closeFocus)
-            Spacer(Modifier.weight(1f))
-            HeaderHelp()
-            trailing()
-        }
-    }
 }
 
 /** Step M (polish): [ModalHeader]'s title and its status ("Now: …", in the accent): side by side, 10 dp apart, when the

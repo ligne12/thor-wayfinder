@@ -7,35 +7,6 @@ package app.wayfinder
  * settings, and the stick lights have one editor (Stick lights) that both only link to.
  */
 object GamePageRules {
-    /** The page's caption (20 words at most). b3y (T26): an app's page has its own "Performance and screen" row under it, so
-     *  only the lights are named there; a game's page has none. b3z (Y pass): one pattern on both pages. A game's page (its
-     *  app's settings, under the game's Game controls): they apply to all of the app (it said "only to <app>" under "All of
-     *  <app>"), and the game's own performance and lights are in Game controls. [player1]: Game controls shows its Player 1
-     *  row here, named in the same list (", Player 1 too" was hard to read). */
-    fun caption(appShort: String, gamePage: Boolean, player1: Boolean): String = when {
-        // whole sentences, so a translation reads them whole
-        // b3zb (gc_words 1.10): "own" says why they are elsewhere
-        gamePage && player1 -> "Changes here apply to all of $appShort. This game's own performance, lights and Player 1 are in Game controls."
-        gamePage -> "Changes here apply to all of $appShort. This game's own performance and lights are in Game controls."
-        player1 -> "Changes here apply only to $appShort. Lights and Player 1 are in Game controls."
-        else -> "Changes here apply only to $appShort. Lights are in Game controls."
-    }
-
-    /** 1.5-beta4 (b4l, 2026-12-04: "the arrow on the bottom right doesn't indicate what it does; it took a user a while
-     *  to find the stick light setting"): Game controls' button to the settings below the drawing always says where it goes,
-     *  on both screens (the bottom one showed the arrow alone). Where those settings draw their Stick lights row
-     *  ([lightsRowShown]) it names the lights first, and it lands on that row ([doorLandsOnLights]). */
-    fun doorWords(lightsRow: Boolean): String = if (lightsRow) DOOR_LIGHTS else DOOR_MORE
-    const val DOOR_LIGHTS = "Lights and more"
-    const val DOOR_MORE = "More settings"
-    /** The button named for the lights lands on their row (else the settings' first one, as before). */
-    fun doorLandsOnLights(lightsRow: Boolean): Boolean = lightsRow
-
-    /** b4l: the legend's room (dp) beside the bottom row's buttons (Change a button, the changes count, [doorWords]) below which
-     *  the changes count shows its number alone ("2  ›", [GameTabRules.changesChip] short; TalkBack still says "Changes, 2"):
-     *  the door's words cost the bottom screen about 110 dp the arrow alone didn't take. */
-    const val LEGEND_MIN_DP = 150f
-    fun shortChanges(rowDp: Float, buttonsDp: Float, changesDp: Float): Boolean = rowDp - buttonsDp - changesDp < LEGEND_MIN_DP
 
     enum class Start { CONTROLS, APP }
     /** The app settings' row ids ("game:combos", "game:lights"… — [NavCards.APP_COMBOS]): back from one of them, its row. */
@@ -49,7 +20,7 @@ object GamePageRules {
      *  an app that isn't a game, or Game controls switched off ([Features.gameControls]) → its settings; else Game controls.
      *  [returnTo]: the row the page comes back to ([app.wayfinder.ui.ReturnFocus]), null = opened anew. */
     fun start(inGame: Boolean, gamey: Boolean, controlsOn: Boolean, returnTo: String?): Start = when {
-        returnTo?.startsWith(ROW_PREFIX) == true -> Start.APP
+        returnTo?.startsWith(ROW_PREFIX) == true || returnTo in SETTINGS_ROWS -> Start.APP
         inGame || returnTo != null -> Start.CONTROLS
         !gamey || !controlsOn -> Start.APP
         else -> Start.CONTROLS
@@ -72,6 +43,8 @@ object GamePageRules {
     fun controlsLink(cardId: String, page: String?): String? =
         page?.takeIf { cardId.startsWith(GC_PREFIX) && it.startsWith(GAME_PAGE) }
     const val GC_PREFIX = "gc:"
+    /** iiSU fork: the ones that are rows of its Settings page: the link lands on the row (and Performance, back from the lights). */
+    val SETTINGS_ROWS = setOf(NavCards.GC_PLAYER1.id, NavCards.GC_APP_LAYER.id, NavCards.GC_MOVE.id, GameTabRules.Opener.PERF.id)
     /** b3za: the return a Game controls card's link leaves: no row of the page, so it opens on Game controls' drawing. */
     const val CONTROLS_LANDING = "gc-open:drawing"
 

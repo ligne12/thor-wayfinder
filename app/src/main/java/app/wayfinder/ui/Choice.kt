@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.boundsInRoot
@@ -94,8 +95,10 @@ internal class ChoiceRow {
 }
 internal val LocalChoiceRow = compositionLocalOf<ChoiceRow?> { null }
 
-/** Marks a choice that can sit beside its setting's name. */
+/** Marks a choice that can sit beside its setting's name. [wide]: alone in its row, it has the row's whole width (its value at the end):
+ *  the D-pad's search skipped a small pill under a full row for the wider field below it. */
 internal class ChoiceSpot(val field: Boolean) : ParentDataModifier {
+    var wide = false
     override fun Density.modifyParentData(parentData: Any?): Any = this@ChoiceSpot
 }
 
@@ -104,7 +107,7 @@ fun Choice(options: List<String>, selected: Int, modifier: Modifier = Modifier, 
            focusRequester: FocusRequester? = null, hints: List<String>? = null, onSelect: (Int) -> Unit) {
     val g = LocalGlass.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val pill = ChoiceRules.pill(options)
+    val pill = hints == null && ChoiceRules.pill(options)          // a line under each value: they are read in the list
     var open by remember { mutableStateOf(false) }
     val own = remember { FocusRequester() }
     val req = focusRequester ?: own
@@ -120,7 +123,8 @@ fun Choice(options: List<String>, selected: Int, modifier: Modifier = Modifier, 
     if (row != null) row.act = { mem?.last = req; press() }
     val place = remember { arrayOf(Rect.Zero) }
     val roles = LocalFocusRole.current
-    Row((if (label == null) remember(pill) { ChoiceSpot(field = !pill) } else Modifier).then(modifier)
+    val spot = remember(pill) { ChoiceSpot(field = !pill) }
+    Row((if (label == null) spot else Modifier).then(modifier)
         .focusRequester(req)
         .focusIndicator(RoundedCornerShape(12.dp), tint = row?.alone != true)
         .onFocusChanged {
@@ -139,13 +143,34 @@ fun Choice(options: List<String>, selected: Int, modifier: Modifier = Modifier, 
             if (label != null) contentDescription = tr(label)
             stateDescription = tr(value); onClick { press(); true }
         }
-        .then(if (label == null) Modifier else Modifier.fillMaxWidth().padding(start = 2.dp)),
+        .then(if (label != null) Modifier.fillMaxWidth().padding(start = 2.dp) else Modifier.layout { m, c ->
+            val p = m.measure(if (spot.wide) Constraints.fixedWidth(if (pill) m.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(c.maxWidth / 2) else ChoiceRules.FIELD_DP.dp.roundToPx()) else c)
+            val w = if (spot.wide) c.maxWidth else p.width
+            layout(w, p.height) { p.place(w - p.width, 0) }
+        }),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (label != null) GlyphText(label, Modifier.weight(1f), color = g.textPrimary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (pill) Box(Modifier.widthIn(min = 58.dp).height(30.dp).background(g.pill, CapsuleShape).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
             GlyphText(value, color = inkOn(g.pill.toArgb()), style = MaterialTheme.typography.labelLarge, maxLines = 1)
         } else FieldFace(value, (if (label != null) Modifier.width(ChoiceRules.FIELD_DP.dp) else Modifier.fillMaxWidth()).onGloballyPositioned { place[0] = it.boundsInRoot() })
     }
+    if (open) {
+        val at = remember { FocusRequester() }
+        GlassSheet({ open = false }, first = at, contentPadding = 0.dp, returnTo = req, over = place[0]) {
+            ChoiceList(options, selected, at, hints) { open = false; if (it != selected) onSelect(it) }
+        }
+    }
+}
+
+/** A row whose value is picked from a list over it: where the name leaves a field no room (a narrow column). [value]: shorter words for
+ *  the one in force; [hints]: a line under each. */
+@Composable
+fun PickRow(name: String, options: List<String>, selected: Int, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+            hints: List<String>? = null, value: String? = options.getOrNull(selected), onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val req = remember { FocusRequester() }
+    val place = remember { arrayOf(Rect.Zero) }
+    GlassListRow(name, modifier.focusRequester(req).onGloballyPositioned { place[0] = it.boundsInRoot() }, value = value, icon = icon, end = RowEnd.CHEVRON) { open = true }
     if (open) {
         val at = remember { FocusRequester() }
         GlassSheet({ open = false }, first = at, contentPadding = 0.dp, returnTo = req, over = place[0]) {
@@ -238,15 +263,15 @@ internal fun SettingRow(row: ChoiceRow, modifier: Modifier = Modifier, head: @Co
         val rest = ms.drop(1)
         val spot = (rest.firstOrNull()?.parentData as? ChoiceSpot)?.takeIf { !it.field || width >= ChoiceRules.BESIDE_DP.dp.roundToPx() }
         row.alone = rest.size == 1 && rest[0].parentData is ChoiceSpot
-        val end = if (spot == null) null else rest[0].let { m ->
-            val w = if (spot.field) ChoiceRules.FIELD_DP.dp.roundToPx() else m.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width / 2)
-            m.measure(Constraints(w, w))
-        }
-        val top = ms[0].measure(Constraints(0, (width - (end?.let { it.width + side } ?: 0)).coerceAtLeast(0)))
+        spot?.wide = false
+        val w = if (spot == null) 0 else side + if (spot.field) ChoiceRules.FIELD_DP.dp.roundToPx() else rest[0].maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width / 2)
+        spot?.wide = row.alone
+        val end = if (spot == null) null else rest[0].measure(Constraints.fixedWidth(if (row.alone) width else w - side))
+        val top = ms[0].measure(Constraints(0, (width - w).coerceAtLeast(0)))
         val under = (if (end != null) rest.drop(1) else rest).map { it.measure(Constraints(0, width)) }.filter { it.height > 0 }
         val first = maxOf(top.height, end?.height ?: 0)
         layout(width, first + under.sumOf { it.height + gap }) {
-            top.place(0, (first - top.height) / 2)
+            top.place(0, (first - top.height) / 2, 1f)          // over a wide choice: its "?" takes its own touches
             end?.place(width - end.width, (first - end.height) / 2)
             var y = first
             for (p in under) { y += gap; p.place(0, y); y += p.height }

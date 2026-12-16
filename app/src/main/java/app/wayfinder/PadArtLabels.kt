@@ -34,14 +34,17 @@ object ArtLabels {
     const val GAP = 12f
     /** A label's padding (its text starts 16 in), as the tags'. */
     const val PAD = 32f
+    private const val BARE = 8f
     /** A label's widest (its text ellipsized past it), as a tag's usual widest. */
     const val MAX_W = 330f
     /** A text's width estimated per character, times its size (PadArtTest's estimate). */
     const val CHAR = .56f
 
     /** The view of [art] in this mode: centred on the drawing, [GUTTER] beside it each side, never narrower than
-     *  [ArtView.VIEW] (a controller's drawing keeps today's size), the same height. */
-    fun view(art: PadArt): ArtBox {
+     *  [ArtView.VIEW] (a controller's drawing keeps today's size), the same height. iiSU fork: no [words] to write beside it, the
+     *  drawing fills its card ([BARE] around it). */
+    fun view(art: PadArt, words: Boolean = true): ArtBox {
+        if (!words) return art.frame.run { ArtBox(x - BARE, y - BARE, w + 2 * BARE, h + 2 * BARE) }
         val v = ArtView.VIEW
         val w = maxOf(v.w, art.frame.w + 2 * GUTTER)
         return ArtBox(art.frame.x + art.frame.w / 2 - w / 2, v.y, w, v.h)

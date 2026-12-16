@@ -252,7 +252,7 @@ val SEARCH_INDEX: List<SearchEntry> = listOf(
     SearchEntry("Game controls off for one game (PokeMMO, native games)", "input layer off one app game pokemmo castlevania native copy controller not working per app", HubPage.APPS),
     SearchEntry("The controller goes with one game when it moves (per game)", "follow move swap controller focus per game app stays goes with", HubPage.APPS),
     SearchEntry("Share or import game controls", "share import export send file controls profile mapping", HubPage.APPS),
-    SearchEntry("Wayfinder combos for one app (usual / custom / off)", "per app buttons combos controls custom off game", HubPage.APPS),
+    SearchEntry("Combos for one app (usual / custom / off)", "per app buttons combos controls custom off game", HubPage.APPS),
     SearchEntry("Bottom screen while an app plays (per app)", "per app second screen blank keep on game bottom", HubPage.APPS),
     SearchEntry("Open an app on a chosen screen (per app)", "route open launch always top bottom screen per app routing start", HubPage.APPS),
     // ── Battery, Sleep ──

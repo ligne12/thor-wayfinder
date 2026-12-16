@@ -143,6 +143,8 @@ internal fun PadArtCanvas(
     /** 1.5-beta3 step G (phase 5): the changes as tags (TAGS), written beside their parts with the drawing centred
      *  (ON_BUTTON, G6), or the bottom screen's mini drawing (MINI, G7: the drawing alone, [sel] ringed, no words) */
     mode: ArtMode = ArtMode.TAGS,
+    /** iiSU fork: the box drawn in ON_BUTTON. */
+    view: ArtBox = ArtLabels.view(art),
     /** 1.5-beta3 b3zb (2026-11-29): X held on the drawing resets [sel]: how full its ring is (0 to 1), read while drawing
      *  (only the drawing follows the fill) */
     holdRing: () -> Float = { 0f },
@@ -157,7 +159,7 @@ internal fun PadArtCanvas(
     Canvas(modifier) {
         val picture = remap == null || mode == ArtMode.MINI
         // 1.5-beta3 step G (phase 5): the mini drawing is a picture (cropped to the drawing); on-button labels centre it
-        val viewBox = when { picture -> art.frame; mode == ArtMode.ON_BUTTON -> ArtLabels.view(art); else -> ArtView.VIEW }
+        val viewBox = when { picture -> art.frame; mode == ArtMode.ON_BUTTON -> view; else -> ArtView.VIEW }
         val s = ArtView.scale(size.width, size.height, viewBox)
         val k = s.k
         fun X(u: Float) = s.x(u)
@@ -556,7 +558,7 @@ private fun DrawScope.selection(c: ArtCtl, glow: Boolean, accent: Color, X: (Flo
 private fun PadRemap.jobOf(b: ThorButton, look: PadLook): String? = buttons[b]?.short(look)
     ?: PadRemap.outCode(b)?.let { c -> part(c)?.let { d -> partTarget(c)?.short(look) ?: PadRemap.partWord(d, look) } }
 private fun PadRemap.jobAt(b: ThorButton) = buttons.containsKey(b) || PadRemap.outCode(b)?.let { pads.containsKey(it) } == true
-private fun PadRemap.changedAt(b: ThorButton) =
+internal fun PadRemap.changedAt(b: ThorButton) =
     jobAt(b) || fire.containsKey(b) || PadRemap.outCode(b)?.let { padFire.containsKey(it) } == true
 /** How [b] fires (turbo, toggle, long / double press), from [PadRemap.fire] or its reader's [PadRemap.padFire]. */
 private fun PadRemap.fireOf(b: ThorButton): Fire? = fire[b] ?: PadRemap.outCode(b)?.let { partFire(it) }

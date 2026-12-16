@@ -172,7 +172,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
             // 1.5-beta3 step M (F5, GitHub D#114 / #76): AYN held holds the game back (off by default)
             if (pkg == null && AppSettings.aynButtonOurs) app.wayfinder.ui.GlassSwitchRow(NavCards.AYN_GATE.title, AppSettings.aynGate, { AppSettings.setAynGateOn(it) },
                 Modifier.fillMaxWidth(), help = NavCards.AYN_GATE.id, explanation = AynGateRules.line(AppSettings.aynGate), focusId = NavCards.AYN_GATE.id)
-            ResetCombos(if (pkg == null) "Reset combos" else "Use the usual combos") {
+            ConfirmRow(if (pkg == null) "Reset combos" else "Use the usual combos") {
                 if (pkg == null) ControlsStore.resetDefaults() else AppConfigStore.update(pkg) { it.copy(buttons = emptyList(), freed = emptyList()) }
                 Overlays.pill(if (pkg == null) "Combos reset" else "Using the usual combos", CueOrigin.Window(myDisplayId), done = true)
             }
@@ -210,20 +210,6 @@ internal fun ComboEditSheet(e: ComboEdit, pkg: String?, onDone: () -> Unit) =
 /** [removed] is gone: the row after it, else the one before. */
 private fun entryAfter(entry: app.wayfinder.ui.EntryFocus, removed: String, ids: List<String>) {
     ComboSections.after(removed, ids, ids - removed)?.let(entry::request)
-}
-
-/** Every combo as it came: a row that asks twice. */
-@Composable
-private fun ResetCombos(title: String, reset: () -> Unit) {
-    val g = LocalGlass.current
-    val sure = app.wayfinder.ui.rememberConfirmState()
-    FocusableGlass({ sure.press(reset) }, Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) sure.cancel() }, radius = Radii.Card, slot = remember { RowSlot() }) {
-        Row(Modifier.fillMaxWidth().heightIn(min = app.wayfinder.ui.ROW_MIN).padding(start = 16.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Rounded.RestartAlt, null, tint = g.danger, modifier = Modifier.size(22.dp))
-            Text(if (sure.asked) "Press again to confirm" else title, color = g.danger, style = MaterialTheme.typography.bodyLarge)
-        }
-    }
 }
 
 /** 1.4 (GitHub #51): the actions in groups — the ones already on a combo say which. */

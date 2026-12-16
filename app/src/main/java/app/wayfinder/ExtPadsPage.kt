@@ -306,7 +306,7 @@ internal fun ExtPadPage(myDisplayId: Int, key: String, onBack: () -> Unit, go: (
         val close: () -> Unit = { app.wayfinder.ui.ReturnFocus.pending = "pad:edit"; editor = false }
         app.wayfinder.ui.BackLayer(onBack = close) {
             // dev build 16 (WP6): the same Game controls page, that controller's tab alone; Back says where it goes
-            RemapScreen(myDisplayId, PadProfiles.key(PadProfiles.EVERY, key), onBack = close, backTo = "Back to ${padNameOf(key)}")
+            RemapScreen(myDisplayId, PadProfiles.key(PadProfiles.EVERY, key), onBack = close)
         }
         return
     }
