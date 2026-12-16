@@ -671,7 +671,16 @@ enum class RowEnd { NONE, CHEVRON, EXTERNAL }
 @Composable
 fun RowChevron() {
     val g = LocalGlass.current
-    Box(Modifier.size(22.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Box((if (g.dark) Modifier.size(30.dp).background(Color(0xFF5C5E61), shape).border(1.2.dp, Color(0xFF85878A), shape) else Modifier.size(30.dp).glassSurface(g, shape, well = Color.White)),
+        contentAlignment = Alignment.Center) { FieldChevron() }
+}
+
+/** iiSU fork: the same chevron without its button: at the end of a field ([ChoiceField]). */
+@Composable
+fun FieldChevron() {
+    val g = LocalGlass.current
+    Box(Modifier.size(17.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
         Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
             tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(18.dp))
     }

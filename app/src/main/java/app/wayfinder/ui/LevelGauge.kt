@@ -107,6 +107,7 @@ fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier
             adjust?.focus(me, it.isFocused)
             if (it.isFocused) mem?.last = req else { adjust?.end(me); gate.armed = false; hold[0]?.cancel() }
         }
+        .optionsKey(more)
         .onKeyEvent { e ->
             val v = now ?: return@onKeyEvent false
             if (more != null && ReleaseGate.isSelect(e)) {

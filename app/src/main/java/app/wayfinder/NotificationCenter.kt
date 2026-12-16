@@ -259,10 +259,9 @@ object NotificationCenter {
                 verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val shown = TILES.mapNotNull { id -> tiles[id]?.let { id to it } }
-                    app.wayfinder.ui.IisuTileRow(shown.size, pullUp) { i, place ->
-                        val (id, tile) = shown[i]
-                        IisuToggleTile(tile.icon, tile.label, tile.on, Modifier.weight(1f), height = 64.dp, description = "${tile.label}: ${tile.value ?: ""}",
-                            onLongClick = tileLongPress(tile) { optionsFor = id }, longClickLabel = tile.longPressLabel, place = place) { tile.action() }
+                    Row(Modifier.fillMaxWidth().then(pullUp), horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) {
+                        for ((id, tile) in shown) IisuToggleTile(tile.icon, tile.label, tile.on, Modifier.weight(1f), height = 64.dp, description = "${tile.label}: ${tile.value ?: ""}",
+                            onLongClick = tileLongPress(tile) { optionsFor = id }, longClickLabel = tile.longPressLabel) { tile.action() }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {

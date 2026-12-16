@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -66,7 +65,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -281,11 +279,8 @@ internal object PageRowFit {
 /** iiSU fork: the pages' slide, stiffer than the pager's default (~230 ms to rest instead of ~450: Thomas found it slow). */
 private val pageSpring = spring<Float>(stiffness = Spring.StiffnessMedium)
 
-/** Where a cell is in the grid (its layout id); [run]: the card it shares with the shortcuts beside it. */
-private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int, val run: PageRows.Run? = null)
-
-/** iiSU fork: a shortcut's place in the card it shares ([PageRows.Run]); null: a tile of its own (arranging, a preview). */
-internal val LocalTilePlace = compositionLocalOf<app.wayfinder.ui.RowGroups.Place?> { null }
+/** Where a cell is in the grid (its layout id); [title]: the title over its row. */
+private data class GridSpot(val col: Int, val row: Int, val w: Int, val h: Int, val title: Boolean = false)
 
 /** The grid's measures in px (from the page area). */
 internal class GridGeo(val cellW: Float, val cellH: Float, val gap: Float) {
@@ -583,7 +578,9 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
     val wide = sheet && QuickPanelWindow.wide
     val inPanel = !sheet || (wideFailed && !wide)
 
-    CompositionLocalProvider(LocalPanelStats provides stats, LocalPanelSheet provides sheet) {
+    // iiSU fork: what has the focus has options (X): the legend says so
+    val optionsHere = remember { mutableStateOf(false) }
+    CompositionLocalProvider(LocalPanelStats provides stats, LocalPanelSheet provides sheet, app.wayfinder.ui.LocalOptionsHere provides optionsHere) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sideW = (maxWidth - QuickPanelWindow.SHEET_DP.dp).coerceAtLeast(0.dp)
         // the panel: the whole window, or (wide) its right 540 dp; one call site, so nothing in it is built again
@@ -646,9 +643,9 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
                     }
                     // iiSU fork: iiSU's legend, where the page leaves it room (the page row's L1 / R1 badges moved here)
                     if (!ui.arranging && !tour.running && takes && (layout.pages.getOrNull(page)?.let { rowsOf(it).left } ?: 0f) >= PageRows.LEGEND - 0.5f)
-                        app.wayfinder.ui.IisuLegend(listOfNotNull(ThorButton.A to "Select", ThorButton.B to "Close",
+                        app.wayfinder.ui.IisuLegend(listOfNotNull(ThorButton.A to "Select", (ThorButton.X to "Options").takeIf { optionsHere.value }, ThorButton.B to "Close",
                             (ThorButton.L1 to "").takeIf { layout.pages.size > 1 }, (ThorButton.R1 to "Page").takeIf { layout.pages.size > 1 }),
-                            Modifier.align(Alignment.BottomEnd).offset(PanelGeometry.PAD_H.dp, (PanelGeometry.PAD_V - 4).dp), height = 32.dp)
+                            Modifier.align(Alignment.BottomEnd).offset(PanelGeometry.PAD_H.dp, (PanelGeometry.PAD_V - 8).dp), height = 34.dp)
                 }
             }
             // the sheets, as today's panel (SPEC 2.1)
@@ -747,7 +744,7 @@ internal class ArrangeActions(
 )
 
 /** A page's cells: each child carries its [GridSpot] as its layout id. iiSU fork: between [rows] (each as high as what it holds,
- *  shortcuts side by side in one card) and the regular grid Arrange needs, by [regular] (0 to 1, read as it is measured). */
+ *  under its title if it has one) and the regular grid Arrange needs, by [regular] (0 to 1, read as it is measured). */
 @Composable
 private fun GridLayer(geo: GridGeo, rows: PageRows.Plan, regular: State<Float>, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, c ->
@@ -755,19 +752,12 @@ private fun GridLayer(geo: GridGeo, rows: PageRows.Plan, regular: State<Float>, 
         fun mix(own: Float, even: Float) = own + (even - own) * t
         val placed = measurables.map { m ->
             val s = m.layoutId as GridSpot
-            val top = mix(rows.tops[s.row].dp.toPx(), geo.y(s.row))
+            val top = mix((rows.tops[s.row] + if (s.title) 0f else rows.inset(s.row)).dp.toPx(), geo.y(s.row))
             val last = s.row + s.h - 1
-            val bottom = mix((rows.tops[last] + rows.heights[last]).dp.toPx(), geo.y(last) + geo.cellH)
-            val even = geo.x(s.col); val evenW = s.w * geo.cellW + (s.w - 1) * geo.gap
-            // in a shared card, an even part of it
-            val run = s.run
-            val part = if (run == null) evenW else (run.size * geo.cellW + (run.size - 1) * geo.gap) / run.size
-            val x = mix(if (run == null) even else geo.x(run.col) + (s.col - run.col) * part, even)
-            val w = mix(part, evenW)
-            // edges rounded, not sizes: two cells of one card never leave a line of page between them
-            val left = Math.round(x); val y = Math.round(top)
-            m.measure(androidx.compose.ui.unit.Constraints.fixed((Math.round(x + w) - left).coerceAtLeast(0), (Math.round(bottom) - y).coerceAtLeast(0))) to
-                androidx.compose.ui.unit.IntOffset(left, y)
+            val bottom = if (s.title) top + PageRows.THEME.dp.toPx() else mix((rows.tops[last] + rows.heights[last]).dp.toPx(), geo.y(last) + geo.cellH)
+            val w = s.w * geo.cellW + (s.w - 1) * geo.gap
+            m.measure(androidx.compose.ui.unit.Constraints.fixed(w.toInt().coerceAtLeast(0), (bottom - top).toInt().coerceAtLeast(0))) to
+                androidx.compose.ui.unit.IntOffset(geo.x(s.col).toInt(), top.toInt())
         }
         layout(c.maxWidth, c.maxHeight) { placed.forEach { (p, at) -> p.place(at) } }
     }
@@ -791,11 +781,10 @@ private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, rows: PageRows.P
         if (!ui.arranging && cells.isEmpty() && pageData.cells.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(PanelWords.EMPTY_PAGE, color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
         }
-        // iiSU fork: shortcuts side by side are one card (arranging, each is a tile to take)
-        val runs = if (ui.arranging) emptyList() else PageRows.runs(cells)
         GridLayer(geo, rows, regular) {
-            for (r in runs) key("run:${r.row},${r.col}") {
-                Box(Modifier.layoutId(GridSpot(r.col, r.row, r.size, 1)).glassSurface(g, RoundedCornerShape(Radii.Card)))
+            // iiSU fork: a row of shortcuts about one thing says it (arranging, the grid is bare)
+            if (!ui.arranging) rows.titles.forEachIndexed { r, t ->
+                if (t != null) key("title:$r") { app.wayfinder.ui.IisuSectionTitle(t, Modifier.layoutId(GridSpot(0, r, PanelGridRules.COLS, 1, title = true)), above = 0.dp, below = 5.dp) }
             }
             if (ui.arranging) {
                 val free = PanelGridRules.free(PanelPage(pageData.name, cells), blocked)
@@ -823,17 +812,10 @@ private fun PageGrid(pageData: PanelPage, p: Int, geo: GridGeo, rows: PageRows.P
                 }
             }
             for (c in cells) key(c.id) {
-                val run = if (c.isShortcut) runs.find { it.row == c.row && c.col in it.col until it.col + it.size } else null
-                Box(Modifier.layoutId(GridSpot(c.col, c.row, c.size.w, c.size.h, run))
+                Box(Modifier.layoutId(GridSpot(c.col, c.row, c.size.w, c.size.h))
                     .zIndex(if (ui.lift?.id == c.id || dragId == c.id) 1f else 0f)) {
-                    CompositionLocalProvider(LocalTilePlace provides run?.place(c.col)) {
-                        PanelCellView(c, p, ui, arrange, close, req, targets, pinned = false, geo = geo, widthPx = widthPx, tour = tour, header = header)
-                    }
+                    PanelCellView(c, p, ui, arrange, close, req, targets, pinned = false, geo = geo, widthPx = widthPx, tour = tour, header = header)
                 }
-            }
-            // on light a card's edge is white and round everything in it, a filled tile too
-            if (!g.dark && !g.plain) for (r in runs) key("edge:${r.row},${r.col}") {
-                Box(Modifier.layoutId(GridSpot(r.col, r.row, r.size, 1)).border(1.5.dp, Color.White, RoundedCornerShape(Radii.Card)))
             }
         }
     }

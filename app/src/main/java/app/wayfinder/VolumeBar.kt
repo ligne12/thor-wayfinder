@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import app.wayfinder.ui.GlassTokens
 import app.wayfinder.ui.Haptics
 import app.wayfinder.ui.IisuRoundButton
-import app.wayfinder.ui.IisuTileRow
 import app.wayfinder.ui.IisuToggleTile
 import app.wayfinder.ui.LevelGauge
 import app.wayfinder.ui.LocalGlass
@@ -248,7 +247,7 @@ object VolumeBar {
         else -> Icons.AutoMirrored.Rounded.VolumeUp
     }
 
-    /** "…": the sound side panel at the same edge: the ringer, one choice of three in one card, then each level's gauge. */
+    /** "…": the sound side panel at the same edge: the ringer, three tiles, then each level's gauge. */
     @Composable
     private fun Wide(onRingerMode: (Int) -> Unit) {
         val g = LocalGlass.current
@@ -259,10 +258,9 @@ object VolumeBar {
                 IisuRoundButton(Icons.Rounded.Close, "Close", { fadeOut() })
             }
             val modes = listOf(AudioManager.RINGER_MODE_NORMAL, AudioManager.RINGER_MODE_VIBRATE, AudioManager.RINGER_MODE_SILENT)
-            IisuTileRow(modes.size, radius = 22.dp) { i, place ->
-                val m = modes[i]
-                IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f), height = 44.dp, description = "Ringer: ${ringerName(m)}",
-                    radius = 22.dp, place = place) { onRingerMode(m) }
+            Row(horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) {
+                for (m in modes) IisuToggleTile(ringerIcon(m), ringerLabel(m), ringer == m, Modifier.weight(1f), height = 44.dp,
+                    description = "Ringer: ${ringerName(m)}") { onRingerMode(m) }
             }
             val levels = volumeLevels()
             GaugeLine(levels.both, 52.dp)

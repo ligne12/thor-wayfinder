@@ -753,14 +753,14 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
         while (true) { kotlinx.coroutines.delay(500); mode = ForegroundAppService.screenMode() }
     }
     // 1.5-beta3 (SPEC 2.2): [modifier] = the cell in the grid (the control centred in it); the old panel: its full width.
-    // iiSU fork: iiSU's section title over one choice of three: a single card, the one in force filled, with its picture
+    // iiSU fork: iiSU's section title over three of its tiles, the one in force filled
     Box(modifier, contentAlignment = Alignment.Center) {
         Column {
             app.wayfinder.ui.IisuSectionTitle("Screens")
-            app.wayfinder.ui.IisuTileRow(ScreenMode.values().size, if (LocalCellSize.current == null) Modifier.height(44.dp) else Modifier.weight(1f), SEGMENT_DP.dp) { i, place ->
-                val m = ScreenMode.values()[i]
-                IisuToggleTile(m.icon.takeIf { mode == i }, m.label, mode == i, Modifier.weight(1f).fillMaxHeight(), height = 44.dp, description = m.description,
-                    focusRequester = first.takeIf { i == 0 }, radius = SEGMENT_DP.dp, place = place) {
+            Row((if (LocalCellSize.current == null) Modifier.height(40.dp) else Modifier.weight(1f)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) { ScreenMode.values().forEachIndexed { i, m ->
+                IisuToggleTile(m.icon, m.label, mode == i, Modifier.weight(1f).fillMaxHeight(), height = 40.dp, description = m.description,
+                    focusRequester = first.takeIf { i == 0 }) {
                     mode = i
                     PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
                     // "Top only" blanks THIS screen: close first, or the panel would sit invisible
@@ -770,13 +770,10 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
                         close(); ForegroundAppService.later(300) { ForegroundAppService.setScreenMode(i) }
                     } else ForegroundAppService.setScreenMode(i)
                 }
-            }
+            } }
         }
     }
 }
-
-/** The corners of a choice in one card: a capsule at the height it has. */
-private const val SEGMENT_DP = 23
 
 @Composable
 private fun LevelsCard() {
@@ -830,7 +827,7 @@ internal fun TileView(t: PanelTile, modifier: Modifier) {
     var options by remember { mutableStateOf(false) }
     IisuToggleTile(t.icon, t.label, t.on, modifier, height = 64.dp,
         description = listOfNotNull(t.label, t.value).joinToString(": "), value = t.value, disabled = t.disabled,
-        iconContent = { tint -> TileIcon(t.icon, t.pkg, tint, 22.dp) }, place = LocalTilePlace.current,
+        iconContent = { tint -> TileIcon(t.icon, t.pkg, tint, 22.dp) },
         onLongClick = tileLongPress(t) { options = true }, longClickLabel = t.longPressLabel) { t.action() }
     if (options && t.options != null) TileOptionsSheet(t) { options = false }
 }

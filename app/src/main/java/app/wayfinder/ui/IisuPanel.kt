@@ -21,10 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,17 +87,15 @@ internal fun tileLayout(heightDp: Float, hasValue: Boolean): TileLayout = when {
  * gives the focus back to the tile that opened it.
  * iiSU fork: [onLongClick] — a finger held (Android's long-press delay) or A held [ReleaseGate.LONG_MS] runs it instead of
  * [onClick]; null, the tile acts on any release as before. No [icon] and no [iconContent]: the name alone.
- * [place]: in a card it shares with the tiles beside it (the card is drawn behind them all, its corners [radius]): round only at
- * the card's ends, a hairline before each but the first.
+ * iiSU fork: X opens the same at once ([OptionsKey]).
  */
 @Composable
 fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Modifier = Modifier, height: Dp = 72.dp,
                    description: String = label, value: String? = null, disabled: Boolean = false,
                    iconContent: (@Composable (tint: Color) -> Unit)? = null, focusRequester: FocusRequester? = null,
-                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, place: RowGroups.Place? = null, radius: Dp = Radii.Card,
-                   onClick: () -> Unit) {
+                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, onClick: () -> Unit) {
     val g = LocalGlass.current
-    val tile = place?.shape(radius) ?: RoundedCornerShape(Radii.Tile)
+    val tile = RoundedCornerShape(Radii.Tile)
     val gate = remember { ReleaseGate() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }   // the tap handler is installed once
@@ -119,6 +120,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
             FocusTruth.report(req, it.hasFocus)
             if (it.isFocused) mem?.last = req else { gate.armed = false; hold[0]?.cancel() }
         }
+        .optionsKey(long)
         .onKeyEvent { e ->
             if (long != null && ReleaseGate.isSelect(e)) {
                 if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
@@ -129,8 +131,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
             gate.onKey(e) { click() }
         }
         .then(if (on) Modifier.clip(tile).background(Brush.linearGradient(g.accentStops), tile)
-              else if (place == null) Modifier.glassSurface(g, tile) else Modifier)
-        .partLine(g, place)
+              else Modifier.glassSurface(g, tile))
         // not `clickable`: its focus is refused in touch mode (the quick panel opened with nothing focused)
         .focusable()
         .pointerInput(onLongClick != null) {
@@ -176,22 +177,47 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
  * hand's own badge.
  */
 @Composable
-fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Modifier = Modifier, flush: Boolean = true, height: Dp = 40.dp) {
+fun IisuLegend(keys: List<Pair<app.wayfinder.ThorButton, String>>, modifier: Modifier = Modifier, flush: Boolean = true, height: Dp = 40.dp,
+               /** Words before the keys, with their own marks ("◀▶ Change"). */
+               lead: String? = null) {
     if (InputMode.lastWasTouch) return
     val g = LocalGlass.current
     val shape = if (flush) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) else CapsuleShape
     // [flush]: its right edge is off the screen, as iiSU's
     Row(modifier.then(if (flush) Modifier.offset(x = 3.dp) else Modifier).height(height).glassSurface(g, shape).padding(start = 18.dp, end = if (flush) 17.dp else 18.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        for ((key, does) in keys) GlyphText("${app.wayfinder.Say.keyMenu(key)} ${tr(does)}", color = g.textPrimary,
+        if (lead != null) GlyphText(lead, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1, translated = true)
+        // keys that do one thing together ("L1 R1 Page") stand together: the ones before it have no word
+        var held = ""
+        for ((key, does) in keys) if (does.isEmpty()) held += app.wayfinder.Say.keyMenu(key) + " "
+            else GlyphText("$held${app.wayfinder.Say.keyMenu(key)} ${tr(does)}".also { held = "" }, color = g.textPrimary,
             style = MaterialTheme.typography.labelLarge, maxLines = 1, translated = true)
+    }
+}
+
+/** iiSU fork: the panel's focused control has options ([optionsKey]): its legend reads it; null elsewhere. */
+val LocalOptionsHere = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/** iiSU fork: X opens what a long press does ([open]; null: nothing), without the wait; the legend says it while this has the focus. */
+internal fun Modifier.optionsKey(open: (() -> Unit)?): Modifier = composed {
+    val here = LocalOptionsHere.current
+    val now by rememberUpdatedState(open)
+    var focused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (here != null) androidx.compose.runtime.DisposableEffect(focused, open != null) {
+        if (focused) here.value = open != null
+        onDispose { if (focused) here.value = false }
+    }
+    onFocusChanged { focused = it.isFocused }.onKeyEvent { e ->
+        (now != null && e.key == androidx.compose.ui.input.key.Key.ButtonX).also {
+            if (it && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) now?.invoke()
+        }
     }
 }
 
 /** iiSU fork: a section's title in a panel, as in iiSU's settings ([SectionHeader]): its words alone, over its block. */
 @Composable
-fun IisuSectionTitle(title: String, modifier: Modifier = Modifier) =
-    Text(title, modifier.padding(start = 6.dp, bottom = 7.dp), color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.labelLarge,
+fun IisuSectionTitle(title: String, modifier: Modifier = Modifier, above: Dp = 2.dp, below: Dp = 7.dp) =
+    Text(title, modifier.padding(start = 6.dp, top = above, bottom = below), color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.labelLarge,
         maxLines = 1, lineHeight = 16.sp)
 
 /** iiSU fork: a setting's value that a press changes, in iiSU's pill (its blue, or the user's selection colour). */
@@ -227,7 +253,7 @@ fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, icon: 
         Row(if (!chosen) Modifier else Modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
             .drawWithContent { drawContent(); drawRect(Brush.linearGradient(g.wordStops), blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn) },
             verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Icon(icon, null, tint = if (chosen) ink else g.icon, modifier = Modifier.padding(start = 16.dp, end = 12.dp).size(22.dp))
+            if (icon != null) Icon(icon, null, tint = if (chosen) ink else g.icon, modifier = Modifier.padding(start = 13.dp, end = 7.dp).size(20.dp))
             Text(name, color = if (icon != null && !chosen) g.textPrimary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = if (icon == null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
         }

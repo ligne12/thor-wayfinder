@@ -132,6 +132,9 @@ object PanelShortcuts {
         "bypass" to Info(Icons.Rounded.ElectricalServices, "Direct power", "When plugged in, runs the Thor straight from the charger instead of charging the battery, so the battery rests.", Group.THOR),
         "limit80" to Info(Icons.Rounded.Battery5Bar, "80 % charge limit", "Stops charging at 80 %: the battery wears out more slowly.", Group.THOR),
     )
+    /** iiSU fork: a tile's own words where the action's full name takes two lines (the Add list and the help keep the full one). */
+    private val SHORT = mapOf("swap" to "Swap apps", "clear" to "Close apps", "lightsonoff" to "Lights")
+
     val DEFAULT = listOf("perf", "fan", "hz", "fps", "lock", "shot", "deck", "controls", "recents", "pairs")
 
     /** The "App pairs" tile's popup (open / save pairs without leaving the panel). */
@@ -238,7 +241,7 @@ object PanelShortcuts {
          *  [disabled] (E3, pF16): dimmed; a press says why instead of acting. */
         fun tile(id: String, value: String?, on: Boolean, disabled: Boolean = false, options: TileOptions? = null,
                  sayOnLong: Boolean = false, action: () -> Unit) =
-            PanelTile(ic(id), CATALOG.getValue(id).name, value, on, disabled = disabled, options = options,
+            PanelTile(ic(id), SHORT[id] ?: CATALOG.getValue(id).name, value, on, disabled = disabled, options = options,
                 sayOnLong = sayOnLong, action = action)
         /** Build 18 (GitHub #83; review: H8 / E1 — nothing that closes apps or turns Wayfinder off on one press): the first
          *  press asks ("Press again", 3 s), the second closes the panel and runs [act] [delay] ms later. */
@@ -336,7 +339,7 @@ object PanelShortcuts {
                 // the counter never shows over Wayfinder: turned on with the Hub or the panel on the top screen, say where it
                 // shows — once a panel
                 if (turnsOn) tellFps() },
-            "lock" to tile("lock", PanelRules.lockValue(AppSettings.focusLockEnabled, AppSettings.focusSticky, AppSettings.focusLockTop),
+            "lock" to tile("lock", PanelRules.lockValue(AppSettings.focusLockEnabled, AppSettings.focusSticky, AppSettings.focusLockTop).substringBefore(" · "),
                 AppSettings.focusLockEnabled || AppSettings.focusSticky,
                 // iiSU fork: the lock's words (PanelRules.lockValue); Off keeps the screen it remembers
                 options = choices(listOf(if (AppSettings.focusSticky) "Unlocked" else "Off", "Top screen", "Bottom screen"),
