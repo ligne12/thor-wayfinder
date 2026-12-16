@@ -33,7 +33,7 @@ object ComboOrder {
         val acts = all.filter { it.action != ThorAction.OPEN }.sortedWith(compareBy(
             { (it.trigger.modifier ?: it.trigger.button).ordinal },
             { if (it.trigger.modifier == null) -1 else it.trigger.button.ordinal },
-            { it.action.ordinal }))
+            { it.trigger.press.ordinal }, { it.action.ordinal }))
         return (acts + all.filter { it.action == ThorAction.OPEN }).map(::id).distinct()
     }
 

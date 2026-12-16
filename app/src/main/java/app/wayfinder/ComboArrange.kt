@@ -48,7 +48,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -73,8 +72,7 @@ import kotlinx.coroutines.delay
 
 /**
  * 1.5-beta3 step M (F4, GitHub D#123 / #104): the Combos page's "Change the order", the quick panel's Arrange pattern
- * ([ArrangeCards]) on a list of rows. Each combo drawn as its row; the Home and Back combos, then the Open combos, each in
- * its own section.
+ * ([ArrangeCards]) on a list of rows. Each combo drawn as its row, in the page's own sections ([ComboSections]).
  *
  * - **Touch:** hold a combo (a long press) to lift it, drag it, the others make room; let go to drop it (saved).
  * - **Controller:** A picks up the focused combo, the D-pad (up / down) moves it, A drops it (saved), B puts it back where
@@ -84,41 +82,33 @@ import kotlinx.coroutines.delay
  * The order is [ControlsStore.arrange]'s ([ComboOrder]): the list while you hold Home and Your combos follow it.
  */
 @Composable
-internal fun ComboArrange(actions: List<ThorAction>, opens: List<Binding>, look: PadLook, onDone: () -> Unit, modifier: Modifier) {
-    val g = LocalGlass.current
-    val ctx = LocalContext.current
-    // a combo picked up with the controller, in either section (the banner's words)
-    var liftedCombos by remember { mutableStateOf(false) }
-    var liftedOpens by remember { mutableStateOf(false) }
-    val lifted = liftedCombos || liftedOpens
+internal fun ComboArrange(combos: List<Binding>, onLifted: (Boolean) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    val look = app.wayfinder.ui.currentLook()
+    // the sections with a combo picked up with the controller (the legend's words)
+    val up = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val doneReq = remember { FocusRequester() }
     var refocus by remember { mutableIntStateOf(0) }
+    val tell by rememberUpdatedState(onLifted)
+    LaunchedEffect(up.values.any { it }) { tell(up.values.any { it }) }
     LaunchedEffect(refocus) { if (refocus > 0) doneReq.requestAfterLayout() }
     // B with nothing picked up leaves (a list's own layer, nested, puts a lifted combo back first)
     app.wayfinder.ui.BackLayer(onBack = onDone) {
-        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(PaddingValues(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 28.dp)),
+        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = SettingsDims.FOOT)),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.fillMaxWidth().background(g.accentFill(), RoundedCornerShape(Radii.Card)).padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Arranging your combos", color = g.onAccent, style = MaterialTheme.typography.labelLarge)
-                app.wayfinder.ui.GlyphText(ComboArrangeHelp.line(app.wayfinder.ui.InputMode.lastWasTouch, lifted), color = g.onAccent,
-                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            app.wayfinder.ui.Caption(ComboArrangeHelp.FOLLOW)
-            SectionHeader("${Say.btn(ThorButton.HOME, look)} and ${Say.btn(ThorButton.BACK, look)} combos")
-            val byName = actions.associateBy { it.name }
-            ArrangeRows(actions.map { it.name }, name = { byName[it]?.title ?: it }, first = true, onLifted = { liftedCombos = it }) { id ->
-                // review fix: a combo gone meanwhile draws nothing (its row goes at the next layout)
-                byName[id]?.let { a ->
-                    ArrangeRowFace(a.title, a.description, ControlsStore.triggerFor(a), idleLine = ControlsStore.triggerFor(a)?.let { idleLine(it, look) })
-                }
-            }
-            if (opens.isNotEmpty()) {
-                SectionHeader("Open with a combo")
-                val byId = opens.associateBy { ComboOrder.id(it) }
-                ArrangeRows(opens.map { ComboOrder.id(it) }, name = { id -> byId[id]?.let { OpenTargets.label(ctx, it.arg) } ?: id },
-                    first = actions.isEmpty(), onLifted = { liftedOpens = it }) { id ->
-                    byId[id]?.let { b -> ArrangeRowFace(OpenTargets.label(ctx, b.arg), null, b.trigger, idleLine = null) }
+            app.wayfinder.ui.Caption((if (app.wayfinder.ui.InputMode.lastWasTouch) "Hold a combo and drag it up or down. " else "") +
+                "The list while you hold a button and Your combos follow this order.", Modifier.padding(horizontal = 6.dp))
+            // what opens an app stays after the actions in its section ([ComboOrder.full])
+            val groups = ComboSections.of(combos).flatMap { s -> s.combos.partition { it.action != ThorAction.OPEN }.toList().filter { it.isNotEmpty() }
+                .mapIndexed { i, l -> (if (i == 0) s.title(look) else null) to l } }
+            groups.forEachIndexed { n, (title, list) ->
+                if (title != null) SectionHeader(title)
+                val byId = list.associateBy { ComboOrder.id(it) }
+                val names = list.associate { ComboOrder.id(it) to comboName(it) }
+                key(title ?: "$n") {
+                    ArrangeRows(list.map { ComboOrder.id(it) }, name = { names[it] ?: it }, first = n == 0, onLifted = { up["$n"] = it }) { id ->
+                        // review fix: a combo gone meanwhile draws nothing (its row goes at the next layout)
+                        byId[id]?.let { b -> GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card) { ComboFace(b, rest = true, note = idleLine(b.trigger, look)) } }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -129,32 +119,6 @@ internal fun ComboArrange(actions: List<ThorAction>, opens: List<Binding>, look:
                 if (ControlsStore.arranged()) app.wayfinder.ui.ConfirmButton("Back to the usual order", "Press again to sort them again",
                     { ControlsStore.usualOrder(); refocus++ }, size = ButtonSize.COMPACT)
             }
-        }
-    }
-}
-
-/** The editor's help lines (the banner's, in the hand's buttons). Pure (ComboOrderTest). */
-internal object ComboArrangeHelp {
-    fun line(touch: Boolean, lifted: Boolean): String =
-        if (touch) "Hold a combo and drag it up or down"
-        else "${Say.keyMenu(ThorButton.A)} ${if (lifted) "drop" else "pick up"} · ▲▼ move · " +
-            "${Say.keyMenu(ThorButton.B)} ${if (lifted) "cancel" else "done"}"
-    const val FOLLOW = "The list while you hold a button and Your combos follow this order."
-}
-
-/** A combo as its row on the page: its name, its line, why it can't fire now, its buttons (still: the editor takes the touch). */
-@Composable
-private fun ArrangeRowFace(title: String, line: String?, trigger: Trigger?, idleLine: String?) {
-    val g = LocalGlass.current
-    GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                if (line != null) Text(line, color = g.textTertiary, style = MaterialTheme.typography.bodySmall)
-                if (idleLine != null) Text(idleLine, color = g.warn, style = MaterialTheme.typography.bodySmall)
-            }
-            TriggerChip(trigger)
         }
     }
 }

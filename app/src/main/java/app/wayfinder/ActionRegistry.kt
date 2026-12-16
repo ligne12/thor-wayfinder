@@ -105,6 +105,8 @@ val ThorAction.shortTitle: String get() = when (this) {
     ThorAction.TOGGLE_TOP_SCREEN -> "Top screen off/on"
     ThorAction.FOCUS_SWITCH_UP -> "Controller to top"
     ThorAction.FOCUS_SWITCH_DOWN -> "Controller to bottom"
+    ThorAction.SWAP_OR_SEND -> "Swap apps"
+    ThorAction.FOCUS_LOCK_TOGGLE -> "Lock controller"
     ThorAction.GUIDE_BUTTON -> "Guide button"           // 1.5-beta2 (Q1)
     else -> title
 }

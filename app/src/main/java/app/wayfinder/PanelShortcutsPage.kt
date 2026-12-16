@@ -2,13 +2,20 @@ package app.wayfinder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdsClick
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.MaterialTheme
+import app.wayfinder.ui.Icon
 import app.wayfinder.ui.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
@@ -17,12 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
-import app.wayfinder.ui.AynGlyph
 import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassPanel
 import app.wayfinder.ui.GlassSheet
@@ -156,72 +161,49 @@ internal object PanelHubRules {
     }
 }
 
-/** 1.3 — what a tap and a hold on the AYN button do (Reddit: holding it used to turn a screen off).
- *  Also on the Combos page (1.3.1), where [canFocus] follows that page's modal rule. Build 18 (C4, CTL-06 / VD-08): each a
- *  row like a combo row (its action, its line, the AYN chip); A opens the one action picker in a sheet, on the current
- *  choice; B closes it and the focus is back on the row (the sheet's opener). */
+/** The AYN button's three presses as three settings (1.3.1, GitHub #44; 1.5-beta2, Q8: the double tap), each with its action in a
+ *  field: a press opens the one action picker on it. */
 @Composable
-internal fun AynButtonChoices(canFocus: Boolean = true) {
-    // every action but Open, Back and — build 18 (review) — "Turn Wayfinder off" (one press, no second press to confirm: a
-    // combo's two buttons, the tile's two presses). Build 18 (C4 addendum, FTU-11): the tap never offers AYN's drawer — the
-    // switch "AYN button opens the panel" gives it (one editor); a tap already on it stays (nothing written)
-    val all = ThorAction.values().filter { ActionRegistry.isImplemented(it) && it != ThorAction.OPEN && it != ThorAction.BACK &&
-        it != ThorAction.WAYFINDER_OFF }
-    var open by remember { mutableStateOf<String?>(null) }
-    val focus = Modifier.focusProperties { this.canFocus = canFocus }
-    val tap = AppSettings.aynTap
-    val hold = AppSettings.aynHold
-    AynSlotRow(false, tap.title,
-        if (tap == ThorAction.AYN_DRAWER) "The same as turning off “${NavCards.PANEL_AYN.title}”" else tap.description,
-        "ayn:tap", focus) { open = "tap" }
-    AynSlotRow(true, hold?.title ?: SAME_AS_TAP.first, hold?.description ?: SAME_AS_TAP.second, "ayn:hold", focus) { open = "hold" }
-    // 1.5-beta2 (Q8, GitHub #51): a double tap, none by default; its line says what setting one costs the tap (set: only that,
-    // the title names the action; review: the action's line too went over 20 words). b2d pass (polish): its id is its card's,
-    // the row Search opens Combos on
-    val double = AppSettings.aynDouble
-    AynSlotRow(false, double?.title ?: NO_DOUBLE.first, if (double != null) DOUBLE_WAIT.replaceFirstChar { c -> c.uppercase() }
-        else "When this is set, $DOUBLE_WAIT", id = NavCards.AYN_DOUBLE.id, modifier = focus, double = true) { open = "double" }
-    val which = open ?: return
-    val first = remember(which) { FocusRequester() }
-    GlassSheet(onDismiss = { open = null }, modifier = Modifier.fillMaxWidth(0.7f).fillMaxHeight(0.86f), first = first, contentPadding = 0.dp) {
-        val isHold = which == "hold"
-        val isDouble = which == "double"
-        // 1.5-beta2 (Q8): the double tap never offers "Nothing" (no double tap is its own first choice)
-        ActionPicker(if (isHold) "Pick what a hold does" else if (isDouble) "Pick what a double tap does" else "Pick what a tap does",
-            if (isHold) all else if (isDouble) all - ThorAction.NOTHING else all - ThorAction.AYN_DRAWER,
-            current = if (isHold) hold else if (isDouble) double else tap, onCancel = { open = null },
-            extraFirst = if (isHold) SAME_AS_TAP else if (isDouble) NO_DOUBLE else null,
-            leading = { AynGlyph(isHold, 26.dp, double = isDouble) }, focus = first) { a ->
-            if (isHold) AppSettings.chooseAynHold(a) else if (isDouble) AppSettings.chooseAynDouble(a) else a?.let { AppSettings.chooseAynTap(it) }
-            open = null
+internal fun AynButtonChoices() {
+    var open by remember { mutableStateOf<AynPress?>(null) }
+    for (p in AynPress.entries) FocusableGlass({ open = p }, Modifier.fillMaxWidth().helpKey(p.id, "${Say.btn(ThorButton.AYN)}: ${p.title.lowercase()}", p.line()),
+        radius = Radii.Card, focusId = p.id, slot = remember { app.wayfinder.ui.RowSlot() }, role = app.wayfinder.ui.FocusRole.VALUE) { focused ->
+        Row(Modifier.fillMaxWidth().heightIn(min = app.wayfinder.ui.ROW_MIN).padding(start = 16.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(p.icon, null, tint = LocalGlass.current.icon, modifier = Modifier.size(22.dp))
+            Text(p.title, color = LocalGlass.current.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            HelpMark(p.id, p.title, p.line(), focused = focused, returnId = p.id)
+            app.wayfinder.ui.FieldFace(p.says(), Modifier.width(app.wayfinder.ui.ChoiceRules.FIELD_DP.dp))
         }
     }
+    open?.let { AynPicker(it) { open = null } }
 }
 
-/** The AYN hold's first choice: no action of its own. */
-private val SAME_AS_TAP = "Same as a tap" to "Holding it does what a tap does, when you let go"
+/** How the AYN button is pressed, and what each does. */
+internal enum class AynPress(val id: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    TAP("ayn:tap", "Tap", Icons.Rounded.TouchApp), HOLD("ayn:hold", "Hold", Icons.Rounded.Timer), DOUBLE(NavCards.AYN_DOUBLE.id, "Double tap", Icons.Rounded.AdsClick);
 
-/** 1.5-beta2 (Q8, GitHub #51): the AYN double tap's first choice (the default): none, a tap stays instant. */
-private val NO_DOUBLE = "No double tap" to "A single tap acts at once"
-/** 1.5-beta2 (Q8): what a set double tap costs a single tap, from the engine's own window ([AynTaps.DOUBLE_MS]: "0.3 s"). */
-private val DOUBLE_WAIT = "a single tap waits ${AynTaps.DOUBLE_MS / 1000.0} s to see if a second one comes"
+    fun action(): ThorAction? = when (this) { TAP -> AppSettings.aynTap; HOLD -> AppSettings.aynHold; DOUBLE -> AppSettings.aynDouble }
+    /** What it does with no action of its own. */
+    val none: Pair<String, String>? get() = when (this) {
+        TAP -> null
+        HOLD -> "Same as a tap" to "Holding it does what a tap does, when you let go"
+        DOUBLE -> "Nothing" to "A single tap acts at once"
+    }
+    fun says(): String = action()?.shortTitle ?: none!!.first
+    fun line(): String = if (this == DOUBLE) "When this is set, a single tap waits ${AynTaps.DOUBLE_MS / 1000.0} s to see if a second one comes"
+        else action()?.description ?: none!!.second
+    fun choose(a: ThorAction?) = when (this) { TAP -> { a?.let { AppSettings.chooseAynTap(it) }; Unit }; HOLD -> AppSettings.chooseAynHold(a); DOUBLE -> AppSettings.chooseAynDouble(a) }
+}
 
-/** Build 18 (C4): one AYN slot, drawn like a combo row — the action and its line, the AYN chip ([hold]: its hold's;
- *  1.5-beta2, Q8: [double], its double tap's). */
+/** Build 18 (C4): the one action picker, for [p]. Build 18 (C10): the tap never offers AYN's drawer (the panel's switch gives it: one
+ *  editor); the double tap never offers "Nothing" (it is its own first choice). */
 @Composable
-private fun AynSlotRow(hold: Boolean, title: String, line: String, id: String, modifier: Modifier, double: Boolean = false, onClick: () -> Unit) {
-    val g = LocalGlass.current
-    // 1.5-beta3 step H0: each a ROW of HelpText under its own id (ayn:tap, ayn:hold, ayn:double): its "?" and the help button
-    FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth().then(modifier).helpKey(id, title, line), radius = Radii.Card, focusId = id,
-        slot = remember { app.wayfinder.ui.RowSlot() }) { focused ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                Text(line, color = g.textTertiary, style = MaterialTheme.typography.bodySmall)
-            }
-            HelpMark(id, title, line, focused = focused, returnId = id)
-            AynGlyph(hold, 26.dp, double = double)
-        }
+internal fun AynPicker(p: AynPress, onDone: () -> Unit) {
+    val all = ThorAction.values().filter { ActionRegistry.isImplemented(it) && it != ThorAction.OPEN && it != ThorAction.BACK && it != ThorAction.WAYFINDER_OFF }
+    val first = remember { FocusRequester() }
+    GlassSheet(onDone, Modifier.fillMaxWidth(0.7f).fillMaxHeight(0.9f), first = first, contentPadding = 0.dp) {
+        ActionPicker("${Say.btn(ThorButton.AYN)} button: ${p.title.lowercase()}", when (p) { AynPress.TAP -> all - ThorAction.AYN_DRAWER; AynPress.HOLD -> all; AynPress.DOUBLE -> all - ThorAction.NOTHING },
+            current = p.action(), onCancel = onDone, extraFirst = p.none, focus = first) { p.choose(it); onDone() }
     }
 }
