@@ -11,7 +11,7 @@
 
 <p align="center">
 <a href="docs/media/iisu-look.mp4"><img src="docs/media/iisu-look-poster.jpg" alt="Wayfinder in iiSU's look — the video" width="100%"></a><br>
-<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor before the app's rail, the gauges and the joined tiles)</sub>
+<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor before the app's rail, the gauges and the combos by button)</sub>
 </p>
 
 **Why.** On my Thor, iiSU is the launcher on both screens. Wayfinder's panels (glass, aurora, blur) sat on top
@@ -23,24 +23,28 @@ three: Android, iiSU and Wayfinder.
 **What changed** (everything else is the original Wayfinder):
 
 - **Control center** (AYN button): pages of widgets and shortcuts under one capsule (L1 / R1), each row as high as what it
-  holds: the readouts on one line, shortcuts side by side as one card, brightness and volume as two gauges to slide on,
-  whose chevron (or a long press) opens each screen's own, performance as iiSU's settings rows; its keys in iiSU's legend.
+  holds: the readouts on one line, iiSU's tiles, a row of shortcuts about the same thing titled by it (Capture, Controls,
+  Apps, Thor), brightness and volume as two gauges to slide on, whose chevron (or X) opens each screen's own, performance as
+  iiSU's settings rows; its keys in iiSU's legend.
 - **Notification center** (new): Android's shade is replaced by a sheet that slides down from the top of the top
-  screen — the time and the battery, Android's switches as one card, notifications as cards in two columns, then what
+  screen — the time and the battery, Android's switches as tiles, notifications as cards in two columns, then what
   only runs in the background, folded in one line. A card cleared by mistake comes back with Undo (Y).
 - **Volume bar** (new): one of the same gauges, standing at the screen's edge over the game instead of Android's bar, with
   held-key repeat; it says where the sound goes, a touch never jumps the level, and "…" opens the ringer and each screen's
   volume.
-- **Hold a tile** (new; control center, notification center — a finger held, or A held): its options, as on iOS — Wi-Fi
+- **Hold a tile** (new; control center, notification center — a finger held, X, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.
 - **Multitask** (new): a carousel over Android's Recents, driven with the controller — each app as it was left, its name,
   its screen and the memory it holds; keep it open, move it, screenshot, Clear all — that closes without a flash of
   Android's layout.
-- **The app as iiSU's settings**: a rail of its parts with the search at its top, the page beside it, rows in shared cards
-  (on the bottom screen, a list, then each page). The same look on its sheets, the keyboard and the deck, the cues and
+- **The app as iiSU's settings**, over the whole screen: a rail of its parts with the search at its top, the page beside it, each
+  row with its picture and its value at its end — a blue pill that a press changes, a field that opens its list in place,
+  a switch, a slider — and what the buttons do in one legend (on the bottom screen, a list, then each page). The same look on its sheets, the keyboard and the deck, the cues and
   the FPS counter (on iiSU's menu card, in its font), iiSU's slider everywhere, and a sober focus — iiSU's
   focused-row tint — instead of a halo.
+- **Combos by button**: the Combos page and "Your combos" on the bottom screen list them under the button they start with
+  ("Hold Home, then press"), so a row says only what comes next. A press on one changes it, on either screen; X removes it.
 - **Light on a game**: a stick's every report and a look at the app in front twice a second are gone (at rest over a game,
   about half the wake-ups), and Wayfinder has itself compiled once after each install.
 - **iiSU's selection gradient** on everything that is on or chosen, and its haptics, at the strength set in iiSU.
@@ -51,8 +55,10 @@ like the rest of Wayfinder, and never copied into this repository.
 
 <table>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-control-center-light.jpg" alt="Control center, light"><br><sub><b>Control center</b> (AYN button), iiSU light</sub></td><td width="50%" align="center"><img src="docs/media/iisu-control-center-dark.jpg" alt="Control center, dark"><br><sub><b>Control center</b>, iiSU dark</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-your-combos.jpg" alt="Your combos"><br><sub><b>Your combos</b>, on the bottom screen: a press changes one</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos"><br><sub><b>Combos</b>, under the button they start with</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td></tr>
+<tr><td colspan="2" align="center"><img width="50%" src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
 </table>
 
 ## The original Wayfinder
