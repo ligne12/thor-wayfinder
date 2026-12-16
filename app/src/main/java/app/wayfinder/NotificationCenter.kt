@@ -271,7 +271,7 @@ object NotificationCenter {
                         if (news.isNotEmpty()) Text("${news.size}", color = g.textSecondary, style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(start = 8.dp))
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        if (held.isNotEmpty()) GlassButton("Undo", { undo(ctx) }, Modifier.padding(end = 8.dp), icon = Icons.AutoMirrored.Rounded.Undo)
+                        if (held.isNotEmpty()) GlassButton("Undo", { undo(ctx) }, if (NotificationModel.anyClearable(items)) Modifier.padding(end = 8.dp) else Modifier, icon = Icons.AutoMirrored.Rounded.Undo)
                         if (NotificationModel.anyClearable(items)) GlassButton(if (clearArmed) "Select again: clear all" else "Clear notifications", { app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.clearAll() },
                             icon = Icons.Rounded.DeleteSweep,
                             kind = if (clearArmed) app.wayfinder.ui.ButtonKind.DANGER else app.wayfinder.ui.ButtonKind.NORMAL)

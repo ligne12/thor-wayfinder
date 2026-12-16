@@ -11,7 +11,7 @@
 
 <p align="center">
 <a href="docs/media/iisu-look.mp4"><img src="docs/media/iisu-look-poster.jpg" alt="Wayfinder in iiSU's look — the video" width="100%"></a><br>
-<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor before the app's rail and the brightness and volume gauges)</sub>
+<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor before the app's rail, the gauges and the joined tiles)</sub>
 </p>
 
 **Why.** On my Thor, iiSU is the launcher on both screens. Wayfinder's panels (glass, aurora, blur) sat on top
@@ -22,13 +22,15 @@ three: Android, iiSU and Wayfinder.
 
 **What changed** (everything else is the original Wayfinder):
 
-- **Control center** (AYN button): pages of widgets and shortcuts under one capsule (L1 / R1), as iiSU tiles; readouts in
-  columns; brightness and volume as two gauges to slide on, whose chevron (or a long press) opens each screen's own.
+- **Control center** (AYN button): pages of widgets and shortcuts under one capsule (L1 / R1), each row as high as what it
+  holds: the readouts on one line, shortcuts side by side as one card, brightness and volume as two gauges to slide on,
+  whose chevron (or a long press) opens each screen's own, performance as iiSU's settings rows; its keys in iiSU's legend.
 - **Notification center** (new): Android's shade is replaced by a sheet that slides down from the top of the top
-  screen — the time and the battery, Android's switches as one row of tiles, notifications as cards in two columns, then
-  what only runs in the background, folded in one line.
-- **Volume bar** (new): Wayfinder's own bar over the game instead of Android's, with held-key repeat and Silent; a touch
-  outside closes it.
+  screen — the time and the battery, Android's switches as one card, notifications as cards in two columns, then what
+  only runs in the background, folded in one line. A card cleared by mistake comes back with Undo (Y).
+- **Volume bar** (new): one of the same gauges, standing at the screen's edge over the game instead of Android's bar, with
+  held-key repeat; it says where the sound goes, a touch never jumps the level, and "…" opens the ringer and each screen's
+  volume.
 - **Hold a tile** (new; control center, notification center — a finger held, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.
@@ -39,6 +41,8 @@ three: Android, iiSU and Wayfinder.
   (on the bottom screen, a list, then each page). The same look on its sheets, the keyboard and the deck, the cues and
   the FPS counter (on iiSU's menu card, in its font), iiSU's slider everywhere, and a sober focus — iiSU's
   focused-row tint — instead of a halo.
+- **Light on a game**: a stick's every report and a look at the app in front twice a second are gone (at rest over a game,
+  about half the wake-ups), and Wayfinder has itself compiled once after each install.
 - **iiSU's selection gradient** on everything that is on or chosen, and its haptics, at the strength set in iiSU.
 - **Removed**: aurora, dots, glass, see-through and blur, with their Appearance settings: the look comes from iiSU now.
 
@@ -47,7 +51,7 @@ like the rest of Wayfinder, and never copied into this repository.
 
 <table>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-control-center-light.jpg" alt="Control center, light"><br><sub><b>Control center</b> (AYN button), iiSU light</sub></td><td width="50%" align="center"><img src="docs/media/iisu-control-center-dark.jpg" alt="Control center, dark"><br><sub><b>Control center</b>, iiSU dark</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar over a game"><br><sub><b>Volume bar</b>, over the game</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td></tr>
 </table>
 

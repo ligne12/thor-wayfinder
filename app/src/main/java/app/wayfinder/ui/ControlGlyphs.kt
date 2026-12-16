@@ -155,8 +155,9 @@ private fun PressTag(p: Press) {
     val text = when (p) { Press.DOUBLE_TAP -> "×2"; Press.TRIPLE_TAP -> "×3"; Press.HOLD -> "hold"; Press.TAP -> "" }
     Box(
         // solid: readable on any row, selected or not (QA2 — accent on accent vanished)
-        Modifier.background(g.accent, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-    ) { Text(text, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge) }
+        // iiSU fork: the user's own colour as a value's pill has it (the accent is darkened for words on light), its ink by contrast
+        Modifier.background(g.pill, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+    ) { Text(text, color = inkOn(g.pill.toArgb()), style = MaterialTheme.typography.labelLarge) }
 }
 
 /** 1.3.1 — the AYN button (not a [ThorButton]: it never goes through combos), tapped or held. Build 18 (A15): on a controller

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -307,9 +308,9 @@ fun KeyHint(text: String, wide: Boolean = false) {
     val g = LocalGlass.current
     val mark = text.singleOrNull()?.let { FaceMark.ofSymbol(it) }
     if (mark != null) { MarkBadge(mark, 22.dp); return }
-    Box((if (wide || keyHintWide(text)) Modifier.height(24.dp).background(g.accent, RoundedCornerShape(Radii.Chip)).padding(horizontal = 9.dp)
-        else Modifier.size(22.dp).background(g.accent, CircleShape)), contentAlignment = Alignment.Center) {
-        Text(text, color = g.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Box((if (wide || keyHintWide(text)) Modifier.height(24.dp).background(g.pill, RoundedCornerShape(Radii.Chip)).padding(horizontal = 9.dp)
+        else Modifier.size(22.dp).background(g.pill, CircleShape)), contentAlignment = Alignment.Center) {
+        Text(text, color = inkOn(g.pill.toArgb()), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
