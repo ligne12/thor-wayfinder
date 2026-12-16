@@ -1,55 +1,95 @@
 package app.wayfinder
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.drawWithContent
 import android.app.Presentation
 import android.content.Context
 import android.os.Bundle
 import android.view.Display
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.MaterialTheme
-import app.wayfinder.ui.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import app.wayfinder.ui.ConfirmButton
 import app.wayfinder.ui.GlassPanel
+import app.wayfinder.ui.ChoiceList
+import app.wayfinder.ui.FocusRole
+import app.wayfinder.ui.FocusTruth
+import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassScreen
+import app.wayfinder.ui.GlassSheet
+import app.wayfinder.ui.Icon
+import app.wayfinder.ui.IisuLegend
+import app.wayfinder.ui.LocalFocusFoot
+import app.wayfinder.ui.LocalFocusMemory
+import app.wayfinder.ui.LocalFocusRole
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.SectionHeader
-import app.wayfinder.ui.ThorGlassTheme
+import app.wayfinder.ui.OfferEntry
 import app.wayfinder.ui.Radii
 import app.wayfinder.ui.fillSubtle
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.alpha
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.layout.fillMaxHeight
-import app.wayfinder.ui.RowGroups
+import app.wayfinder.ui.ReleaseGate
+import app.wayfinder.ui.Text
+import app.wayfinder.ui.ThorGlassTheme
+import app.wayfinder.ui.TriggerRest
+import app.wayfinder.ui.WordTag
+import app.wayfinder.ui.focusIndicator
+import app.wayfinder.ui.focusRole
 import app.wayfinder.ui.glassSurface
-import app.wayfinder.ui.partLine
+import app.wayfinder.ui.rememberConfirmState
+import app.wayfinder.ui.scrollFade
+import kotlinx.coroutines.delay
 
 /**
  * The Control Deck: a glass companion on the SECOND screen while the Hub is open.
@@ -61,6 +101,7 @@ import app.wayfinder.ui.partLine
 class CompanionPresentation(
     private val host: ComponentActivity,
     display: Display,
+    private val close: () -> Unit,
 ) : Presentation(host, display) {
 
     private val padFallback = app.wayfinder.ui.PadFallbackFilter()
@@ -134,9 +175,14 @@ class CompanionPresentation(
                         // build 18 (E6, D1): this screen's status-bar icons follow the theme's colours (dark icons on a light one)
                         val lightBars = !LocalGlass.current.dark
                         androidx.compose.runtime.SideEffect {
-                            window?.let { w -> androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).isAppearanceLightStatusBars = lightBars }
+                            window?.let { w -> androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).run {
+                                isAppearanceLightStatusBars = lightBars
+                                // iiSU fork: the whole screen, as the Hub beside it
+                                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                            } }
                         }
-                        app.wayfinder.ui.CappedFontScale { app.wayfinder.ui.WindowRoot { CompanionScreen(hubDisplay) } }
+                        app.wayfinder.ui.CappedFontScale { app.wayfinder.ui.WindowRoot { CompanionScreen(hubDisplay, close) } }
                     }
                 }
             }
@@ -156,200 +202,128 @@ class CompanionPresentation(
     }
 }
 
-/** Build 18 (E1, D22): a card's label column — at most this wide, the same in every card, so the action icon sits at one x
- *  (it zigzagged with each label's length). */
-private val CARD_LABEL_MAX = 150.dp
-/** A card's fixed parts beside its glyph and label: 12 dp before the glyph, 10 dp after the label (most end well short of it),
- *  the 20 dp icon, 8 dp before it and 6 dp after it. */
-private val CARD_PADDING = 12.dp
-private val CARD_PADDING_END = 10.dp
-private val CARD_ICON = 20.dp
-private val CARD_GAP_GLYPH = 8.dp
-private val CARD_GAP_LABEL = 6.dp
-/** Every combo's row, one height: two lines of its name, or a 28 dp badge with its room. */
-private val COMBO_ROW = 42.dp
+/** A row of keys and what they do (92 px), a row of words (104 px), as the rest of the second screen. */
+private val KEYS_ROW = 40.dp
+private val WORDS_ROW = 45.dp
+/** The keys' column: the widest badge (a stick's flick), so the pictures stand in line. */
+private val KEYS_W = 38.dp
 
-@androidx.compose.runtime.Composable
-private fun CompanionScreen(hubDisplay: Int) {
-    // While the Hub is open it IS the top app, so "swap"/"recents" tiles would do
-    // nothing useful here. Instead the deck is a live cheat sheet of YOUR controls:
-    // tweak settings on top, see the combos + gestures that result below.
+/**
+ * iiSU fork: "Your combos", beside the Hub: every combo under the button it starts with ([ComboSections]), and a press on one
+ * changes it, here ([ComboEditSheet]). [hubDisplay]: the Hub's screen, where B sends the controller back; [close]: the X.
+ */
+@Composable
+private fun CompanionScreen(hubDisplay: Int, close: () -> Unit) {
     val g = LocalGlass.current
-    var displayApps by remember { mutableStateOf(mapOf<Int, String>()) }
-    var displayIds by remember { mutableStateOf(listOf<Int>()) }
-    var bottomId by remember { mutableStateOf(ForegroundAppService.bottomDisplayId) }   // 1.5-beta3 (D-18): the Thor's own second screen
-    LaunchedEffect(Unit) {
-        while (true) {
-            displayApps = ForegroundAppService.displayApps.toMap()
-            displayIds = ForegroundAppService.availableDisplayIds
-            bottomId = ForegroundAppService.bottomDisplayId
-            delay(1500)
-        }
-    }
-    // build 18 (E11, FTU-08): the tour on the top screen — the sheet stays calm: its combos dimmed under one line, no button (a
-    // new user saw every combo and a "Close background apps" here). Not State, so read every 500 ms: in front, or the Hub's page
-    // (the controller sent down here takes the tour's window focus, not its page)
+    val look = app.wayfinder.ui.currentLook()
+    // build 18 (E11, FTU-08): the tour on the top screen — the sheet stays calm: dimmed, nothing to press. Not State, so read every
+    // 500 ms: in front, or the Hub's page (the controller sent down here takes the tour's window focus, not its page)
     var tour by remember { mutableStateOf(false) }
-    // b3ze: where the controller is, read with it (not State): the line under the title says it as the Hub's strip does
-    var ctlScreen by remember { mutableStateOf(ForegroundAppService.controllerScreen()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            tour = TourPractice.inFront || app.wayfinder.ui.ReturnFocus.shown == HubPage.TOUR
-            ctlScreen = ForegroundAppService.controllerScreen()
-            delay(500)
-        }
-    }
-    // build 18 (E1, pF05): B gives the controller back to the Hub's screen (B did nothing here: the controller was stuck on a
-    // sheet whose only button closed apps). Review: as the Hub took it, not by the "controller to the top screen" combo — that
-    // one saves the lock ("Always on the bottom screen" became "Always on the top screen" after one B)
+    LaunchedEffect(Unit) { while (true) { tour = TourPractice.inFront || app.wayfinder.ui.ReturnFocus.shown == HubPage.TOUR; delay(500) } }
+    // build 18 (E1, pF05): B gives the controller back to the Hub's screen, as the Hub took it (no lock written)
     app.wayfinder.ui.BackLayer(onBack = { ForegroundAppService.controllerToHub(hubDisplay) })
     @Suppress("UNUSED_VARIABLE") val v = ControlsStore.version.intValue
-    val bindings = ControlsStore.listed(ControlsStore.active())       // 1.5-beta3 step M (F4): the order you gave them
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    // Each card: badges for the combo · action icon · action name.
-    class Card(val glyph: @androidx.compose.runtime.Composable () -> Unit, val icon: androidx.compose.ui.graphics.vector.ImageVector, val what: String)
-    val cards = buildList {
-        // build 18 (E1, D22 / pF20): the actions' short names; no "Close background apps" card — the button below says it
-        bindings.filter { it.action != ThorAction.CLEAR_BACKGROUND }.forEach { b ->
-            add(Card({ app.wayfinder.ui.TriggerGlyphs(b.trigger, 28.dp) }, app.wayfinder.ui.actionIcon(b.action),
-                if (b.action == ThorAction.OPEN) OpenTargets.label(ctx, b.arg) else b.action.shortTitle))
-        }
-        // the 3-finger gesture in the Screens card's words (B7: Never / Tap / Swipe down); the moon says what it does
-        when (AppSettings.gestureBlankMode) {
-            BlankGesture.TAP -> add(Card({ app.wayfinder.ui.ThreeFingerGlyph(28.dp) }, Icons.Rounded.DarkMode, "3 fingers: tap"))
-            BlankGesture.SWIPE -> add(Card({ app.wayfinder.ui.ThreeFingerGlyph(28.dp, swipe = true) }, Icons.Rounded.DarkMode, "3 fingers: swipe down"))
-            BlankGesture.OFF -> {}
-        }
-        // 1.3.1 — the AYN button, when its tap or hold does something else than the quick panel
-        if (AppSettings.aynButtonOurs) {
-            if (AppSettings.aynTap != ThorAction.QUICK_MENU)
-                add(Card({ app.wayfinder.ui.AynGlyph(false, 28.dp) }, app.wayfinder.ui.actionIcon(AppSettings.aynTap), AppSettings.aynTap.shortTitle))
-            AppSettings.aynHold?.let { a -> add(Card({ app.wayfinder.ui.AynGlyph(true, 28.dp) }, app.wayfinder.ui.actionIcon(a), a.shortTitle)) }
-            // 1.5-beta2 (Q8, GitHub #51): and its double tap, when one is set
-            AppSettings.aynDouble?.let { a -> add(Card({ app.wayfinder.ui.AynGlyph(false, 28.dp, double = true) }, app.wayfinder.ui.actionIcon(a), a.shortTitle)) }
-        }
-    }
-    GlassScreen {
-        Column(
-            Modifier.fillMaxSize()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.padding(start = 6.dp)) {
-                Text("Your combos", color = g.textPrimary, style = MaterialTheme.typography.titleLarge)
-                // one line, words only (it wrapped, leaving "to" alone on a line). Build 18 (E1, D10): the strip's words.
-                // b3ze: and the screen, as the strip says it ("Top screen · stays where you send it"): under a top lock a
-                // touch here never gave the sheet the controller, and nothing said so. Two lines at most: whole words
-                val layout = Screens.forUi(ctx).layout
-                Text("Controller: ${ScreenWords.stripController(layout, ScreenWords.controllerWhere(ctlScreen, bottomId), Say.controllerMode())}",
-                    color = g.textTertiary, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            // build 18 (E1, pF07 / hF12): the Hub's screen is Wayfinder's (displayApps never tracks it: the TOP chip named
-            // the game behind the Hub); the other one its app, else its home screen
-            val top = displayIds.getOrNull(0) ?: 0
-            // GitHub #153: the bottom chip only with a bottom screen (never a TV, never a made-up 4)
-            val bottom = bottomId
-            // iiSU fork: one card, a screen each
-            app.wayfinder.ui.IisuTileRow(if (bottom != null) 2 else 1, radius = Radii.Card) { i, place ->
-                if (i == 0) ScreenChip("Top screen", displayApps[top], top == hubDisplay, place, Modifier.weight(1f))
-                else ScreenChip("Bottom screen", displayApps[bottom], bottom == hubDisplay, place, Modifier.weight(1f))
-            }
-            // Two-column cheat sheet — takes the space left, scrolls if there are many
-            // combos, so the Clear button below always stays on screen. Compact enough for the
-            // default 12 combos + the 3-finger card; beyond that a fade says "more below" (a
-            // half row cut off by the edge looked broken — release critique 2026-09-24).
-            val listScroll = androidx.compose.foundation.rememberScrollState()
-            val fadeColor = g.base
-            if (tour) Text("The tour is on the top screen", color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            WithWidestGlyph(cards.map { it.glyph }, Modifier.weight(1f).fillMaxWidth().alpha(if (tour) 0.5f else 1f)) { maxWidth, glyphW ->
-                // one label width for every card (two columns): the card less its fixed parts and the widest combo
-                // on THIS sheet, measured. Review (E1): a fixed 100 dp reserve left the Thor's labels ~84 dp — "Lock the
-                // controller", "Keyboard & mouse" ended in "…" (the widest, AYN + hold, is ~87 dp; a DualSense's chips differ)
-                val labelW = (maxWidth / 2 - CARD_PADDING - CARD_PADDING_END - CARD_GAP_GLYPH - CARD_ICON - CARD_GAP_LABEL - glyphW)
-                    .coerceIn(72.dp, CARD_LABEL_MAX)
-                Column(Modifier.fillMaxSize().verticalScroll(listScroll)
-                    .drawWithContent {
-                        drawContent()
-                        if (listScroll.canScrollForward) drawRect(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(androidx.compose.ui.graphics.Color.Transparent, fadeColor.copy(alpha = 0.85f)),
-                                startY = size.height - 36.dp.toPx(), endY = size.height),
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 36.dp.toPx()),
-                        )
-                    },
-                    ) {
-                    // iiSU fork: one card, as iiSU's lists: a line between the rows and one between the two columns
-                    Column(Modifier.fillMaxWidth().glassSurface(g, androidx.compose.foundation.shape.RoundedCornerShape(Radii.Card))) {
-                        cards.chunked(2).forEachIndexed { n, row ->
-                            Row(Modifier.fillMaxWidth().height(COMBO_ROW).then(if (n == 0) Modifier else Modifier.drawWithContent {
-                                drawContent(); drawRect(g.line, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) })) {
-                                row.forEachIndexed { i, c -> ComboCard(c.glyph, c.icon, c.what, labelW,
-                                    Modifier.weight(1f).fillMaxHeight().partLine(g, RowGroups.Place(first = i == 0, last = i == 1))) }
-                                if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                            }
+    // build 18 (E1): no row for "Close background apps": the tile below is it
+    val sections = ComboSections.of(ControlsStore.listed(ControlsStore.active()).filter { it.action != ThorAction.CLEAR_BACKGROUND })
+    var editing by remember { mutableStateOf<ComboEdit?>(null) }
+    var ayn by remember { mutableStateOf<AynPress?>(null) }
+    var fingers by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    CompositionLocalProvider(LocalFocusFoot provides SettingsDims.LEGEND) { GlassScreen { Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = SettingsDims.TOOLS_TOP)) {
+            ToolsHeader("Your combos", close)
+            if (tour) Text("The tour is on the top screen", Modifier.padding(start = 6.dp, top = 6.dp), color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.weight(1f).alpha(if (tour) 0.5f else 1f).focusProperties { canFocus = !tour }
+                .scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward, size = 24.dp).verticalScroll(scroll).padding(bottom = SettingsDims.FOOT)) {
+                for (s in sections) {
+                    Title(if (s.chord) s.title(look) else Say.btn(s.button, look))
+                    // held: two columns, the key first; on its own: how it is pressed, up to three side by side
+                    Parts(s.combos, if (s.chord) 2 else minOf(3, s.combos.size), if (s.chord) KEYS_ROW else WORDS_ROW) { b, place ->
+                        Part(place, comboName(b), { if (!tour) editing = ComboEdit(b.action, b.arg, b.trigger) }, comboIcon(b).takeIf { s.chord }) {
+                            if (s.chord) Box(Modifier.widthIn(min = KEYS_W)) { TriggerRest(b.trigger, 26.dp) } else TriggerRest(b.trigger, 26.dp)
                         }
                     }
                 }
+                // the AYN button's presses that do something, and the 3 fingers in the Screens page's words
+                val mode = AppSettings.gestureBlankMode
+                val more = buildList<Pair<String, Pair<String, () -> Unit>>> {
+                    if (AppSettings.aynButtonOurs) for (p in AynPress.entries) p.action()?.let { a ->
+                        add(when (p) { AynPress.TAP -> "tap"; AynPress.HOLD -> "hold"; AynPress.DOUBLE -> "×2" } to (a.shortTitle to { ayn = p })) }
+                    if (mode != BlankGesture.OFF) add((if (mode == BlankGesture.TAP) "3 fingers" else "3 fingers ↓") to ("Screen off" to { fingers = true }))
+                }
+                if (more.isNotEmpty()) {
+                    Title(if (AppSettings.aynButtonOurs) "${Say.btn(ThorButton.AYN, look)} and touch" else "Touch")
+                    Parts(more, if (more.size == 3) 3 else minOf(2, more.size), WORDS_ROW) { (tag, does), place ->
+                        Part(place, does.first, { if (!tour) does.second() }) { WordTag(tag) }
+                    }
+                }
+                // build 18 (E1, pF05): two presses: one A closed every background app
+                val sure = rememberConfirmState()
+                if (!tour) FocusableGlass({ sure.press { ActionRegistry.perform(ThorAction.CLEAR_BACKGROUND) } }, Modifier.padding(top = 12.dp).width(243.dp).height(36.dp)
+                    .onFocusChanged { if (!it.isFocused) sure.cancel() }, radius = Radii.Card, contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.DeleteSweep, null, tint = g.danger, modifier = Modifier.size(20.dp))
+                        Text(if (sure.asked) "Press again to close them" else ThorAction.CLEAR_BACKGROUND.title, color = g.danger, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                }
             }
-            // build 18 (E1, pF05): two presses — the sheet's only focus target closed every background app on one A. (E11) Not
-            // while the tour is on
-            if (!tour) ConfirmButton(ThorAction.CLEAR_BACKGROUND.title, "Press again to close them",
-                { ActionRegistry.perform(ThorAction.CLEAR_BACKGROUND) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.DeleteSweep)
+        }
+        if (!tour) IisuLegend(listOf(ThorButton.A to legendWord(LocalFocusRole.current?.role ?: FocusRole.VALUE), ThorButton.B to "Back"),
+            Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp), height = 34.dp)
+    } } }
+    editing?.let { e -> ComboEditSheet(e, null) { editing = null } }
+    ayn?.let { p -> AynPicker(p) { ayn = null } }
+    if (fingers) {
+        val first = remember { FocusRequester() }
+        GlassSheet({ fingers = false }, Modifier.width(320.dp), first = first, contentPadding = 10.dp) {
+            app.wayfinder.ui.IisuSectionTitle(NavCards.GESTURE.title, above = 6.dp, below = 0.dp)
+            ChoiceList(listOf("Never", "Tap", "Swipe down"), AppSettings.gestureBlankMode.ordinal, first) { AppSettings.setGestureBlank(BlankGesture.values()[it]); fingers = false }
         }
     }
 }
 
-/** Build 18 review (E1): [content] laid out in the space given, told its width and the widest of [glyphs] as they draw — measured
- *  in the same pass (no frame drawn with a guess), so the label column is all the card has left. */
-@androidx.compose.runtime.Composable
-private fun WithWidestGlyph(glyphs: List<@androidx.compose.runtime.Composable () -> Unit>, modifier: Modifier,
-                            content: @androidx.compose.runtime.Composable (maxWidth: androidx.compose.ui.unit.Dp, glyphW: androidx.compose.ui.unit.Dp) -> Unit) {
-    androidx.compose.ui.layout.SubcomposeLayout(modifier) { c ->
-        val glyphW = subcompose("glyphs") { glyphs.forEach { gl -> androidx.compose.foundation.layout.Box { gl() } } }
-            .maxOfOrNull { it.measure(androidx.compose.ui.unit.Constraints()).width } ?: 0
-        val body = subcompose("body") { content(c.maxWidth.toDp(), glyphW.toDp()) }.map { it.measure(c) }
-        layout(body.maxOfOrNull { it.width } ?: c.minWidth, body.maxOfOrNull { it.height } ?: c.minHeight) {
-            body.forEach { it.place(0, 0) }
-        }
-    }
-}
+@Composable
+private fun Title(text: String) = app.wayfinder.ui.IisuSectionTitle(text, above = 11.dp, below = 2.dp)
 
-/** One combo: its badges (left), then the action's icon at a fixed x and its name in [labelW] (build 18, E1 / D22). Review (E1):
- *  a name that still doesn't fit (a larger font size, "Bottom screen off/on") goes on two balanced lines — never a "…" on the
- *  default names, never one word alone on a line (two lines of bodySmall fit beside the 28 dp glyph at the Thor's font size). */
-@androidx.compose.runtime.Composable
-private fun ComboCard(glyph: @androidx.compose.runtime.Composable () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector,
-                      what: String, labelW: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+/** [all] in one card, [columns] a row: a hairline between rows and a short one between columns. */
+@Composable
+private fun <T> Parts(all: List<T>, columns: Int, row: Dp, part: @Composable RowScope.(T, Shape) -> Unit) {
     val g = LocalGlass.current
-    androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
-        Row(Modifier.padding(start = CARD_PADDING, end = CARD_PADDING_END),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { glyph() }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(CARD_GAP_GLYPH))
-            androidx.compose.material3.Icon(icon, null, tint = g.icon, modifier = Modifier.size(CARD_ICON))
-            androidx.compose.foundation.layout.Spacer(Modifier.width(CARD_GAP_LABEL))
-            Text(what, color = g.textSecondary,
-                style = MaterialTheme.typography.bodySmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.width(labelW))
+    Column(Modifier.fillMaxWidth().glassSurface(g, RoundedCornerShape(Radii.Card))) {
+        val rows = all.chunked(columns)
+        rows.forEachIndexed { n, r ->
+            Row(Modifier.fillMaxWidth().height(row).drawBehind {
+                if (n > 0) drawRect(g.line, size = Size(size.width, 1.dp.toPx()))
+                val inset = 7.dp.toPx()
+                for (i in 1 until r.size) drawRect(g.line, Offset(size.width * i / columns, inset), Size(1.dp.toPx(), size.height - 2 * inset))
+            }) {
+                // the focus look follows the card's own corners
+                fun corner(top: Boolean, left: Boolean, i: Int) = if ((if (top) n == 0 else n == rows.lastIndex) && (if (left) i == 0 else i == columns - 1)) Radii.Card else 0.dp
+                r.forEachIndexed { i, x -> part(x, RoundedCornerShape(corner(true, true, i), corner(true, false, i), corner(false, false, i), corner(false, true, i))) }
+                repeat(columns - r.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
 
-/** A screen and what it shows: [hub] = the Hub's screen (Wayfinder), else [app]'s name, else its home screen. Build 18 (E11,
- *  V07 / MORE-D35): still, it reads as a label, not a button. iiSU fork: half of one card, its words on one line. */
-@androidx.compose.runtime.Composable
-private fun ScreenChip(label: String, app: String?, hub: Boolean, place: RowGroups.Place, modifier: Modifier = Modifier) {
+/** One combo of a row: its keys, its picture, its name; a press changes it. */
+@Composable
+private fun RowScope.Part(shape: Shape, name: String, onClick: () -> Unit, icon: ImageVector? = null, keys: @Composable () -> Unit) {
     val g = LocalGlass.current
-    Row(modifier.partLine(g, place).padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = g.textSecondary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val name = androidx.compose.runtime.remember(app, hub) {
-            if (hub) NavPages.title(HubPage.HOME)
-            else app?.let { runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it, 0)).toString() }.getOrDefault(it.substringAfterLast('.')) } ?: "Home screen"
-        }
-        Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    val gate = remember { ReleaseGate() }
+    val req = remember { FocusRequester() }
+    val mem = LocalFocusMemory.current
+    val press by rememberUpdatedState { mem?.last = req; onClick() }
+    OfferEntry(req)
+    Row(Modifier.weight(1f).fillMaxHeight().focusRequester(req).focusIndicator(shape)
+        .onFocusChanged { FocusTruth.report(req, it.hasFocus); if (it.isFocused) mem?.last = req else gate.armed = false }
+        .onKeyEvent { gate.onKey(it) { press() } }.focusRole(FocusRole.VALUE).focusable()
+        .pointerInput(Unit) { detectTapGestures { press() } }
+        .semantics(mergeDescendants = true) { role = Role.Button; onClick { press(); true } }
+        .padding(start = 11.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        keys()
+        Spacer(Modifier.width(8.dp))
+        if (icon != null) { Icon(icon, null, tint = g.icon, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(9.dp)) }
+        Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

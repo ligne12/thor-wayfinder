@@ -1,7 +1,5 @@
 package app.wayfinder.ui
 
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,14 +76,6 @@ internal fun Modifier.rowTint(g: GlassColors, slot: RowSlot, radius: Dp, on: () 
 /** iiSU fork: the hairline before a part of a card, its first but ([RowGroups.Place]). */
 internal fun Modifier.partLine(g: GlassColors, place: RowGroups.Place?): Modifier =
     if (place?.first != false) this else drawWithContent { drawContent(); drawRect(g.line, size = Size(1.dp.toPx(), size.height)) }
-
-/** Tiles side by side in one card ([IisuToggleTile]'s place), its corners [radius]. */
-@Composable
-fun IisuTileRow(count: Int, modifier: Modifier = Modifier, radius: Dp = Radii.Card, tile: @Composable RowScope.(i: Int, place: RowGroups.Place) -> Unit) {
-    Row(modifier.fillMaxWidth().glassSurface(LocalGlass.current, RoundedCornerShape(radius))) {
-        repeat(count) { i -> tile(i, RowGroups.Place(first = i == 0, last = i == count - 1)) }
-    }
-}
 
 /** A page's column: [gap] between its parts, none between rows ([RowSlot]), whose card it draws. */
 @Composable

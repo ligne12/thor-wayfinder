@@ -720,6 +720,8 @@ class MainActivity : ComponentActivity() {
 
     // ── second-screen companion ──────────────────────────────────────────
     private var companion: CompanionPresentation? = null
+    /** iiSU fork: its X was pressed: it stays away until Wayfinder is opened again. */
+    private var companionClosed = false
     /** 1.5-beta3 dfix (GSL-039, SCR-144): the screen where Wayfinder opened something while this window was in front: its sheet
      *  stays away there until the window is left ([sheetAside]; cleared by [onStop], dfix2 R6 O1). Main thread. */
     private var asideOn: Int? = null
@@ -757,6 +759,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        companionClosed = false
         // Game controls left by touching the game, Home, Recents…: the controller (and AYN's top
         // lock, lifted while the page is open) go back — not only on B (review 2026-09-25)
         // The gyro popup's live preview stops with the page: the game's own gyro was dead, and the
@@ -810,7 +813,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showCompanion() {
-        if (companion != null || QuickPanelWindow.isOpen || gameControls === this) return
+        if (companion != null || companionClosed || QuickPanelWindow.isOpen || gameControls === this) return
         if (!AppSettings.controlsSheet) return   // 1.4 (GitHub #52)
         if (!SheetRules.serviceAllows(ForegroundAppService.isRunning)) return   // b3y (T34): Wayfinder off: its combos do nothing
         val myId = windowDisplay()   // b18n (device b18j B1): the screen the window is on, not one it just left
@@ -832,7 +835,7 @@ class MainActivity : ComponentActivity() {
         // dfix (GSL-039, SCR-144): nor over what Wayfinder opened there since this window came to the front ([sheetAside])
         if (!SheetRules.mayShow(other.displayId, gc?.displayNow(), gc?.isFinishing == true, asideOn)) return
         try {
-            companion = CompanionPresentation(this, other).also { it.show() }
+            companion = CompanionPresentation(this, other) { companionClosed = true; companion?.dismiss(); companion = null }.also { it.show() }
         } catch (e: Exception) { Log.w("ThorMain", "companion show failed: ${e.message}") }
     }
 
