@@ -45,6 +45,8 @@ three: Android, iiSU and Wayfinder.
   focused-row tint — instead of a halo.
 - **Combos by button**: the Combos page and its sheet on the bottom screen have a card for each button they start with, every
   row with all its keys as they are printed on the Thor. A press on one changes it, on either screen; X removes it.
+- **Game controls in two pages**, under the control center's capsule (L1 / R1): Buttons, the controller drawn with what the
+  selected part does in rows beside it, and Settings, everything else about the game in one list.
 - **Plain names**: a setting is named by what it is, in a few words ("Controller screen", "Double tap to wake", "Auto off"),
   as iiSU's are.
 - **Light on a game**: a stick's every report and a look at the app in front twice a second are gone (at rest over a game,
@@ -60,7 +62,7 @@ like the rest of Wayfinder, and never copied into this repository.
 <tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos-sheet.jpg" alt="Combos on the bottom screen"><br><sub><b>Combos</b>, on the bottom screen: a press changes one</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos page"><br><sub><b>Combos</b>, in the app</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
-<tr><td colspan="2" align="center"><img width="50%" src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-game-controls.jpg" alt="Game controls"><br><sub><b>Game controls</b>, a game's buttons</sub></td><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
 </table>
 
 ## The original Wayfinder
@@ -208,8 +210,8 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
 <details>
 <summary><b>Game controls (Home + X)</b></summary>
 
-- Remap per app, and per game inside emulators: "Which game?" switcher, "Change a button" by pressing it; a part's
-  settings open beside the drawing
+- Remap per app, and per game inside emulators: the game's name switches to another one, "Find a button" by pressing it;
+  a part's settings open beside the drawing
 - Automatic game detection (RetroArch, other emulators, GameNative, Cocoon)
 - A button can become a button, the D-pad, keys, the mouse, Android Back, nothing, a macro or a Wayfinder action
 - Several buttons at once, Rapid, Stays on, a second job when held or pressed twice
