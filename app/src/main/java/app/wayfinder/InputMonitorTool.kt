@@ -120,9 +120,11 @@ object InputMonitorTool {
                 // Only what the app reads (ForegroundAppService.installGestureListener): top screen =
                 // fingers down / up; bottom = fingers + position; controller = everything, except the
                 // sticks / triggers while the input layer runs (the app doesn't use them then — one
-                // every 250 ms still counts as activity for the idle timer).
+                // every 250 ms still counts as activity for the idle timer). iiSU fork: without the layer, the sticks
+                // as [StickFilter] keeps them, and never the controller's end-of-report marks (nothing reads them).
                 val top = matcher == "fts_ts"; val bottom = matcher == "fts_ts_3"; val pad = matcher == "@controller"
                 var stickAt = 0L
+                val sticks = StickFilter { code, value -> sb.append(idx).append(" 3 ").append(code).append(' ').append(value).append('\n') }
                 while (true) {
                     val path = resolve(matcher)
                     if (path == null) { Thread.sleep(1000); continue }
@@ -139,12 +141,14 @@ object InputMonitorTool {
                                     if (type == 3) {
                                         if (top && code != 47 && code != 57) continue
                                         if (bottom && code != 47 && code != 53 && code != 54 && code != 57) continue
-                                        if (pad && PadLayer.running && (code <= 5 || code == 9 || code == 10)) {
+                                        if (pad && (code <= 5 || code == 9 || code == 10)) {
                                             val now = android.os.SystemClock.uptimeMillis()
+                                            if (!PadLayer.running && sticks.onAbs(code, value, now)) continue
                                             if (now - stickAt < 250) continue
                                             stickAt = now
                                         }
                                     } else if (type == 1 && top) continue      // BTN_TOUCH: the app uses the slots
+                                    else if (type == 0 && pad) continue
                                     sb.append(idx).append(' ').append(type).append(' ').append(code).append(' ').append(value).append('\n')
                                 }
                                 if (sb.isEmpty()) continue

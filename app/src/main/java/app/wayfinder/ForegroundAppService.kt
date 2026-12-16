@@ -1066,7 +1066,7 @@ class ForegroundAppService : AccessibilityService() {
     /** The app that really has the controller (its top window), null for Wayfinder itself. */
     private fun controllerApp(): String? {
         val d = controllerDisplay()
-        val top = appOnDisplay(d)
+        val top = calmTop.get(d, android.os.SystemClock.uptimeMillis()) { appOnDisplay(d) }
         tickTop = d to top                       // GitHub #150: what was read, and where (the tick's fill)
         wayfinderOnTop = top == packageName
         // #150: the screen it read, not buttonHost.currentApp() (that one now has the home's combos): the tick as before
@@ -2738,7 +2738,8 @@ class ForegroundAppService : AccessibilityService() {
     fun reapplyTopAppPolicy() = handler.post { policyTopApp = null; onTopAppMaybeChanged() }
 
     private fun checkIdle() {
-        onTopAppMaybeChanged()  // backstop for events missed mid-swap
+        // backstop for events missed mid-swap. iiSU fork: at once after a window event, else every 10 s (it was every 2 s)
+        if (topMoved || ++backstops >= 5) { topMoved = false; backstops = 0; onTopAppMaybeChanged() }
         if (!bothDarkState.policyMayAct()) return   // 1.5-beta3 (D-17): Both dark is the user's; the idle timer leaves it alone
         val second = secondDisplayId() ?: return
         val b = blanker ?: return
@@ -3600,7 +3601,13 @@ class ForegroundAppService : AccessibilityService() {
 
     // ── foreground tracking (per-display) ────────────────────────────────
 
+    /** iiSU fork: the tick's read of the app in front ([CalmRead]); every window event moves it. */
+    private val calmTop = CalmRead<String?>()
+    private var topMoved = true
+    private var backstops = 0
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        calmTop.moved(android.os.SystemClock.uptimeMillis()); topMoved = true
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             if (event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
                 handler.removeCallbacks(reconcileGone); handler.postDelayed(reconcileGone, 400)
