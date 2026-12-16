@@ -24,7 +24,7 @@ three: Android, iiSU and Wayfinder.
 
 - **Control center** (AYN button): pages of widgets and shortcuts under one capsule (L1 / R1), each row as high as what it
   holds: the readouts on one line, iiSU's tiles, a row of shortcuts about the same thing titled by it (Capture, Controls,
-  Apps, Thor), brightness and volume as two gauges to slide on, whose chevron (or X) opens each screen's own, performance as
+  Apps, System), brightness and volume as two gauges to slide on, whose chevron (or X) opens each screen's own, performance as
   iiSU's settings rows; its keys in iiSU's legend.
 - **Notification center** (new): Android's shade is replaced by a sheet that slides down from the top of the top
   screen — the time and the battery, Android's switches as tiles, notifications as cards in two columns, then what
@@ -43,8 +43,10 @@ three: Android, iiSU and Wayfinder.
   a switch, a slider — and what the buttons do in one legend (on the bottom screen, a list, then each page). The same look on its sheets, the keyboard and the deck, the cues and
   the FPS counter (on iiSU's menu card, in its font), iiSU's slider everywhere, and a sober focus — iiSU's
   focused-row tint — instead of a halo.
-- **Combos by button**: the Combos page and "Your combos" on the bottom screen list them under the button they start with
-  ("Hold Home, then press"), so a row says only what comes next. A press on one changes it, on either screen; X removes it.
+- **Combos by button**: the Combos page and its sheet on the bottom screen have a card for each button they start with, every
+  row with all its keys as they are printed on the Thor. A press on one changes it, on either screen; X removes it.
+- **Plain names**: a setting is named by what it is, in a few words ("Controller screen", "Double tap to wake", "Auto off"),
+  as iiSU's are.
 - **Light on a game**: a stick's every report and a look at the app in front twice a second are gone (at rest over a game,
   about half the wake-ups), and Wayfinder has itself compiled once after each install.
 - **iiSU's selection gradient** on everything that is on or chosen, and its haptics, at the strength set in iiSU.
@@ -55,8 +57,8 @@ like the rest of Wayfinder, and never copied into this repository.
 
 <table>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-control-center-light.jpg" alt="Control center, light"><br><sub><b>Control center</b> (AYN button), iiSU light</sub></td><td width="50%" align="center"><img src="docs/media/iisu-control-center-dark.jpg" alt="Control center, dark"><br><sub><b>Control center</b>, iiSU dark</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-your-combos.jpg" alt="Your combos"><br><sub><b>Your combos</b>, on the bottom screen: a press changes one</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos"><br><sub><b>Combos</b>, under the button they start with</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos-sheet.jpg" alt="Combos on the bottom screen"><br><sub><b>Combos</b>, on the bottom screen: a press changes one</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos page"><br><sub><b>Combos</b>, in the app</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
 <tr><td colspan="2" align="center"><img width="50%" src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
 </table>
