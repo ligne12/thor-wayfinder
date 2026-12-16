@@ -155,8 +155,7 @@ private fun openPage(ctx: Context, page: String, env: WidgetEnv) { PanelShortcut
 
 // ── Brightness, Volume, Brightness and volume ────────────────────────────
 
-/** Brightness and volume side by side (SPEC 4.2): the two halves of the old card. A row high: each half its Both slider, its
- *  expand button opens the level sheet; two rows high: each half shows Both, Top and Bottom. */
+/** Brightness and volume side by side (SPEC 4.2). iiSU fork: a gauge each (PanelGauges.kt), two rows high with each screen's. */
 @Composable
 internal fun LevelsWidget(size: CellSize) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) {
@@ -165,25 +164,12 @@ internal fun LevelsWidget(size: CellSize) {
     }
 }
 
-/** One level widget (Brightness or Volume): its title and its sliders, as the old card's half. */
+/** One level widget (Brightness or Volume). */
 @Composable
-private fun LevelHalf(brightness: Boolean, size: CellSize, modifier: Modifier) {
-    val g = LocalGlass.current
-    val arranging = LocalArranging.current
-    val oneRow = size.h == 1
-    GlassPanel(modifier, radius = Radii.Card) {
-        Column(Modifier.fillMaxSize().then(inert(arranging)).padding(horizontal = WidgetDims.LEVEL_PAD_H.dp, vertical = WidgetDims.LEVEL_PAD_V.dp),
-            verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (brightness) Icons.Rounded.LightMode else Icons.Rounded.VolumeUp, null, tint = g.accent,
-                    modifier = Modifier.size(WidgetDims.TITLE_ICON.dp))
-                Text(if (brightness) "Brightness" else "Volume", color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            if (brightness) BrightnessSliders(compact = true, sideExit = true, foldSheet = oneRow, collapsible = oneRow)
-            else VolumeSliders(compact = true, sideExit = true, foldSheet = oneRow, collapsible = oneRow)
-        }
+private fun LevelHalf(brightness: Boolean, size: CellSize, modifier: Modifier) =
+    Column(modifier.then(inert(LocalArranging.current)), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
+        LevelGauges(if (brightness) brightnessLevels() else volumeLevels(), each = size.h > 1)
     }
-}
 
 // ── Battery ──────────────────────────────────────────────────────────────
 
@@ -485,8 +471,6 @@ private fun StorageWidget(size: CellSize) {
 internal object WidgetDims {
     const val PAD_H = 12
     const val PAD_V = 6
-    const val LEVEL_PAD_H = 10
-    const val LEVEL_PAD_V = 4
     const val GAP = 10
     const val ROW_GAP = 6
     const val TITLE_ICON = 18
