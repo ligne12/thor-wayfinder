@@ -11,7 +11,7 @@
 
 <p align="center">
 <a href="docs/media/iisu-look.mp4"><img src="docs/media/iisu-look-poster.jpg" alt="Wayfinder in iiSU's look — the video" width="100%"></a><br>
-<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor before the app's rail, the gauges and the combos by button)</sub>
+<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (98 s, filmed on my Thor)</sub>
 </p>
 
 **Why.** On my Thor, iiSU is the launcher on both screens. Wayfinder's panels (glass, aurora, blur) sat on top
@@ -62,7 +62,7 @@ like the rest of Wayfinder, and never copied into this repository.
 <tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos-sheet.jpg" alt="Combos on the bottom screen"><br><sub><b>Combos</b>, on the bottom screen: a press changes one</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos page"><br><sub><b>Combos</b>, in the app</sub></td></tr>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-game-controls.jpg" alt="Game controls"><br><sub><b>Game controls</b>, a game's buttons</sub></td><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-game-controls.jpg" alt="Game controls"><br><sub><b>Game controls</b> (Home + X), over the game</sub></td><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
 </table>
 
 ## The original Wayfinder
