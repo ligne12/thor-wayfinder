@@ -163,7 +163,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                         .optionsKey { sure.press { if (b.action == ThorAction.OPEN) ControlsStore.unbindOpen(b.trigger) else removeBinding(pkg, b.action)
                             before.clear(); before += ids; entryAfter(entry, ComboSections.id(b), ids) } },
                         radius = Radii.Card, slot = remember { RowSlot() }, focusId = ComboSections.id(b), role = app.wayfinder.ui.FocusRole.VALUE) {
-                        ComboFace(b, rest = true, note = if (sure.asked) "Press again to remove it" else idleLine(b.trigger, look) ?: if (own) "Only in this app" else null,
+                        ComboFace(b, note = if (sure.asked) "Press again to remove it" else idleLine(b.trigger, look) ?: if (own) "Only in this app" else null,
                             ink = if (sure.asked) g.danger else if (own) g.accent else g.warn)
                     }
                 }
@@ -172,9 +172,9 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
             // 1.5-beta3 step M (F5, GitHub D#114 / #76): AYN held holds the game back (off by default)
             if (pkg == null && AppSettings.aynButtonOurs) app.wayfinder.ui.GlassSwitchRow(NavCards.AYN_GATE.title, AppSettings.aynGate, { AppSettings.setAynGateOn(it) },
                 Modifier.fillMaxWidth(), help = NavCards.AYN_GATE.id, explanation = AynGateRules.line(AppSettings.aynGate), focusId = NavCards.AYN_GATE.id)
-            ResetCombos(if (pkg == null) "Back to the default combos" else "Use my usual combos") {
+            ResetCombos(if (pkg == null) "Reset combos" else "Use the usual combos") {
                 if (pkg == null) ControlsStore.resetDefaults() else AppConfigStore.update(pkg) { it.copy(buttons = emptyList(), freed = emptyList()) }
-                Overlays.pill(if (pkg == null) "Back to the default combos" else "Using your usual combos", CueOrigin.Window(myDisplayId), done = true)
+                Overlays.pill(if (pkg == null) "Combos reset" else "Using the usual combos", CueOrigin.Window(myDisplayId), done = true)
             }
         }
     }
@@ -221,7 +221,7 @@ private fun ResetCombos(title: String, reset: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = app.wayfinder.ui.ROW_MIN).padding(start = 16.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Rounded.RestartAlt, null, tint = g.danger, modifier = Modifier.size(22.dp))
-            Text(if (sure.asked) "Press again: your own combos go" else title, color = g.danger, style = MaterialTheme.typography.bodyLarge)
+            Text(if (sure.asked) "Press again to confirm" else title, color = g.danger, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
@@ -241,7 +241,7 @@ internal val COMBO_GROUPS: List<Pair<String, List<ThorAction>>> = listOf(
     "Music & video" to listOf(ThorAction.MEDIA_PLAY_PAUSE, ThorAction.MEDIA_NEXT, ThorAction.MEDIA_PREVIOUS),
     "Wayfinder" to listOf(ThorAction.QUICK_MENU, ThorAction.GUIDE, ThorAction.SCREENSHOT, ThorAction.RECORD_SCREEN, ThorAction.FPS_COUNTER,
         ThorAction.WAYFINDER_OFF),
-    "Android & the Thor" to listOf(ThorAction.SLEEP, ThorAction.TOGGLE_KEEP_AWAKE, ThorAction.AYN_DRAWER),
+    "System" to listOf(ThorAction.SLEEP, ThorAction.TOGGLE_KEEP_AWAKE, ThorAction.AYN_DRAWER),
     "Touch" to listOf(ThorAction.SWIPE_UP, ThorAction.SWIPE_DOWN, ThorAction.SWIPE_LEFT, ThorAction.SWIPE_RIGHT),
 )
 

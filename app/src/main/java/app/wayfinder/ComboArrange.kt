@@ -96,7 +96,7 @@ internal fun ComboArrange(combos: List<Binding>, onLifted: (Boolean) -> Unit, on
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = SettingsDims.FOOT)),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             app.wayfinder.ui.Caption((if (app.wayfinder.ui.InputMode.lastWasTouch) "Hold a combo and drag it up or down. " else "") +
-                "The list while you hold a button and Your combos follow this order.", Modifier.padding(horizontal = 6.dp))
+                "The list shown while you hold a button follows this order.", Modifier.padding(horizontal = 6.dp))
             // what opens an app stays after the actions in its section ([ComboOrder.full])
             val groups = ComboSections.of(combos).flatMap { s -> s.combos.partition { it.action != ThorAction.OPEN }.toList().filter { it.isNotEmpty() }
                 .mapIndexed { i, l -> (if (i == 0) s.title(look) else null) to l } }
@@ -107,7 +107,7 @@ internal fun ComboArrange(combos: List<Binding>, onLifted: (Boolean) -> Unit, on
                 key(title ?: "$n") {
                     ArrangeRows(list.map { ComboOrder.id(it) }, name = { names[it] ?: it }, first = n == 0, onLifted = { up["$n"] = it }) { id ->
                         // review fix: a combo gone meanwhile draws nothing (its row goes at the next layout)
-                        byId[id]?.let { b -> GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card) { ComboFace(b, rest = true, note = idleLine(b.trigger, look)) } }
+                        byId[id]?.let { b -> GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card) { ComboFace(b, note = idleLine(b.trigger, look)) } }
                     }
                 }
             }

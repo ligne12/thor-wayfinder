@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Display
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -48,7 +52,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -82,11 +85,14 @@ import app.wayfinder.ui.fillSubtle
 import app.wayfinder.ui.ReleaseGate
 import app.wayfinder.ui.Text
 import app.wayfinder.ui.ThorGlassTheme
-import app.wayfinder.ui.TriggerRest
+import app.wayfinder.ui.ButtonGlyph
+import app.wayfinder.ui.TriggerGlyphs
 import app.wayfinder.ui.WordTag
 import app.wayfinder.ui.focusIndicator
 import app.wayfinder.ui.focusRole
 import app.wayfinder.ui.glassSurface
+import app.wayfinder.ui.glyphChip
+import app.wayfinder.ui.glyphRim
 import app.wayfinder.ui.rememberConfirmState
 import app.wayfinder.ui.scrollFade
 import kotlinx.coroutines.delay
@@ -202,15 +208,15 @@ class CompanionPresentation(
     }
 }
 
-/** A row of keys and what they do (92 px), a row of words (104 px), as the rest of the second screen. */
-private val KEYS_ROW = 40.dp
-private val WORDS_ROW = 45.dp
-/** The keys' column: the widest badge (a stick's flick), so the pictures stand in line. */
-private val KEYS_W = 38.dp
+/** A row of two keys (96 px), a row of one and how it is pressed (104 px). */
+private val CHORD_ROW = 42.dp
+private val PRESS_ROW = 45.dp
+/** The keys' column, so the names stand in line. */
+private val KEYS_W = 84.dp
 
 /**
- * iiSU fork: "Your combos", beside the Hub: every combo under the button it starts with ([ComboSections]), and a press on one
- * changes it, here ([ComboEditSheet]). [hubDisplay]: the Hub's screen, where B sends the controller back; [close]: the X.
+ * iiSU fork: the combos, beside the Hub: a card for each button they start with ([ComboSections]), every key drawn, so no title
+ * over it; a press on one changes it, here ([ComboEditSheet]). [hubDisplay]: the Hub's screen, where B sends the controller back; [close]: the X.
  */
 @Composable
 private fun CompanionScreen(hubDisplay: Int, close: () -> Unit) {
@@ -231,35 +237,36 @@ private fun CompanionScreen(hubDisplay: Int, close: () -> Unit) {
     val scroll = rememberScrollState()
     CompositionLocalProvider(LocalFocusFoot provides SettingsDims.LEGEND) { GlassScreen { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = SettingsDims.TOOLS_TOP)) {
-            ToolsHeader("Your combos", close)
+            ToolsHeader(NavPages.title(HubPage.CONTROLS), close)
             if (tour) Text("The tour is on the top screen", Modifier.padding(start = 6.dp, top = 6.dp), color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
             Column(Modifier.weight(1f).alpha(if (tour) 0.5f else 1f).focusProperties { canFocus = !tour }
-                .scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward, size = 24.dp).verticalScroll(scroll).padding(bottom = SettingsDims.FOOT)) {
+                .scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward, size = 24.dp).verticalScroll(scroll).padding(top = 17.dp, bottom = SettingsDims.FOOT),
+                verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 for (s in sections) {
-                    Title(if (s.chord) s.title(look) else Say.btn(s.button, look))
-                    // held: two columns, the key first; on its own: how it is pressed, up to three side by side
-                    Parts(s.combos, if (s.chord) 2 else minOf(3, s.combos.size), if (s.chord) KEYS_ROW else WORDS_ROW) { b, place ->
-                        Part(place, comboName(b), { if (!tour) editing = ComboEdit(b.action, b.arg, b.trigger) }, comboIcon(b).takeIf { s.chord }) {
-                            if (s.chord) Box(Modifier.widthIn(min = KEYS_W)) { TriggerRest(b.trigger, 26.dp) } else TriggerRest(b.trigger, 26.dp)
-                        }
+                    if (s.chords.isNotEmpty()) Parts(s.chords, 2, CHORD_ROW) { b, place ->
+                        Part(place, comboName(b), { if (!tour) editing = ComboEdit(b.action, b.arg, b.trigger) }) { Box(Modifier.widthIn(min = KEYS_W)) { TriggerGlyphs(b.trigger, 26.dp) } }
+                    }
+                    if (s.presses.isNotEmpty()) Parts(s.presses, minOf(3, s.presses.size), PRESS_ROW) { b, place ->
+                        Part(place, comboName(b), { if (!tour) editing = ComboEdit(b.action, b.arg, b.trigger) }) { TriggerGlyphs(b.trigger, 26.dp, tap = true) }
                     }
                 }
                 // the AYN button's presses that do something, and the 3 fingers in the Screens page's words
                 val mode = AppSettings.gestureBlankMode
-                val more = buildList<Pair<String, Pair<String, () -> Unit>>> {
-                    if (AppSettings.aynButtonOurs) for (p in AynPress.entries) p.action()?.let { a ->
-                        add(when (p) { AynPress.TAP -> "tap"; AynPress.HOLD -> "hold"; AynPress.DOUBLE -> "×2" } to (a.shortTitle to { ayn = p })) }
-                    if (mode != BlankGesture.OFF) add((if (mode == BlankGesture.TAP) "3 fingers" else "3 fingers ↓") to ("Screen off" to { fingers = true }))
+                val more: List<AynPress?> = buildList {
+                    if (AppSettings.aynButtonOurs) addAll(AynPress.entries.filter { it.action() != null })
+                    if (mode != BlankGesture.OFF) add(null)          // the 3 fingers
                 }
-                if (more.isNotEmpty()) {
-                    Title(if (AppSettings.aynButtonOurs) "${Say.btn(ThorButton.AYN, look)} and touch" else "Touch")
-                    Parts(more, if (more.size == 3) 3 else minOf(2, more.size), WORDS_ROW) { (tag, does), place ->
-                        Part(place, does.first, { if (!tour) does.second() }) { WordTag(tag) }
+                if (more.isNotEmpty()) Parts(more, if (more.size == 3) 3 else minOf(2, more.size), PRESS_ROW) { x, place ->
+                    if (x != null) Part(place, x.says(), { if (!tour) ayn = x }) { ButtonGlyph(ThorButton.AYN, 26.dp, look = look); Spacer(Modifier.width(6.dp)); WordTag(x.tag) }
+                    else Part(place, "Screen off", { if (!tour) fingers = true }) {
+                        Box(Modifier.size(26.dp).background(g.glyphChip, CircleShape).border(1.3.dp, g.glyphRim, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.TouchApp, null, tint = g.textPrimary, modifier = Modifier.size(17.dp)) }
+                        Spacer(Modifier.width(6.dp)); WordTag(if (mode == BlankGesture.TAP) "3 fingers" else "3 fingers ↓")
                     }
                 }
                 // build 18 (E1, pF05): two presses: one A closed every background app
                 val sure = rememberConfirmState()
-                if (!tour) FocusableGlass({ sure.press { ActionRegistry.perform(ThorAction.CLEAR_BACKGROUND) } }, Modifier.padding(top = 12.dp).width(243.dp).height(36.dp)
+                if (!tour) FocusableGlass({ sure.press { ActionRegistry.perform(ThorAction.CLEAR_BACKGROUND) } }, Modifier.width(243.dp).height(36.dp)
                     .onFocusChanged { if (!it.isFocused) sure.cancel() }, radius = Radii.Card, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.DeleteSweep, null, tint = g.danger, modifier = Modifier.size(20.dp))
@@ -282,9 +289,6 @@ private fun CompanionScreen(hubDisplay: Int, close: () -> Unit) {
     }
 }
 
-@Composable
-private fun Title(text: String) = app.wayfinder.ui.IisuSectionTitle(text, above = 11.dp, below = 2.dp)
-
 /** [all] in one card, [columns] a row: a hairline between rows and a short one between columns. */
 @Composable
 private fun <T> Parts(all: List<T>, columns: Int, row: Dp, part: @Composable RowScope.(T, Shape) -> Unit) {
@@ -306,9 +310,9 @@ private fun <T> Parts(all: List<T>, columns: Int, row: Dp, part: @Composable Row
     }
 }
 
-/** One combo of a row: its keys, its picture, its name; a press changes it. */
+/** One combo of a row: its keys, its name; a press changes it. */
 @Composable
-private fun RowScope.Part(shape: Shape, name: String, onClick: () -> Unit, icon: ImageVector? = null, keys: @Composable () -> Unit) {
+private fun RowScope.Part(shape: Shape, name: String, onClick: () -> Unit, keys: @Composable () -> Unit) {
     val g = LocalGlass.current
     val gate = remember { ReleaseGate() }
     val req = remember { FocusRequester() }
@@ -320,10 +324,9 @@ private fun RowScope.Part(shape: Shape, name: String, onClick: () -> Unit, icon:
         .onKeyEvent { gate.onKey(it) { press() } }.focusRole(FocusRole.VALUE).focusable()
         .pointerInput(Unit) { detectTapGestures { press() } }
         .semantics(mergeDescendants = true) { role = Role.Button; onClick { press(); true } }
-        .padding(start = 11.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(start = 11.dp, end = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         keys()
-        Spacer(Modifier.width(8.dp))
-        if (icon != null) { Icon(icon, null, tint = g.icon, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(9.dp)) }
+        Spacer(Modifier.width(7.dp))
         Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

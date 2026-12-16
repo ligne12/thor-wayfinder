@@ -23,21 +23,21 @@ import app.wayfinder.ui.Icon
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.Text
 import app.wayfinder.ui.TriggerGlyphs
-import app.wayfinder.ui.TriggerRest
 
 /**
- * iiSU fork: combos as both screens list them: under the button they start with ("Hold Home, then press"), so a row says only
- * what comes next. Pure (ComboSectionsTest).
+ * iiSU fork: combos as both screens list them: by the button they start with, each with all its keys drawn. Pure (ComboSectionsTest).
  */
 internal object ComboSections {
-    /** [chord]: held, then a second button; else [button] on its own (tapped, twice, held). */
-    class Section(val button: ThorButton, val chord: Boolean, val combos: List<Binding>) {
-        fun title(look: PadLook): String = Say.btn(button, look).let { if (chord) "Hold $it, then press" else "$it button" }
+    class Section(val button: ThorButton, val combos: List<Binding>) {
+        fun title(look: PadLook): String = "${Say.btn(button, look)} button"
+        /** [button] held with a second one; [presses]: [button] on its own (tapped, twice, held). */
+        val chords get() = combos.filter { it.trigger.isChord }
+        val presses get() = combos.filter { !it.trigger.isChord }
     }
 
-    /** In the order given, the held ones first. */
-    fun of(all: List<Binding>): List<Section> = all.groupBy { (it.trigger.modifier ?: it.trigger.button) to it.trigger.isChord }
-        .map { (k, l) -> Section(k.first, k.second, l) }.sortedBy { if (it.chord) 0 else 1 }
+    /** In the order given, the buttons that are held with another first. */
+    fun of(all: List<Binding>): List<Section> = all.groupBy { it.trigger.modifier ?: it.trigger.button }
+        .map { (k, l) -> Section(k, l) }.sortedBy { if (it.chords.isEmpty()) 1 else 0 }
 
     /** A combo's row on the page (Search, a link and its own editor come back to it). */
     fun id(b: Binding): String = if (b.action == ThorAction.OPEN) "open:" + b.trigger else "combo:" + b.action.name
@@ -62,9 +62,9 @@ internal fun comboIcon(b: Binding): ImageVector = when {
 @Composable
 internal fun comboName(b: Binding): String = if (b.action == ThorAction.OPEN) OpenTargets.label(LocalContext.current, b.arg) else b.action.shortTitle
 
-/** A combo's row: what it does, [note] under it (in [ink]), its keys at the end: [rest] = what follows its section's button. */
+/** A combo's row: what it does, [note] under it (in [ink]), its keys at the end. */
 @Composable
-internal fun ComboFace(b: Binding, rest: Boolean, note: String? = null, ink: androidx.compose.ui.graphics.Color = LocalGlass.current.warn) {
+internal fun ComboFace(b: Binding, note: String? = null, ink: androidx.compose.ui.graphics.Color = LocalGlass.current.warn) {
     val g = LocalGlass.current
     Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(start = 16.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,6 +73,6 @@ internal fun ComboFace(b: Binding, rest: Boolean, note: String? = null, ink: and
             Text(comboName(b), color = g.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (note != null) Text(note, color = ink, style = MaterialTheme.typography.bodySmall)
         }
-        if (rest) TriggerRest(b.trigger, 26.dp) else TriggerGlyphs(b.trigger, 26.dp)
+        TriggerGlyphs(b.trigger, 26.dp, tap = true)
     }
 }

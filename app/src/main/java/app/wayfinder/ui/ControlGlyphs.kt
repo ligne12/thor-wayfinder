@@ -135,9 +135,9 @@ val LocalPadLook = compositionLocalOf<PadLook?> { null }
 /** The look to draw with here (it reads state: recomposes when a face style or a controller changes). */
 @Composable fun currentLook(): PadLook = LocalPadLook.current ?: ButtonNames.thorLook
 
-/** The whole trigger: [modifier] + button, or button + press tag. */
+/** The whole trigger: [modifier] + button, or button + press tag. [tap]: a button tapped on its own says so (a list, where others are held). */
 @Composable
-fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadLook = currentLook()) {
+fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadLook = currentLook(), tap: Boolean = false) {
     val g = LocalGlass.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (t.modifier != null) {
@@ -145,17 +145,7 @@ fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadL
             Text("+", color = g.textTertiary, fontSize = (size.value * 0.55f).sp, fontWeight = FontWeight.SemiBold)
         }
         ButtonGlyph(t.button, size, dim, look)
-        if (t.press != Press.TAP) PressTag(t.press)   // 1.4: a combo's second button can be doubled / held too
-    }
-}
-
-/** iiSU fork: [t] under its section's button ([app.wayfinder.ComboSections]): the second key, or how the button is pressed. */
-@Composable
-internal fun TriggerRest(t: Trigger, size: Dp, look: PadLook = currentLook()) {
-    if (t.modifier == null) { PressTag(t.press); return }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ButtonGlyph(t.button, size, false, look)
-        if (t.press != Press.TAP) PressTag(t.press)
+        if (t.press != Press.TAP || tap && t.modifier == null) PressTag(t.press)   // 1.4: a combo's second button can be doubled / held too
     }
 }
 

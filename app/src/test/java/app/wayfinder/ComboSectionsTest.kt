@@ -10,13 +10,15 @@ class ComboSectionsTest {
     @Test fun combosStandUnderTheButtonTheyStartWith_heldOnesFirst() {
         val s = ComboSections.of(listOf(b(ThorAction.BACK, ThorButton.BACK), b(ThorAction.SCREENSHOT, ThorButton.R1, ThorButton.HOME),
             b(ThorAction.RECENTS, ThorButton.BACK, press = Press.DOUBLE_TAP), b(ThorAction.KEYBOARD, ThorButton.Y, ThorButton.HOME), b(ThorAction.DIMMER, ThorButton.L2, ThorButton.BACK)))
-        assertEquals(listOf(ThorButton.HOME to true, ThorButton.BACK to true, ThorButton.BACK to false), s.map { it.button to it.chord })
-        assertEquals(listOf(ThorAction.SCREENSHOT, ThorAction.KEYBOARD), s[0].combos.map { it.action })
-        assertEquals(listOf(ThorAction.BACK, ThorAction.RECENTS), s[2].combos.map { it.action })
+        assertEquals(listOf(ThorButton.BACK, ThorButton.HOME), s.map { it.button })
+        assertEquals(listOf(ThorAction.SCREENSHOT, ThorAction.KEYBOARD), s[1].chords.map { it.action })
+        assertEquals(listOf(ThorAction.DIMMER), s[0].chords.map { it.action })
+        assertEquals(listOf(ThorAction.BACK, ThorAction.RECENTS), s[0].presses.map { it.action })
     }
 
     @Test fun theDefaultCombosAreTwoSections() =
         assertEquals(listOf(8, 4), ComboSections.of(ControlsStore.defaults()).map { it.combos.size })
+            .also { assertEquals(ThorButton.HOME, ComboSections.of(ControlsStore.defaults())[0].button) }
 
     @Test fun afterAnEditor_theNewRow_elseItsOwn_elseItsNeighbour() {
         val was = listOf("a", "b", "c")

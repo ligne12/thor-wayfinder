@@ -204,8 +204,9 @@ internal fun Modifier.optionsKey(open: (() -> Unit)?): Modifier = composed {
     val now by rememberUpdatedState(open)
     var focused by remember { androidx.compose.runtime.mutableStateOf(false) }
     if (here != null) androidx.compose.runtime.DisposableEffect(focused, open != null) {
-        if (focused) here.value = open != null
-        onDispose { if (focused) here.value = false }
+        val mine = focused      // the state has moved on by the time this goes
+        if (mine) here.value = open != null
+        onDispose { if (mine) here.value = false }
     }
     onFocusChanged { focused = it.isFocused }.onKeyEvent { e ->
         (now != null && e.key == androidx.compose.ui.input.key.Key.ButtonX).also {

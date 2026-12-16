@@ -180,8 +180,8 @@ internal fun AynButtonChoices() {
 }
 
 /** How the AYN button is pressed, and what each does. */
-internal enum class AynPress(val id: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    TAP("ayn:tap", "Tap", Icons.Rounded.TouchApp), HOLD("ayn:hold", "Hold", Icons.Rounded.Timer), DOUBLE(NavCards.AYN_DOUBLE.id, "Double tap", Icons.Rounded.AdsClick);
+internal enum class AynPress(val id: String, val title: String, val tag: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    TAP("ayn:tap", "Tap", "tap", Icons.Rounded.TouchApp), HOLD("ayn:hold", "Hold", "hold", Icons.Rounded.Timer), DOUBLE(NavCards.AYN_DOUBLE.id, "Double tap", "×2", Icons.Rounded.AdsClick);
 
     fun action(): ThorAction? = when (this) { TAP -> AppSettings.aynTap; HOLD -> AppSettings.aynHold; DOUBLE -> AppSettings.aynDouble }
     /** What it does with no action of its own. */
