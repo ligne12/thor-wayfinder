@@ -20,7 +20,7 @@ class IisuLookTest {
     @Test fun parse_sampleLight_readsEveryField() {
         val look = IisuLookParser.parse(sample("sample-light.pb"))
         assertEquals(IisuLook(dark = false, focus = 0xFF699CA1.toInt(), glassOpacity = 0.45f, glassTint = 0xFF4D7CFE.toInt(),
-            glassOutline = false, font = "cal_sans", ringTurns = true, customGradient = true, blur = true), look)
+            glassOutline = false, font = "cal_sans", ringTurns = true, customGradient = true, pageSlides = false, blur = true), look)
     }
 
     @Test fun parse_sampleDark_readsDark_andLeavesUnsetGlassNull() {
@@ -130,9 +130,10 @@ class IisuLookTest {
     @Test fun glass_textReadsOnTheBoxesAsDrawn() {
         for (dark in listOf(false, true)) {
             val g = IisuLook().glass(dark)
-            val box = over(g.panel, argb(g.base))                    // the veil over the background: what is drawn
-            assertTrue("secondary dark=$dark", TokenArgb.contrast(over(g.textSecondary, box), box) >= 4.5)
-            assertTrue("tertiary dark=$dark", TokenArgb.contrast(over(g.textTertiary, box), box) >= 3.0)
+            for (box in listOf(argb(g.surfaceModal), argb(g.base))) {   // the card, and the page under it: what is drawn
+                assertTrue("secondary dark=$dark", TokenArgb.contrast(over(g.textSecondary, box), box) >= 4.5)
+                assertTrue("tertiary dark=$dark", TokenArgb.contrast(over(g.textTertiary, box), box) >= 3.0)
+            }
         }
     }
 

@@ -503,7 +503,12 @@ internal fun PagedPanel(first: FocusRequester, header: FocusRequester, close: ()
         }
     }
     LaunchedEffect(page, pageCount) {
-        if (pager.currentPage != page || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(page, animationSpec = pageSpring)
+        if (pager.currentPage != page || pager.currentPageOffsetFraction != 0f) {
+            app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.LIGHT)
+            // iiSU fork: at once when iiSU's own pages change at once (Motion › Page swipe animations); a finger still drags them
+            if (app.wayfinder.ui.IisuLookSource.current.pageSlides == false) pager.scrollToPage(page)
+            else pager.animateScrollToPage(page, animationSpec = pageSpring)
+        }
     }
     // Thomas: the underline moved late: it follows where the pager is going, not where it last stopped
     val tabPage = if (pager.isScrollInProgress) pager.targetPage else page

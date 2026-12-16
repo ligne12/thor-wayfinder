@@ -201,7 +201,7 @@ object NotificationCenter {
                 .background(Color.Black.copy(alpha = 0.25f)).pointerInput(Unit) { detectTapGestures { close() } })
             // iiSU fork: the sheet comes down from the top, full width, as tall as its content up to 85 % of the screen
             Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.85f).graphicsLayer { translationY = -out * size.height }
-                .background(menuCard(g), RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                .background(app.wayfinder.ui.menuPage(g), RoundedCornerShape(bottomStart = app.wayfinder.ui.Radii.Modal, bottomEnd = app.wayfinder.ui.Radii.Modal))
                 .pointerInput(Unit) { detectTapGestures { } }   // a tap on the sheet itself stays there (the veil under it closes)
                 .padding(start = 20.dp, top = 36.dp, end = 20.dp, bottom = 20.dp)) {   // Thomas: the tiles looked stuck to the top
                 Sheet(ctx)

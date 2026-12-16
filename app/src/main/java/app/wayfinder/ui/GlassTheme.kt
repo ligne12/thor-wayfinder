@@ -37,20 +37,20 @@ object Glass {
 }
 
 /** dev build 17 (WP8): corner radii by role — a page never writes its own number (SourceRulesTest rule 5). */
-/** iiSU fork: iiSU rounds every box the same, small or large — about 20 px (9 dp) on its home tiles and cards (measured);
- *  only its sheets and popups are rounder (20 dp). */
+/** iiSU fork: iiSU's settings and quick menu (measured): its cards 21 dp, the tiles in them 16 dp, its sheets 24 dp, and every
+ *  button, field and value a capsule — 22 dp here: a control up to 44 dp high is one, a taller one stays a card. */
 object Radii {
     val Hairline = 2.dp   // underlines (popup tabs, controller tabs)
     val KeyCap = 10.dp    // a key or key-sized cell: Wayfinder keyboard, Game controls' key picker, the Test page's buttons
-    val Chip = 9.dp      // compact buttons and chips in dense places (GlassButton COMPACT, popup tabs, lists in popups)
-    val Control = 9.dp   // a control: option / segment, choice row, text field, notice, inner switch row, GlassButton REGULAR
-    val Row = 9.dp       // a page-level pill or row: Back pill, GlassListRow, header pill groups, listen / record buttons
-    val Card = 9.dp      // a setting card, a quick-panel card, an app row
-    val Action = 9.dp    // GlassActionButton tiles
-    val Tile = 9.dp      // the Hub's small tiles and strip, the combo capture card
-    val Panel = 9.dp     // a panel (GlassPanel / FocusableGlass default), Game controls' drawing panel
-    val Modal = 20.dp     // popups and sheets
-    val Large = 9.dp      // the Hub's menu cards, the tour card
+    val Chip = 18.dp      // compact buttons and chips in dense places (GlassButton COMPACT, popup tabs, lists in popups)
+    val Control = 22.dp   // a control: option / segment, choice row, text field, notice, inner switch row, GlassButton REGULAR
+    val Row = 21.dp       // a page-level pill or row: Back pill, GlassListRow, header pill groups, listen / record buttons
+    val Card = 21.dp      // a setting card, a quick-panel card, an app row
+    val Action = 16.dp    // GlassActionButton tiles
+    val Tile = 16.dp      // the Hub's small tiles and strip, the combo capture card
+    val Panel = 21.dp     // a panel (GlassPanel / FocusableGlass default), Game controls' drawing panel
+    val Modal = 24.dp     // popups and sheets
+    val Large = 21.dp      // the Hub's menu cards, the tour card
     val Swatch = 24.dp    // a colour swatch's round glass (half its 48 dp)
     /** A fill drawn [by] inside a rounded element (DirArm's changed fill): its radius. */
     fun inset(outer: Dp, by: Dp = 2.dp) = outer - by
@@ -109,10 +109,13 @@ data class GlassColors(
     // its ring ([primaryInk], [primaryRing]): over a bright wallpaper the frost is light and no accent word read. Plain and
     // Your own colours: false (their accent words stay, the owner's Plain Black reads 6.24 : 1)
     val glassPrimary: Boolean = false,
+    // iiSU fork: what is on or chosen is filled with these ([accentStops]): iiSU's own control gradient, or its user's
+    // selection gradient ([IisuLook.stops])
+    val stops: List<Color> = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), Color(IisuLook.ACCENT2)),
 )
 
-/** iiSU fork: iiSU's accent gradient — sky, blue, violet (its switch track, measured). Every accent fill draws with it. */
-val GlassColors.accentStops: List<Color> get() = listOf(Color(IisuLook.SKY), Color(IisuLook.ACCENT), accent2)   // fixed in iiSU
+/** iiSU fork: the gradient of every accent fill: a tile that is on, a chosen option, a switch. */
+val GlassColors.accentStops: List<Color> get() = stops
 /** b3za (GSL-203): the accent as words on a card (a PRIMARY button's label): the accent, except a colour set's on a dark side,
  *  moved toward white until it reads at 4.5 : 1 on the dark card ([TokenArgb.inkOn]). Wayfinder blue and Your own colours:
  *  the accent, as before. Fills, rings and marks keep [GlassColors.accent]. */

@@ -375,7 +375,7 @@ private fun PanelBody(first: FocusRequester, header: FocusRequester, close: () -
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalPanelStats provides stats) {
     // iiSU fork: iiSU's menu card under the whole panel (no animated glass)
-    Box(Modifier.fillMaxSize().background(menuCard(LocalGlass.current))) { Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(app.wayfinder.ui.menuPage(LocalGlass.current))) { Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),

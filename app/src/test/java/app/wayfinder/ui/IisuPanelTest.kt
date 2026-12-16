@@ -34,9 +34,4 @@ class IisuPanelTest {
         }
     }
 
-    // a white option or button inside a white card (light theme) shows by its edge, as iiSU's controls: iiSU's card edge,
-    // measured on the Thor (#D5D8DA), not the white rim that drew nothing there
-    @Test fun lightEdge_outlinesWhiteOnWhite() {
-        assertTrue(TokenArgb.contrast(TokenArgb.of(LIGHT_EDGE.toArgb()), 0xFFFFFFFFL) >= 1.3)
-    }
 }

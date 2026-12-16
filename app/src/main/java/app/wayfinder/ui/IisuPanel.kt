@@ -56,8 +56,11 @@ import kotlinx.coroutines.launch
  * the control center.
  */
 
-/** iiSU's menu card: light grey in light (a slider's white track and thumb read on it), the modal surface in dark. */
-fun menuCard(g: GlassColors): Color = if (g.dark) g.surfaceModal else Color(IisuLook.MENU_LIGHT)
+/** iiSU's page, behind its cards: darker than them in both themes — that sets a card apart, its line only finishes it. */
+fun menuPage(g: GlassColors): Color = g.base
+
+/** iiSU's card, where it floats on its own (the volume bar, a cue, the frame rate counter). */
+fun menuCard(g: GlassColors): Color = g.surfaceModal
 
 /** iiSU fork: how a toggle tile lays its content out — from its height, then whether it carries a value. */
 enum class TileLayout { INLINE, TWO_LINES, NAME_VALUE, LARGE }
@@ -87,8 +90,9 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
     val g = LocalGlass.current
     val tile = RoundedCornerShape(16.dp)
     val gate = remember { ReleaseGate() }
-    val click by rememberUpdatedState(onClick)   // the tap handler is installed once
-    val long by rememberUpdatedState(onLongClick)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }   // the tap handler is installed once
+    val long by rememberUpdatedState(onLongClick?.let { f -> { Haptics.play(ctx, Haptics.Feel.HEAVY); f() } })
     // A held: a timer from the press (not the key's repeats — whatever the controller sends for a held A)
     val scope = rememberCoroutineScope()
     val hold = remember { arrayOfNulls<Job>(1) }
@@ -119,7 +123,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
             gate.onKey(e) { click() }
         }
         .then(if (on) Modifier.clip(tile).background(Brush.linearGradient(g.accentStops), tile)
-              else Modifier.glassSurface(g, tile, well = g.surfaceModal))
+              else Modifier.glassSurface(g, tile))
         // not `clickable`: its focus is refused in touch mode (the quick panel opened with nothing focused)
         .focusable()
         .pointerInput(onLongClick != null) {

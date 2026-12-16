@@ -5695,8 +5695,7 @@ class ForegroundAppService : AccessibilityService() {
     private fun vibrateShort() {
         try {
             @Suppress("DEPRECATION")
-            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            vibrator.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
+            app.wayfinder.ui.Haptics.play(this, app.wayfinder.ui.Haptics.Feel.CONFIRM)   // iiSU fork: a click at iiSU's level, not a 50 ms buzz
         } catch (e: Exception) {
             Log.w(TAG, "Vibrate failed: ${e.message}")
         }

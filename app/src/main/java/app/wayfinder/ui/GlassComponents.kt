@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
  */
 
 /**
- * Full-screen scaffold. iiSU fork (part 6): iiSU's menu card ([menuCard]) behind the content, flat — no aurora, dot grid,
+ * Full-screen scaffold. iiSU fork (part 6): iiSU's settings page ([menuPage]) behind the content, flat — no aurora, dot grid,
  * lens or live blur (Thomas: the whole of Wayfinder in iiSU's settings look).
  */
 @Composable
@@ -96,13 +96,14 @@ fun GlassScreen(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     // build 18 (A14): the page's focused control's role, for its header's button legend (ButtonLegend.kt)
     val roles = remember { FocusRoleState() }
     androidx.compose.runtime.CompositionLocalProvider(LocalFocusRole provides roles) {
-        Box(modifier.fillMaxSize().background(menuCard(LocalGlass.current))) { content() }
+        Box(modifier.fillMaxSize().background(menuPage(LocalGlass.current))) { content() }
     }
 }
 
 /**
- * The shared card surface. iiSU fork (part 6): solid, as the control center's cards — [well] (unspecified: the theme's card
- * colour, `g.surfaceModal`), iiSU's tight shadow below, its inner glow and a 1 dp line all round. No veil, no lens.
+ * The shared card surface. iiSU fork: iiSU's settings card as measured — [well] (unspecified: the theme's card, with iiSU's
+ * slight fall of light from top to bottom), a glow inside its edge and a quiet line; on light a white edge and a soft shadow
+ * round it, no grey line. No veil, no lens.
  */
 fun Modifier.glassSurface(
     g: GlassColors,
@@ -115,10 +116,10 @@ fun Modifier.glassSurface(
     .drawWithCache {
         val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
         val paint = android.graphics.Paint().apply {
-            color = if (g.dark) 0x59000000 else 0x1F000000
-            maskFilter = android.graphics.BlurMaskFilter(4.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+            color = if (g.dark) 0x33000000 else 0x38000000
+            maskFilter = android.graphics.BlurMaskFilter((if (g.dark) 3 else 5).dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
         }
-        val dy = 1.5f * density
+        val dy = 1f * density
         onDrawBehind {
             clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
                 translate(0f, dy) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint) }
@@ -126,18 +127,23 @@ fun Modifier.glassSurface(
         }
     }
     .clip(shape)
-    .background(if (well.isSpecified) well else g.surfaceModal, shape)
+    .background(if (well.isSpecified) androidx.compose.ui.graphics.SolidColor(well) else cardFall(g), shape)
     // iiSU fork: iiSU's inner glow — a light band inside the edge, fading out over about 5 dp (measured: +40 % white at the
     // edge on light, +14 % on dark). Strokes on the clipped edge: only their inner half shows.
     .drawWithCache {
         val o = shape.createOutline(size, layoutDirection, this)
-        val a = if (g.dark) 0.14f else 0.40f
+        val a = if (g.dark) 0.12f else 0.40f
         val bands = listOf(3.dp.toPx() to 0.5f, 6.dp.toPx() to 0.3f, 10.dp.toPx() to 0.25f)
         onDrawBehind { for ((w, k) in bands) drawOutline(o, Color.White.copy(alpha = a * k), style = Stroke(w)) }
     }
-    // iiSU fork: a line all round — on light, iiSU's grey card edge: the white rim drew nothing, and an option or a button
-    // in a white card was white on white
-    .border(1.dp, if (g.dark) Brush.verticalGradient(listOf(g.rimTop, g.rimBottom)) else androidx.compose.ui.graphics.SolidColor(LIGHT_EDGE), shape)
+    .border(if (g.dark) 1.dp else 1.5.dp, if (g.dark) EDGE_DARK else Color.White, shape)
+
+/** iiSU's card from top to bottom: a touch lighter than its middle ([GlassColors.surfaceModal]), then darker (dark) or cooler (light). */
+private fun cardFall(g: GlassColors): Brush {
+    val c = TokenArgb.of(g.surfaceModal.toArgb())
+    return if (g.dark) Brush.verticalGradient(listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.008)), Color(TokenArgb.mix(c, 0xFF000000, 0.08))))
+        else Brush.verticalGradient(listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.10)), Color(TokenArgb.mix(c, 0xFFCDEBF8, 0.18))))
+}
 
 /** 1.5-beta3 (step L, PLAIN_LOOK_PLAN phase 2): [glassSurface] in the Plain look — the solid card ([GlassColors.panelFill] is
  *  one colour there) and a solid 1 dp outline ([GlassColors.rimTop] = rimBottom): the glass rim's clear middle would fade even
@@ -207,6 +213,7 @@ internal class ReleaseGate {
 fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean = true, onFill: Boolean = false): Modifier = composed {
     val g = LocalGlass.current
     var on by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     // its size and "focused before it had one" — plain holders, read when the focus or the size changes
     val box = remember { intArrayOf(0, 0) }
@@ -245,6 +252,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         .onFocusChanged {
             val arrived = it.hasFocus && !on
             on = it.hasFocus
+            if (arrived) Haptics.focusMoved(ctx)   // iiSU fork: iiSU's tick on every move
             // 1.5-beta3 step H0: the focus coming back from a help sheet (or going to it) brings nothing into view: the page stays
             if (arrived && !HelpQuiet.now()) {
                 page?.arrive(box, { placed[0] }) { if (on && box[0] > 0 && !InputMode.lastWasTouch) comeIntoView() }
@@ -260,8 +268,8 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         })
 }
 
-/** iiSU fork: a surface's edge on the light theme — iiSU's card edge, measured on the Thor (IisuPanelTest). */
-internal val LIGHT_EDGE = Color(0xFFD5D8DA)
+/** iiSU fork: a card's line on the dark theme, over the glow inside its edge: together iiSU's #545659 (measured). */
+private val EDGE_DARK = Color.White.copy(alpha = 0.08f)
 
 /** iiSU fork: the focus's tint over an element — iiSU's focused settings row, measured on the Thor (IisuPanelTest). [onFill]:
  *  over the selection gradient (an "on" tile, a chosen option) it darkens it plainly, in both themes: the row's tint moved it
@@ -355,8 +363,7 @@ private val SCROLL_FADE_BLEED = 16.dp
 /** dev build 17 (WP8): what "selected" looks like — the accent gradient with a top gloss (the segmented control's fill). With
  *  a check ([GlassOption]): a ring always means focus. */
 fun Modifier.selectedFill(g: GlassColors, shape: Shape): Modifier =
-    background(Brush.linearGradient(g.accentStops), shape)
-        .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color.Transparent)), shape)
+    background(Brush.linearGradient(g.accentStops), shape)   // iiSU fork: no gloss, as its switch track and the panel's tiles
 
 /**
  * Interactive glass container. Handles focus + all input paths and passes the
@@ -387,7 +394,8 @@ fun FocusableGlass(
     val g = LocalGlass.current
     // The touch handler below is installed once; without this it kept calling the FIRST
     // onClick — a toggle's second tap repeated its first action (found 2026-09-23).
-    val click by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val click by androidx.compose.runtime.rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
     var focused by remember { mutableStateOf(false) }
     // dev build 16 (WP7): always one requester of its own (entry, return and sheet focus reach every element); the page's
     // entry and the window's memory are read in composition (critique m2), registered after it

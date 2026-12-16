@@ -62,14 +62,21 @@ internal val GAUGE_MORE = 48.dp
  * [value] null: not known yet, empty and inert.
  */
 @Composable
-fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier, step: Float = 0.05f, radius: Dp = 16.dp,
+fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier, step: Float = 0.05f, radius: Dp = Radii.Card,
                focusRequester: FocusRequester? = null, onMore: (() -> Unit)? = null, moreLabel: String? = null,
                onChange: (Float) -> Unit, content: @Composable BoxScope.(ink: Color) -> Unit) {
     val g = LocalGlass.current
     val shape = RoundedCornerShape(radius)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val now by rememberUpdatedState(value)
-    val change by rememberUpdatedState(onChange)
-    val more by rememberUpdatedState(onMore)
+    // felt as it moves: a tick at each of the level's steps, a firmer one at its ends
+    val felt = remember { intArrayOf(Int.MIN_VALUE) }
+    val change by rememberUpdatedState { v: Float ->
+        val at = Math.round(v / step)
+        if (at != felt[0]) { felt[0] = at; Haptics.play(ctx, if (v <= 0f || v >= 1f) Haptics.Feel.HEAVY else Haptics.Feel.LIGHT) }
+        onChange(v)
+    }
+    val more by rememberUpdatedState(onMore?.let { f -> { Haptics.play(ctx, Haptics.Feel.HEAVY); f() } })
     val own = remember { FocusRequester() }
     val req = focusRequester ?: own
     OfferEntry(req)
@@ -91,7 +98,7 @@ fun LevelGauge(value: Float?, description: String, modifier: Modifier = Modifier
     val shown = drag ?: rest
     Box(modifier
         .focusRequester(req)
-        .focusIndicator(shape, onFill = true)
+        .focusIndicator(shape, onFill = shown > 0.5f)   // on the mostly empty one the plain band: the dark one put its words out
         .onFocusChanged {
             FocusTruth.report(req, it.hasFocus)
             adjust?.focus(me, it.isFocused)
