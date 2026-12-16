@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -94,6 +95,14 @@ object NotificationCenter {
     private var clearArmed by mutableStateOf(false)   // the controller's first Select: "Clear notifications" asks for the second
     private var clearAt = 0L
 
+    /** The cards cleared one by one, held back [UNDO_MS] after the last: Undo brings them back; then, or as the sheet goes, Android
+     *  clears them. */
+    private var held by mutableStateOf(emptyList<String>())
+    private const val UNDO_MS = 5_000L
+    private val letGo = Runnable { held.forEach(NotificationsListener::dismiss); held = emptyList() }
+    private fun hold(key: String) { held = held + key; main.removeCallbacks(letGo); main.postDelayed(letGo, UNDO_MS) }
+    private fun undo(ctx: Context) { main.removeCallbacks(letGo); held = emptyList(); app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.MEDIUM) }
+
     val isOpen: Boolean get() = view != null
 
     // each app's name and icon, read once (a card read them again each time it scrolled into view)
@@ -129,6 +138,10 @@ object NotificationCenter {
                 // Select twice within 2.5 s: clear them all (the first says so on the button)
                 if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) selectPressed()
+                    return true
+                }
+                if (event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && held.isNotEmpty()) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) undo(ctx)
                     return true
                 }
                 if (padFallback.shouldDrop(event)) return true
@@ -189,6 +202,7 @@ object NotificationCenter {
     private fun remove() {
         val v = view ?: return
         view = null; cardFocus.clear()
+        main.removeCallbacks(letGo); letGo.run()
         runCatching { wm?.removeViewImmediate(v) }
         owner?.base?.destroy()
         wm = null; owner = null; shown = false; clearArmed = false
@@ -224,7 +238,7 @@ object NotificationCenter {
             PanelShortcuts.tiles(ctx, close = { close() }, after = { ms, act -> close(); main.postDelayed(act, ms) },
                 refresh = { ms -> main.postDelayed({ tick++ }, ms) })
         }
-        val items = NotificationModel.visible(NotificationsListener.items)
+        val items = NotificationModel.visible(NotificationsListener.items).filterNot { it.key in held }
         val (news, running) = NotificationModel.split(items, ctx.packageName)
         var unfolded by remember { mutableStateOf(false) }
         val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -244,27 +258,29 @@ object NotificationCenter {
                     .scrollFade(top = grid.canScrollBackward, bottom = grid.canScrollForward, size = 28.dp), grid,
                 verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().then(pullUp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        for ((id, tile) in TILES.mapNotNull { id -> tiles[id]?.let { id to it } }) IisuToggleTile(tile.icon, tile.label, tile.on,
-                            Modifier.weight(1f), height = 64.dp, description = "${tile.label}: ${tile.value ?: ""}",
-                            onLongClick = tileLongPress(tile) { optionsFor = id }, longClickLabel = tile.longPressLabel) { tile.action() }
+                    val shown = TILES.mapNotNull { id -> tiles[id]?.let { id to it } }
+                    app.wayfinder.ui.IisuTileRow(shown.size, pullUp) { i, place ->
+                        val (id, tile) = shown[i]
+                        IisuToggleTile(tile.icon, tile.label, tile.on, Modifier.weight(1f), height = 64.dp, description = "${tile.label}: ${tile.value ?: ""}",
+                            onLongClick = tileLongPress(tile) { optionsFor = id }, longClickLabel = tile.longPressLabel, place = place) { tile.action() }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().then(pullUp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().then(pullUp).padding(top = 6.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
                         if (news.isNotEmpty()) Text("${news.size}", color = g.textSecondary, style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(start = 8.dp))
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        GlassButton(if (clearArmed) "Select again: clear all" else "Clear notifications", { app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.clearAll() },
-                            icon = Icons.Rounded.DeleteSweep, enabled = NotificationModel.anyClearable(items),
+                        if (held.isNotEmpty()) GlassButton("Undo", { undo(ctx) }, Modifier.padding(end = 8.dp), icon = Icons.AutoMirrored.Rounded.Undo)
+                        if (NotificationModel.anyClearable(items)) GlassButton(if (clearArmed) "Select again: clear all" else "Clear notifications", { app.wayfinder.ui.Haptics.play(ctx, app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.clearAll() },
+                            icon = Icons.Rounded.DeleteSweep,
                             kind = if (clearArmed) app.wayfinder.ui.ButtonKind.DANGER else app.wayfinder.ui.ButtonKind.NORMAL)
                     }
                 }
                 if (news.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(56.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Notifications, null, tint = g.textPrimary, modifier = Modifier.size(28.dp))
                         }
                         Text("No notifications", color = g.textPrimary, style = MaterialTheme.typography.titleMedium)
@@ -276,11 +292,12 @@ object NotificationCenter {
                 }
                 if (unfolded) items(running, key = { it.key }) { n -> Card(ctx, n) }
             }
-            // the handle says up closes; the controller's keys beside it
+            // the handle says up closes, to a finger; a controller gets its keys
             Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(40.dp)) {
-                Box(Modifier.align(Alignment.Center).size(40.dp, 5.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.5f)))
+                if (app.wayfinder.ui.InputMode.lastWasTouch) Box(Modifier.align(Alignment.Center).size(40.dp, 5.dp).clip(CircleShape).background(g.textTertiary.copy(alpha = 0.5f)))
                 IisuLegend(listOfNotNull(ThorButton.A to "Open", (ThorButton.X to "Clear").takeIf { NotificationModel.anyClearable(news) },
                     (ThorButton.SELECT to if (clearArmed) "Again: clear all" else "Clear all").takeIf { NotificationModel.anyClearable(news) },
+                    (ThorButton.Y to "Undo").takeIf { held.isNotEmpty() },
                     ThorButton.B to "Close"), Modifier.align(Alignment.CenterEnd), flush = false)
             }
         }
@@ -345,7 +362,7 @@ object NotificationCenter {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val feel = { f: app.wayfinder.ui.Haptics.Feel -> app.wayfinder.ui.Haptics.play(ctx, f) }
         val open = { feel(app.wayfinder.ui.Haptics.Feel.MEDIUM); NotificationsListener.open(n.key); close() }
-        val dismiss = { feel(app.wayfinder.ui.Haptics.Feel.HEAVY); NotificationsListener.dismiss(n.key) }
+        val dismiss = { feel(app.wayfinder.ui.Haptics.Feel.HEAVY); hold(n.key) }
         Column(Modifier.fillMaxWidth()
             .graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 1f) }
             .focusRequester(cardFocus.getOrPut(n.key) { androidx.compose.ui.focus.FocusRequester() })
