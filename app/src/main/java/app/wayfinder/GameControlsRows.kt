@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdsClick
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Gamepad
@@ -42,6 +43,7 @@ import app.wayfinder.ui.CapsuleShape
 import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassListRow
 import app.wayfinder.ui.GlassSegmentedControl
+import app.wayfinder.ui.GlassSwitchRow
 import app.wayfinder.ui.Icon
 import app.wayfinder.ui.IisuRoundButton
 import app.wayfinder.ui.IisuTab
@@ -93,15 +95,18 @@ internal fun GameHeader(page: Int, onPage: (Int) -> Unit, title: String, titleFo
     }
 }
 
-/** The selected part: what it does (its panel), how it fires, and a stick's or a trigger's own rows. */
-internal class PartFacts(val title: String, val does: String, val fires: List<Fire>, val fire: Fire, val more: List<Triple<String, String, () -> Unit>>)
+/** The selected part: what it does (its panel), whether it can fire fast and how it fires now, and a stick's or a trigger's own rows. */
+internal class PartFacts(val title: String, val does: String, val turbo: Boolean, val fire: Fire, val more: List<Triple<String, String, () -> Unit>>)
 
 @Composable
-internal fun ColumnScope.PartRows(p: PartFacts, help: String?, row: Modifier, focus: FocusRequester, open: () -> Unit, onFire: (Fire) -> Unit) {
+internal fun ColumnScope.PartRows(p: PartFacts, help: String?, row: Modifier, focus: FocusRequester, open: () -> Unit, onTurbo: (Boolean) -> Unit) {
     SectionHeader(p.title)
     GlassListRow("Does", row.reportingFocusRequester(focus).helpKey(help), value = p.does, icon = Icons.Rounded.Gamepad, end = RowEnd.CHEVRON, onClick = open)
-    if (p.fires.isNotEmpty()) PickRow("Press", p.fires.map { it.label }, p.fires.indexOf(p.fire), row.helpKey(help), Icons.Rounded.Timer,
-        value = if (p.fire == Fire.NORMAL) "Once" else p.fire.word.replaceFirstChar { it.uppercase() }) { onFire(p.fires[it]) }
+    // another way to fire (Stays on, a second job) is the panel's: its row opens it, a switch would drop it without a word
+    if (p.turbo) {
+        if (p.fire == Fire.NORMAL || p.fire == Fire.TURBO) GlassSwitchRow("Turbo", p.fire == Fire.TURBO, onTurbo, row.fillMaxWidth().helpKey(help), icon = Icons.Rounded.Bolt)
+        else GlassListRow("Press", row.helpKey(help), value = p.fire.word.replaceFirstChar { it.uppercase() }, icon = Icons.Rounded.Timer, end = RowEnd.CHEVRON, onClick = open)
+    }
     for ((name, value, go) in p.more) GlassListRow(name, row.helpKey(help), value = value.ifEmpty { null }, icon = Icons.Rounded.Tune, end = RowEnd.CHEVRON, onClick = go)
 }
 

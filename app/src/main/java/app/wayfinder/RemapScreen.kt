@@ -999,7 +999,9 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
         }
         SideEffect { legend?.value = now }
         // 1.5-beta3 step G (phase 5): a touch finds the part where this mode draws it (centred, or the mini drawing)
-        val view = ArtLabels.view(art, words = remap.changes > 0)
+        // the first change makes room for its words: the drawing steps back, it does not jump
+        val words by androidx.compose.animation.core.animateFloatAsState(if (remap.changes > 0) 1f else 0f, androidx.compose.animation.core.tween(280), label = "words")
+        val view = ArtLabels.view(art, words)
         val drawing: @Composable (Modifier) -> Unit = { m ->
             // the drawing gone while it had the focus (a panel over it, the other page) never says so
             DisposableEffect(Unit) { onDispose { mapFocused = false } }
@@ -1048,10 +1050,9 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
         val partRows: @Composable ColumnScope.() -> Unit = {
             DisposableEffect(Unit) { onDispose { partFocused = false } }
             if (layerOff) GlassSwitchRow("Game controls", false, { PadLayerCtl.setForApp(ctx, appPkg, true); pickFocus++ }, Modifier.fillMaxWidth(), help = GameKeys.Sheet.LAYER)
-            PartRows(partFacts(sel, remap, look, padGyro, ::openPart, { bindPick = it }, { partPage = it }), GameKeys.partSheet(partKind()), partRow, doesFocus, { openPart() }) { f ->
+            PartRows(partFacts(sel, remap, look, padGyro, ::openPart, { bindPick = it }, { partPage = it }), GameKeys.partSheet(partKind()), partRow, doesFocus, { openPart() }) { on ->
                 val b = sel.btn ?: return@PartRows
-                save(remap.copy(fire = if (f == Fire.NORMAL) remap.fire - b else remap.fire + (b to f), alt = if (f.hasAlt) remap.alt else remap.alt - b))
-                if (f.hasAlt) openPart { slot = 1 }              // its second job is next
+                save(remap.copy(fire = if (on) remap.fire + (b to Fire.TURBO) else remap.fire - b))
             }
             val motion = art.ctls.firstOrNull { (it.src == ArtSrc.Gyro || it.src == ArtSrc.PadGyro) && popupFor(it.id) != null }
             ControllerRows(tabs, padKey, tabs.map { t -> t.key?.let { PadControls.tab(ctx, baseKey, it).mark }.orEmpty() }, ::switchTo,
@@ -1160,7 +1161,7 @@ private fun partFacts(sel: ArtCtl, r: PadRemap, look: PadLook, padGyro: ExtPadsC
         else -> emptyList()
     }
     return PartFacts(if (b != null && side == null) "$title button" else title, does.replaceFirstChar { it.uppercase() },
-        if (b == null || side != null) emptyList() else Fire.values().filter { it in ShiftRules.fires(b == r.shift) }, b?.let { r.fire[it] } ?: Fire.NORMAL, more)
+        b != null && side == null && Fire.TURBO in ShiftRules.fires(b == r.shift), b?.let { r.fire[it] } ?: Fire.NORMAL, more)
 }
 
 // ── the popup ─────────────────────────────────────────────────────────────

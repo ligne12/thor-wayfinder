@@ -162,15 +162,14 @@ fun Choice(options: List<String>, selected: Int, modifier: Modifier = Modifier, 
     }
 }
 
-/** A row whose value is picked from a list over it: where the name leaves a field no room (a narrow column). [value]: shorter words for
- *  the one in force; [hints]: a line under each. */
+/** A row whose value is picked from a list over it: where the name leaves a field no room (a narrow column). [hints]: a line under each. */
 @Composable
 fun PickRow(name: String, options: List<String>, selected: Int, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-            hints: List<String>? = null, value: String? = options.getOrNull(selected), onSelect: (Int) -> Unit) {
+            hints: List<String>? = null, onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val req = remember { FocusRequester() }
     val place = remember { arrayOf(Rect.Zero) }
-    GlassListRow(name, modifier.focusRequester(req).onGloballyPositioned { place[0] = it.boundsInRoot() }, value = value, icon = icon, end = RowEnd.CHEVRON) { open = true }
+    GlassListRow(name, modifier.focusRequester(req).onGloballyPositioned { place[0] = it.boundsInRoot() }, value = options.getOrNull(selected), icon = icon, end = RowEnd.CHEVRON) { open = true }
     if (open) {
         val at = remember { FocusRequester() }
         GlassSheet({ open = false }, first = at, contentPadding = 0.dp, returnTo = req, over = place[0]) {

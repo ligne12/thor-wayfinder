@@ -674,7 +674,7 @@ object HelpText {
             "Or pick a kind under Becomes, with {menu:A}, {btn:L1} or {btn:R1}: Button (another button, several at once, the Guide button (Xbox / PS) on any button but {btn:A} and {btn:B}, or Nothing), Key, Mouse, Touch, Action (a Wayfinder action) or Macro.",
             "As usual is the default. To reset it, hold {menu:X} anywhere in the panel, or its Reset, for {s:GameKeys.RESET_HOLD_MS}; letting go sooner cancels.")),
         gc(GameKeys.Sheet.FIRES, "How it fires", I, "RemapScreen.kt#BindPopup", "PadRemap.kt#Fire", "ShiftRules.kt#fires", "ExtEngine.kt#turboHz", "ExtEngine.kt#LONG_MS", "const:PadRemap.TURBO_HZ", "const:ExtEngine.LONG_MS", parent = GameKeys.Sheet.BIND, paras = listOf(
-            "One press (the default): as you press it. Rapid: {n:PadRemap.TURBO_HZ} presses a second while you hold it. Stays on: one press turns it on, the next turns it off.",
+            "One press (the default): as you press it. Turbo: {n:PadRemap.TURBO_HZ} presses a second while you hold it. Stays on: one press turns it on, the next turns it off.",
             "Hold: 2nd: held for {s:ExtEngine.LONG_MS}, it does a second job. Twice: 2nd: two quick presses do a second job, so a single press waits a moment. The strip at the top of the panel picks which job you change. The Shift button offers only One press and Twice: 2nd.")),
         gc(GameKeys.Sheet.KEYS, "Key", C, "RemapScreen.kt#KeyboardTab", "RemapScreen.kt#KeyChip", "PadRemap.kt#MAX_KEYS", "const:RemapTarget.MAX_KEYS", paras = listOf(
             "The button presses keyboard keys, for PC games and apps that take a keyboard. Pick up to {n:RemapTarget.MAX_KEYS} keys; the × on a key takes it out.",
@@ -726,7 +726,7 @@ object HelpText {
             "Pick Off, Left stick or Right stick, then its Speed, Invert, and whether Turning it aims left and right or up and down. After you choose, set it down for a second so it finds its centre.")),
         gc(GameKeys.Sheet.PARTS, "Its own buttons", C, "PartPanels.kt#PartPopup", "PartPanel.kt#PART_FIRES", "PartPanel.kt#partChoice", paras = listOf(
             "The buttons only this controller has: SL and SR on a Joy-Con, or its {btn:HOME} when you gave it to the game. Itself (the default), Another button or Nothing.",
-            "How it fires: One press, Rapid or Stays on, as on a button.")),
+            "How it fires: One press, Turbo or Stays on, as on a button.")),
         gc(GameKeys.Sheet.CHANGES, "Changes", R, "RemapScreen.kt#ChangesPanel", "GameSettings.kt#PUT_ALL_BACK", "const:GameKeys.RESET_HOLD_MS", paras = listOf(
             "Every change on this tab, one row each; press a row twice to remove that change. The face buttons, Performance and motion aim are not in this list.",
             "Reset all removes them all: hold it, or {menu:X} anywhere in the panel, for {s:GameKeys.RESET_HOLD_MS}; letting go sooner cancels.")),

@@ -214,7 +214,7 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
   a part's settings open beside the drawing
 - Automatic game detection (RetroArch, other emulators, GameNative, Cocoon)
 - A button can become a button, the D-pad, keys, the mouse, Android Back, nothing, a macro or a Wayfinder action
-- Several buttons at once, Rapid, Stays on, a second job when held or pressed twice
+- Several buttons at once, Turbo, Stays on, a second job when held or pressed twice
 - A button that touches a spot on the screen; a stick that presses buttons; Flick stick
 - Macros: record, edit, up to 20 steps
 - Chords: two buttons pressed together

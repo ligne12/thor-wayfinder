@@ -41,13 +41,13 @@ object ArtLabels {
     const val CHAR = .56f
 
     /** The view of [art] in this mode: centred on the drawing, [GUTTER] beside it each side, never narrower than
-     *  [ArtView.VIEW] (a controller's drawing keeps today's size), the same height. iiSU fork: no [words] to write beside it, the
-     *  drawing fills its card ([BARE] around it). */
-    fun view(art: PadArt, words: Boolean = true): ArtBox {
-        if (!words) return art.frame.run { ArtBox(x - BARE, y - BARE, w + 2 * BARE, h + 2 * BARE) }
+     *  [ArtView.VIEW] (a controller's drawing keeps today's size), the same height. iiSU fork: with no words to write beside it
+     *  ([words] 0), the drawing fills its card ([BARE] around it). */
+    fun view(art: PadArt, words: Float = 1f): ArtBox {
         val v = ArtView.VIEW
         val w = maxOf(v.w, art.frame.w + 2 * GUTTER)
-        return ArtBox(art.frame.x + art.frame.w / 2 - w / 2, v.y, w, v.h)
+        fun mix(bare: Float, wide: Float) = bare + (wide - bare) * words
+        return art.frame.let { f -> ArtBox(mix(f.x - BARE, f.x + f.w / 2 - w / 2), mix(f.y - BARE, v.y), mix(f.w + 2 * BARE, w), mix(f.h + 2 * BARE, v.h)) }
     }
 
     private fun sq(x: Float, y: Float, r: Float) = ArtBox(x - r, y - r, 2 * r, 2 * r)
