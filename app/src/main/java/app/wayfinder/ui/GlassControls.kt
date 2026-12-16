@@ -5,12 +5,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +61,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +103,8 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
                    help: String? = null,
                    /** b3zc W04: false = the switch dimmed and out of reach (one screen, a TV: its line says why); nothing is set. */
                    enabled: Boolean = true,
+                   /** iiSU fork: its picture; null: by its title ([RowIcons]). */
+                   icon: ImageVector? = null,
                    trailing: @Composable RowScope.() -> Unit = {}) {
     val g = LocalGlass.current
     val mark = !inset && helpOn(help)
@@ -116,6 +122,7 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
     }
     val row: @Composable (Modifier) -> Unit = { pad ->
         Row(Modifier.fillMaxWidth().then(pad), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) (icon ?: RowIcons.of(title))?.let { Icon(it, null, tint = g.icon, modifier = Modifier.padding(end = 12.dp).size(22.dp)) }
             Column(Modifier.weight(1f)) {
                 GlyphText(title, color = g.textPrimary, maxLines = if (compact) 2 else Int.MAX_VALUE,
                     style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge)
@@ -132,10 +139,10 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
     }
     if (!inset) {
         FocusableGlass(onClick = { set(!now) }, modifier = modifier.focusProperties { canFocus = enabled }.helpKey(help, title, explanation), radius = if (compact) Radii.Chip else Radii.Card,
-            focusRequester = focusRequester, focusId = focusId, role = FocusRole.SWITCH) { focused ->
+            focusRequester = focusRequester, focusId = focusId, role = FocusRole.SWITCH, slot = remember { RowSlot() }) { focused ->
             val tell by rememberUpdatedState(onFocus)
             SideEffect { tell(focused); rowFocused = focused }
-            row(if (compact) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            row(if (compact) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.heightIn(min = SETTING_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp))
         }
         return
     }
@@ -151,7 +158,8 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
     OfferEntry(req)                         // a page opening on this card opens here
     val tell by rememberUpdatedState(onFocus)
     val mem = LocalFocusMemory.current
-    Box(modifier.fillMaxWidth()
+    // iiSU fork: in a setting's body its picture stands under the setting's own
+    Box(modifier.then(if (LocalChoiceRow.current != null) Modifier.bleed(10.dp) else Modifier).fillMaxWidth()
         .helpKey(help, title, explanation)   // 1.5-beta3 step H0: an INSET opens its card's sheet at its section
         .focusRequester(req)
         .focusIndicator(RoundedCornerShape(Radii.Control), inset = true)
@@ -170,6 +178,12 @@ fun GlassSwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit
 
 /** dev build 17 (WP8): what a [GlassButton] does, in its label's colour: accent · text · secondary text · danger. */
 enum class ButtonKind { PRIMARY, NORMAL, QUIET, DANGER }
+
+/** [by] wider on each side than its place. */
+private fun Modifier.bleed(by: Dp): Modifier = layout { m, c ->
+    val b = by.roundToPx(); val w = c.maxWidth + 2 * b
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w)); layout(c.maxWidth, p.height) { p.place(-b, 0) }
+}
 
 /** b3zc W04: a switch that needs the two screens, with one screen or on a TV (the Hub's GREYED_ALPHA). */
 internal const val GREYED_SWITCH_ALPHA = 0.38f
@@ -226,7 +240,7 @@ fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         Row(Modifier.padding(horizontal = size.padH, vertical = size.padV).alpha(if (enabled) 1f else DISABLED_ALPHA),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Icon(icon, if (text.isEmpty()) iconDescription else null,
-                tint = if (kind == ButtonKind.NORMAL) g.accent else ink, modifier = Modifier.size(18.dp))
+                tint = if (kind == ButtonKind.NORMAL) g.icon else ink, modifier = Modifier.size(18.dp))
             if (text.isNotEmpty()) GlyphText(text, color = ink, style = MaterialTheme.typography.labelLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (hint != null) KeyHint(hint)
@@ -305,9 +319,9 @@ fun KeyHint(text: String, wide: Boolean = false) {
     val g = LocalGlass.current
     val mark = text.singleOrNull()?.let { FaceMark.ofSymbol(it) }
     if (mark != null) { MarkBadge(mark, 22.dp); return }
-    Box((if (wide || keyHintWide(text)) Modifier.height(24.dp).background(g.accent, RoundedCornerShape(Radii.Chip)).padding(horizontal = 9.dp)
-        else Modifier.size(22.dp).background(g.accent, CircleShape)), contentAlignment = Alignment.Center) {
-        Text(text, color = g.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Box((if (wide || keyHintWide(text)) Modifier.height(24.dp).background(g.pill, RoundedCornerShape(Radii.Chip)).padding(horizontal = 9.dp)
+        else Modifier.size(22.dp).background(g.pill, CircleShape)), contentAlignment = Alignment.Center) {
+        Text(text, color = inkOn(g.pill.toArgb()), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -341,7 +355,7 @@ fun BackPill(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? 
             modifier = modifier.then(if (contentDescription != null) Modifier.semantics { this.contentDescription = tr(contentDescription) } else Modifier)) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = g.accent, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = g.icon, modifier = Modifier.size(20.dp))
                 if (label != null) Text(label, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 KeyHint(ThorButton.B)
             }
@@ -371,6 +385,10 @@ object BackPillDefaults {
  *  Wayfinder" combo opened over an app, where B goes back to it ("Back to game", MainActivity provides them). */
 val LocalPageBack = androidx.compose.runtime.compositionLocalOf { "Back" }
 
+/** iiSU fork: a page opened from the app's rail (iiSU's settings: the rail says where you are): no Back and no title of its own,
+ *  an X at the right end that closes the app. null = a page with its Back. */
+val LocalPageClose = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun PageHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null,
                overline: String? = null, backLabel: String = LocalPageBack.current, backModifier: Modifier = Modifier,
@@ -383,23 +401,37 @@ fun PageHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier,
     }
     var headerW by remember { mutableIntStateOf(0) }
     var trailW by remember { mutableIntStateOf(0) }
-    Row(modifier.onSizeChanged { headerW = it.width }, verticalAlignment = Alignment.Top) {
+    // iiSU fork: iiSU's settings have no header: a part of the app begins with its first setting, a page in it with its name; the X
+    // at the top right goes back one step (drawn by the page), the keys are in the legend at the foot
+    val close = LocalPageClose.current
+    if (LocalSettingsLook.current) {
+        Row(modifier.semantics { paneTitle = tr(title) }, verticalAlignment = Alignment.CenterVertically) {
+            if (close == null) Text(title, color = g.textPrimary, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 6.dp, top = 2.dp, bottom = 4.dp))
+            Row(Modifier.padding(end = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { trailing() }
+        }
+        return
+    }
+    Row(modifier.onSizeChanged { headerW = it.width }.semantics { paneTitle = tr(title) }, verticalAlignment = if (close == null) Alignment.Top else Alignment.CenterVertically) {
         // iiSU fork (part 6): a round Back, as the control center's buttons — B goes back as before; never a page's entry
-        CompositionLocalProvider(LocalEntryFocus provides null) {
+        if (close == null) CompositionLocalProvider(LocalEntryFocus provides null) {
             IisuRoundButton(Icons.AutoMirrored.Rounded.ArrowBack, backLabel, onBack, size = BackPillDefaults.HEIGHT,
                 modifier = Modifier.padding(top = pillTop).then(backModifier))
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = if (close == null) 14.dp else 6.dp)) {
             if (overline != null) Text(overline, color = g.textTertiary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            Text(title, color = g.textPrimary, style = titleStyle)
+            if (close == null) Text(title, color = g.textPrimary, style = titleStyle)
             if (subtitle != null) GlyphText(subtitle, color = g.textTertiary, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         // build 18 (A14, decision H3): the button legend — its ONE call site (no legend = delete this line). Not when
         // [trailing] takes over 40 % of the header, nor in a narrow header (the bottom screen: the title keeps its room)
-        if (headerW > 0 && trailW <= headerW * 0.4f && with(density) { headerW.toDp() } >= LEGEND_MIN_HEADER) ButtonLegend(Modifier.padding(start = 14.dp, top = pillTop + 12.dp).width(minOf(LEGEND_WIDTH, with(density) { (headerW * 0.3f).toDp() })))
+        if (headerW > 0 && trailW <= headerW * 0.4f && with(density) { headerW.toDp() } >= LEGEND_MIN_HEADER) ButtonLegend(Modifier.padding(start = 14.dp, top = if (close == null) pillTop + 12.dp else 0.dp).width(minOf(LEGEND_WIDTH, with(density) { (headerW * 0.3f).toDp() })))
         Row(Modifier.gapBefore(14.dp).onSizeChanged { trailW = it.width }, verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) { trailing() }
+        if (close != null) CompositionLocalProvider(LocalEntryFocus provides null) {
+            IisuRoundButton(Icons.Rounded.Close, "Close", close, size = BackPillDefaults.HEIGHT, modifier = Modifier.padding(start = 14.dp).then(backModifier))
+        }
     }
 }
 
@@ -412,12 +444,9 @@ private fun Modifier.gapBefore(gap: Dp): Modifier = layout { m, c ->
     layout(p.width + lead, p.height) { p.place(lead, 0) }
 }
 
-/** b3za (Z5-S5): a panel drawn as a read-only preview (Game controls' side slot): its header shows no Close or B badge, so the
- *  page's own "Back to Games (B)" is the only B in sight. */
-val LocalHeaderPreview = androidx.compose.runtime.staticCompositionLocalOf { false }
-
 /**
- * dev build 17 (WP8): a popup's or sheet's header — Close / Back on the LEFT (with the hand's Back button), the title
+ * dev build 17 (WP8): a popup's or sheet's header — Back on the LEFT (with the hand's Back button; iiSU fork: Close is iiSU's X on
+ * the right), the title
  * (titleMedium semibold: popups must fit the bottom screen), what's on the right ([trailing]: Reset, Save), and an optional
  * line under it. [status] = a current value after the title, in the accent ("Now: …"): it takes the room left, the title
  * keeps its own; [fillTitle] false: the same without a status ([trailing] takes the room: a search field). [closeFocus]: only
@@ -431,7 +460,17 @@ fun ModalHeader(title: String, onClose: () -> Unit, modifier: Modifier = Modifie
                 trailing: @Composable RowScope.() -> Unit = {}) {
     val g = LocalGlass.current
     val titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-    val closeVisible = closeVisible && !LocalHeaderPreview.current   // b3za (Z5-S5)
+    // iiSU fork: closing is iiSU's X, at the right end, as the panel's; going back a step keeps its arrow on the left
+    val shown = closeVisible
+    val atEnd = shown && closeLabel != "Back"
+    val closeVisible = shown && !atEnd
+    val own = trailing
+    val trailing: @Composable RowScope.() -> Unit = {
+        own()
+        if (atEnd) CompositionLocalProvider(LocalEntryFocus provides if (closeFocus != null) LocalEntryFocus.current else null) {
+            IisuRoundButton(Icons.Rounded.Close, closeLabel, onClose, closeFocus)
+        }
+    }
     // b3zd W11: the line its buttons ask for under the header ([LocalHeaderNote])
     val noteLine = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     androidx.compose.runtime.CompositionLocalProvider(LocalHeaderNote provides noteLine) {
@@ -446,9 +485,6 @@ fun ModalHeader(title: String, onClose: () -> Unit, modifier: Modifier = Modifie
         // b3y (T10, R2 F2): the title takes 2 lines before it is cut (beside Reset and its Y badge it read "Start b…"). b3z (T10
         // on b3y): and when even 2 lines beside Close and Reset would cut it ("R1 / becom… / Now: R…" on the top screen's side
         // panel), the title and its status go on a line of their own under them, the header's whole width
-        // b3zb (T10): a host that asks for it (Game controls' side panel) has the title on its own
-        // line first, its status, Close, the "?" and Reset on the line under it: the title is never cut beside them
-        else if (LocalHeaderStyle.current.titleFirst) TitleFirstRow(title, status, titleStyle, closeVisible, onClose, closeLabel, closeFocus, leading, trailing)
         else HeaderTitleRow(title, status, titleStyle, closeVisible, onClose, closeLabel, closeFocus, leading, trailing)
         // b3zd W11: on a line of its own under the buttons, at their end (beside Reset it pushed Reset out of its line)
         noteLine.value?.let { GlyphText(it, Modifier.fillMaxWidth(), color = g.accent,
@@ -541,10 +577,9 @@ private const val HEADER_TRAIL = "header:trail"
 private const val HEADER_TITLE = "header:title"
 
 /** 1.5-beta3 b3zb: what a panel host asks of the [ModalHeader]s drawn in it (Game controls'
- *  side panel and the bottom screen's panel beside the mini drawing): [titleFirst] = the title on a line of its own, Close,
- *  the status and the buttons under it ([TitleFirstRow], T10); [help] = the "?" of that sheet before the header's buttons
- *  (touch opens it; the help button opens it from anywhere in the panel). Elsewhere: neither. */
-data class HeaderStyle(val titleFirst: Boolean = false, val help: String? = null)
+ *  side panel and the bottom screen's panel beside the mini drawing): [help] = the "?" of that sheet before the header's buttons
+ *  (touch opens it; the help button opens it from anywhere in the panel). Elsewhere: none. */
+data class HeaderStyle(val help: String? = null)
 
 val LocalHeaderStyle = androidx.compose.runtime.compositionLocalOf { HeaderStyle() }
 
@@ -553,30 +588,6 @@ val LocalHeaderStyle = androidx.compose.runtime.compositionLocalOf { HeaderStyle
 private fun HeaderHelp() {
     val id = LocalHeaderStyle.current.help ?: return
     HelpMark(id, null, null, focused = false)
-}
-
-/** b3zb (T10): [ModalHeader] with [HeaderStyle.titleFirst]. b3zc W02: line 1 = [leading] and the title with its status
- *  ([TitleAndStatus]: beside it when it fits whole, else under it); line 2 = Close, then the "?" and [trailing] at the end.
- *  The status never shares Reset's line (it was squeezed to a dot there), and [leading] (the gyro icon) leaves the
- *  buttons' line (Reset's badge was cut at the panel's edge). */
-@Composable
-private fun TitleFirstRow(title: String, status: String?, titleStyle: androidx.compose.ui.text.TextStyle, closeVisible: Boolean,
-                          onClose: () -> Unit, closeLabel: String, closeFocus: FocusRequester?, leading: (@Composable () -> Unit)?,
-                          trailing: @Composable RowScope.() -> Unit) {
-    val g = LocalGlass.current
-    Column(verticalArrangement = Arrangement.spacedBy(HEADER_BELOW_GAP_DP.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            leading?.invoke()
-            if (status != null) TitleAndStatus(title, status, titleStyle, Modifier.weight(1f))
-            else GlyphText(title, Modifier.weight(1f), color = g.textPrimary, style = titleStyle, maxLines = HEADER_TITLE_LINES, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (closeVisible) BackPill(onClose, label = closeLabel, focusRequester = closeFocus)
-            Spacer(Modifier.weight(1f))
-            HeaderHelp()
-            trailing()
-        }
-    }
 }
 
 /** Step M (polish): [ModalHeader]'s title and its status ("Now: …", in the accent): side by side, 10 dp apart, when the
@@ -672,7 +683,7 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier) =
 /** dev build 17 (WP8): an explanation under a control — bodySmall, textTertiary. */
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
-    GlyphText(text, modifier, color = LocalGlass.current.textTertiary, style = MaterialTheme.typography.bodySmall,
+    GlyphText(text, modifier, color = LocalGlass.current.let { it.textTertiary.copy(alpha = maxOf(it.textTertiary.alpha, if (it.dark) 0.72f else 0.62f)) }, style = MaterialTheme.typography.bodySmall,
         maxLines = maxLines, overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis)
 
 /** iiSU fork: iiSU's switch — a pill track in its blue-to-violet gradient when on, a white knob with a faint violet ring.
@@ -686,6 +697,6 @@ internal fun IisuSwitch(checked: Boolean) {
             listOf(g.textTertiary.copy(alpha = 0.22f), g.textTertiary.copy(alpha = 0.22f))), CapsuleShape)) {
         androidx.compose.foundation.layout.Box(Modifier.padding(3.dp).offset(x = 22.dp * at).size(24.dp)
             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
-            .border(1.dp, g.accent2.copy(alpha = 0.25f * at), androidx.compose.foundation.shape.CircleShape))
+            .border(1.dp, Color.Black.copy(alpha = 0.16f * at), androidx.compose.foundation.shape.CircleShape))   // it shows on a pale gradient too
     }
 }

@@ -16,7 +16,7 @@ data class CellSize(val w: Int, val h: Int) {
 /** 1.5-beta3 (panel rework): the panel's numbers in one place (dp, ms); the help texts read them. */
 internal object PanelDims {
     const val PAGE_ROW_DP = 36
-    const val GAP_DP = 8
+    const val GAP_DP = 6      // iiSU fork: between iiSU's own tiles (14-16 px on the Thor)
     const val MIN_ROW_DP = 60
     const val SIDE_DP = 292
     const val PAGE_ANIM_MS = 200

@@ -281,7 +281,7 @@ object GamesSeeRules {
         return (listOf(thor) + own).sortedWith(compareBy({ if (it.player > 0) it.player else Int.MAX_VALUE }, { if (it.key == HubPage.THOR) 0 else 1 }))
     }
     /** What TalkBack says of the strip. */
-    fun talk(slots: List<Slot>): String = "What games see: " + slots.joinToString("; ") { s ->
+    fun talk(slots: List<Slot>): String = "Seen by games: " + slots.joinToString("; ") { s ->
         listOfNotNull(s.player.takeIf { it > 0 }?.let { "player $it" + (s.after.takeIf { a -> a > 0 && a != it }?.let { a -> ", player $a next" } ?: "") },
             s.name, s.inside?.let { "played by ${it.talk}" }, "kept while it's away".takeIf { s.kept }).joinToString(", ")
     }

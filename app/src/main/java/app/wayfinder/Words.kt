@@ -294,7 +294,7 @@ object Say {
     /** The thin keyboard window Wayfinder Keyboard keeps on the typing screen while its keys are on the other one — its
      *  switch's title (the requested "Keep a thin bar on the typing screen (some games need it)": the title keeps the 5-word rule,
      *  its line says the rest). */
-    const val THIN_BAR = "Keep a thin bar"
+    const val THIN_BAR = "Thin bar"
     /** Its switch's line, both states (the shown part ≤ 20 words, the rest behind "?" — KeyboardBarTest). Off = 1.3's: no
      *  keyboard window on the typing screen, so no AYN black keyboard bar, but some games (Eden's name boxes) submit at once. */
     fun thinBarLine(on: Boolean): String =
@@ -430,7 +430,7 @@ object GameWords {
 object CtlWords {
     val TITLES = mapOf(CtlSection.FACE to "Face buttons", CtlSection.TEST to "Sticks and deadzone",
         CtlSection.IN_GAMES to "In games", CtlSection.HOME to "Home and combos", CtlSection.MOTION to "Motion",
-        CtlSection.SETUP to "When it's read wrong", CtlSection.ABOUT to "What games see",
+        CtlSection.SETUP to "Troubleshooting", CtlSection.ABOUT to "Seen by games",
         CtlSection.MORE to "More options")                                  // 1.5-beta3 (F3): the Thor's fold, no header
 
     private fun player(n: Int) = n.takeIf { it > 0 }?.let { "player $it" }

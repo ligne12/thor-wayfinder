@@ -16,6 +16,9 @@ object RecentsSource {
     /** Bumped by every successful read: a card decodes its picture again (an equal list wouldn't change [tasks]). */
     var reads by androidx.compose.runtime.mutableIntStateOf(0)
         private set
+    /** Each listed app's memory in MB, read after the list (Compose state); an app not read yet isn't in it. */
+    var memory by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -37,8 +40,47 @@ object RecentsSource {
             } finally {
                 busy.set(false)
                 main.post { if (read != null) { tasks = read; reads++ }; done(read != null) }
+                val pkgs = read.orEmpty().map { it.pkg }.distinct()
+                if (pkgs.isNotEmpty()) RecentsModel.memory(PServiceBridge.runEntryPoint(app, "RecentsTool", "mem", pkgs.joinToString(",")))
+                    .let { m -> main.post { memory = m } }
             }
         }.apply { isDaemon = true; name = "recents-list" }.start()
+    }
+
+    /** Waits before each look at the closed apps, about 50 s in all: DroidDeck ends its Steam session (cloud saves) first. */
+    private val SWEEP_WAITS = longArrayOf(2_000, 6_000, 8_000, 14_000, 20_000)
+
+    private fun ram(): Float = runCatching { RecentsModel.ram(File("/proc/meminfo").readText())?.used }.getOrNull() ?: 0f
+
+    /**
+     * Ends what the [closed] apps left running, once they are at rest ([RecentsTool]'s sweep mode). Off the main thread.
+     * [say]: the screen to say it on — that an app is still finishing (DroidDeck looked like it wouldn't close), then what was
+     * freed; [quiet]: nothing when they were gone at once (one card swiped away).
+     */
+    fun sweepAsync(ctx: Context, closed: Set<String>, say: Int? = null, quiet: Boolean = false) {
+        if (closed.isEmpty()) return
+        val app = ctx.applicationContext
+        val before = ram()
+        val pm = app.packageManager
+        fun names(of: Set<String>) = of.map { p -> runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) }
+        fun pill(text: String) { say?.let { d -> main.post { Overlays.pill(text, CueOrigin.Screen(d), group = "recents-clear", done = true) } } }
+        Thread {
+            var left = closed
+            var waited = false
+            fun gone() { if (!quiet || waited) pill(RecentsModel.cleared(names(closed), before - ram())) }
+            for (wait in SWEEP_WAITS) {
+                Thread.sleep(wait)
+                val csv = left.joinToString(",")
+                val out = if (PServiceBridge.isAvailable()) PServiceBridge.runEntryPoint(app, "RecentsTool", "sweep", csv)
+                    else if (RootHelper.isAvailable()) RootHelper.runEntryPoint(app, "RecentsTool", "sweep", csv) else return@Thread
+                android.util.Log.i("ThorRecents", "sweep: $out")
+                if (out?.startsWith("OK") != true) continue   // the bridge was busy: the next look
+                left = RecentsModel.listed(out, "left")
+                if (left.isEmpty()) { gone(); return@Thread }
+                val still = left - RecentsModel.listed(out, "killed")
+                if (!waited && still.isNotEmpty()) { waited = true; pill("${names(still).joinToString(", ")}: finishing, then closed") }
+            }
+        }.apply { isDaemon = true; name = "recents-sweep" }.start()
     }
 
     /** A card just closed: out of the list at once (the next open would show it until the list is read again). Main thread. */

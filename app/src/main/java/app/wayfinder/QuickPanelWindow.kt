@@ -336,7 +336,7 @@ internal object PanelKeys {
 
 // iiSU fork: short names for the 36 dp tiles; the full phrase stays their description
 private enum class ScreenMode(val label: String, val description: String, val icon: ImageVector) {
-    BOTH("Both screens", "Both screens on", Icons.Rounded.ViewAgenda),
+    BOTH("Both", "Both screens on", Icons.Rounded.ViewAgenda),
     TOP("Top only", "Top screen only", Icons.Rounded.VerticalAlignTop),
     BOTTOM("Bottom only", "Bottom screen only", Icons.Rounded.VerticalAlignBottom),
 }
@@ -375,7 +375,7 @@ private fun PanelBody(first: FocusRequester, header: FocusRequester, close: () -
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalPanelStats provides stats) {
     // iiSU fork: iiSU's menu card under the whole panel (no animated glass)
-    Box(Modifier.fillMaxSize().background(menuCard(LocalGlass.current))) { Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(app.wayfinder.ui.menuPage(LocalGlass.current))) { Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -753,12 +753,13 @@ internal fun ScreenModeCard(first: FocusRequester, close: () -> Unit, modifier: 
         while (true) { kotlinx.coroutines.delay(500); mode = ForegroundAppService.screenMode() }
     }
     // 1.5-beta3 (SPEC 2.2): [modifier] = the cell in the grid (the control centred in it); the old panel: its full width.
-    // iiSU fork (part 7): the control center's face, iiSU's section title over three low toggle tiles
+    // iiSU fork: iiSU's section title over three of its tiles, the one in force filled
     Box(modifier, contentAlignment = Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            app.wayfinder.ui.IisuSectionTitle(Icons.Rounded.ViewAgenda, "Screens")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { ScreenMode.values().forEachIndexed { i, m ->
-                IisuToggleTile(m.icon, m.label, mode == i, Modifier.weight(1f), height = 36.dp, description = m.description,
+        Column {
+            app.wayfinder.ui.IisuSectionTitle("Screens")
+            Row((if (LocalCellSize.current == null) Modifier.height(40.dp) else Modifier.weight(1f)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) { ScreenMode.values().forEachIndexed { i, m ->
+                IisuToggleTile(m.icon, m.label, mode == i, Modifier.weight(1f).fillMaxHeight(), height = 40.dp, description = m.description,
                     focusRequester = first.takeIf { i == 0 }) {
                     mode = i
                     PanelShortcuts.touchBottom()   // 1.3 (GitHub #25): "Keep for <game>" can remember it
@@ -792,7 +793,7 @@ private fun LevelsCard() {
 private fun PanelLevelTitle(icon: ImageVector, title: String) {
     val g = LocalGlass.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
-        Icon(icon, null, tint = g.accent, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = g.icon, modifier = Modifier.size(18.dp))
         Text(title, color = g.textPrimary, style = MaterialTheme.typography.labelLarge)
     }
 }

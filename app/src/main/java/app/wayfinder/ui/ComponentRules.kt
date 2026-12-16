@@ -288,4 +288,10 @@ internal fun shoulderTextSp(sizeDp: Float): Float = maxOf(sizeDp * 0.55f, BADGE_
 /** A shoulder badge's width × its height: 1.5, wider where the 11 sp floor needs it on a small badge (two bold letters at
  *  ~0.62 em, 6 dp a side) — [rememberButtonInline] reserves it. */
 internal fun shoulderGlyphWidth(sizeDp: Float): Float =
-    if (sizeDp <= 0f) 1.5f else maxOf(1.5f, (2 * 0.62f * shoulderTextSp(sizeDp) + 12f) / sizeDp)
+    if (sizeDp <= 0f) SHOULDER_MIN else maxOf(SHOULDER_MIN, (2 * 0.62f * shoulderTextSp(sizeDp) + 2 * SHOULDER_PAD) / sizeDp)
+
+/** iiSU fork: the shoulders' badge is nearly square, as iiSU's; its least width (× its height) and its side padding (dp). */
+internal const val SHOULDER_MIN = 1.1f
+internal const val SHOULDER_PAD = 5f
+/** A stick flick's badge: its letter and its arrow (× its height). */
+internal const val FLICK_WIDTH = 1.2f

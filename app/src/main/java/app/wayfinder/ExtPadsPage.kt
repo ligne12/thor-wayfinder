@@ -161,7 +161,7 @@ private fun PlayerOrderCard() {
     // order). Let go as soon as another of the card's controls takes the focus ([ControllerRules.orderButtonFocusable])
     var held by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     // b18n (N3-ui 3): "plays as it too" only while it is connected (as the Controller list's Thor row)
-    fun nameOf(t: String) = if (t == "thor") "The Thor" + (seat?.takeIf { !it.away }?.let { " · ${it.name} plays as it too" } ?: "")
+    fun nameOf(t: String) = if (t == "thor") NavPages.title(HubPage.THOR) + (seat?.takeIf { !it.away }?.let { " · ${it.name} plays as it too" } ?: "")
         else ExtPadsCtl.pads.values.firstOrNull { it.key == t }?.let { it.name + CtlWords.keptMark(it.away) } ?: t.substringAfter('-').replace('_', ' ')
     fun move(i: Int, d: Int) {
         if (ExtPadsCtl.making) return                                   // the last change is being made
@@ -306,7 +306,7 @@ internal fun ExtPadPage(myDisplayId: Int, key: String, onBack: () -> Unit, go: (
         val close: () -> Unit = { app.wayfinder.ui.ReturnFocus.pending = "pad:edit"; editor = false }
         app.wayfinder.ui.BackLayer(onBack = close) {
             // dev build 16 (WP6): the same Game controls page, that controller's tab alone; Back says where it goes
-            RemapScreen(myDisplayId, PadProfiles.key(PadProfiles.EVERY, key), onBack = close, backTo = "Back to ${padNameOf(key)}")
+            RemapScreen(myDisplayId, PadProfiles.key(PadProfiles.EVERY, key), onBack = close)
         }
         return
     }

@@ -3,24 +3,21 @@ package app.wayfinder
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.MaterialTheme
+import app.wayfinder.ui.GlassListRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassSwitchRow
 import app.wayfinder.ui.LocalGlass
-import app.wayfinder.ui.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -31,22 +28,8 @@ import kotlinx.coroutines.withContext
  * top screen ([openSettings] closes the panel first).
  */
 
-/** A row of the list: [text], and [status] on its right ("Connected"). */
 @Composable
-private fun RadioRow(text: String, status: String?, onClick: () -> Unit) {
-    val g = LocalGlass.current
-    FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth(), radius = Radii.Row) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (status != null) Text(status, color = g.accent, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-@Composable
-private fun Note(text: String) = Text(text, color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.bodyMedium)
+private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 6.dp), color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.bodyMedium)
 
 /** A root command's whole output: pservice hands back only the first line ([PServiceBridge.runEntryPoint]), so it goes
  *  through a file in the cache. "" when it can't run. */
@@ -81,11 +64,11 @@ fun WifiOptions(t: PanelTile, openSettings: (String) -> Unit) {
         if (r == null) Note("Reading…")
         else {
             val (current, inRange) = r
-            if (current != null) RadioRow(current, "Connected") { openSettings(Settings.ACTION_WIFI_SETTINGS) }
+            if (current != null) GlassListRow(current, value = "Connected", icon = Icons.Rounded.Wifi) { openSettings(Settings.ACTION_WIFI_SETTINGS) }
             val others = inRange - setOfNotNull(current)
             if (others.isEmpty()) Note(if (current == null) "No saved network in range" else "No other saved network in range")
             // Android's floating Wi-Fi panel: one tap there joins it
-            for (ssid in others) RadioRow(ssid, null) { openSettings("android.settings.panel.action.WIFI") }
+            for (ssid in others) GlassListRow(ssid, icon = Icons.Rounded.Wifi) { openSettings("android.settings.panel.action.WIFI") }
         }
     }
     OptionLink("Wi-Fi settings…") { openSettings(Settings.ACTION_WIFI_SETTINGS) }
@@ -108,7 +91,7 @@ fun BluetoothOptions(t: PanelTile, openSettings: (String) -> Unit) {
             d == null -> Note("Can't read the paired devices")
             d.isEmpty() -> Note("No paired device")
             else -> for ((name, connected) in d)
-                RadioRow(name, if (connected) "Connected" else null) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                GlassListRow(name, value = if (connected) "Connected" else null, icon = Icons.Rounded.Bluetooth) { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }
         }
     }
     OptionLink("Bluetooth settings…") { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }

@@ -219,7 +219,7 @@ internal fun LevelRow(icon: ImageVector?, label: String, compact: Boolean, value
     // (build 18, A6: [sideExit] — and beyond the row's ends)
     app.wayfinder.ui.SliderRow(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
         sideExit = sideExit) {
-        if (!compact && iconSlot) Box(Modifier.size(22.dp)) { if (icon != null) Icon(icon, null, tint = g.accent, modifier = Modifier.size(22.dp)) }
+        if (!compact && iconSlot) Box(Modifier.size(22.dp)) { if (icon != null) Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp)) }
         // b3zc W17: an empty label (one screen's level) draws none: the slider takes its room
         if (label.isNotEmpty()) Text(label, color = if (label.startsWith("Both") || icon != null) g.textPrimary else g.textSecondary,
             style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
@@ -246,7 +246,7 @@ private fun ExpandButton(open: Boolean, focus: FocusRequester? = null, onClick: 
     val g = LocalGlass.current
     app.wayfinder.ui.FocusableGlass(onClick = onClick, radius = Radii.Chip, focusRequester = focus) {
         Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide top and bottom" else "Top and bottom",
-            tint = g.accent, modifier = Modifier.padding(4.dp).size(22.dp))
+            tint = g.icon, modifier = Modifier.padding(4.dp).size(22.dp))
     }
 }
 

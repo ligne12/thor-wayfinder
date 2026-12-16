@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.isImeVisible
@@ -88,7 +90,7 @@ import kotlinx.coroutines.launch
  */
 
 /**
- * Full-screen scaffold. iiSU fork (part 6): iiSU's menu card ([menuCard]) behind the content, flat — no aurora, dot grid,
+ * Full-screen scaffold. iiSU fork (part 6): iiSU's settings page ([menuPage]) behind the content, flat — no aurora, dot grid,
  * lens or live blur (Thomas: the whole of Wayfinder in iiSU's settings look).
  */
 @Composable
@@ -96,13 +98,14 @@ fun GlassScreen(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     // build 18 (A14): the page's focused control's role, for its header's button legend (ButtonLegend.kt)
     val roles = remember { FocusRoleState() }
     androidx.compose.runtime.CompositionLocalProvider(LocalFocusRole provides roles) {
-        Box(modifier.fillMaxSize().background(menuCard(LocalGlass.current))) { content() }
+        Box(modifier.fillMaxSize().background(menuPage(LocalGlass.current))) { content() }
     }
 }
 
 /**
- * The shared card surface. iiSU fork (part 6): solid, as the control center's cards — [well] (unspecified: the theme's card
- * colour, `g.surfaceModal`), iiSU's tight shadow below, its inner glow and a 1 dp line all round. No veil, no lens.
+ * The shared card surface. iiSU fork: iiSU's settings card as measured — [well] (unspecified: the theme's card, with iiSU's
+ * slight fall of light from top to bottom), a glow inside its edge and a quiet line; on light a white edge and a soft shadow
+ * round it, no grey line. No veil, no lens.
  */
 fun Modifier.glassSurface(
     g: GlassColors,
@@ -114,11 +117,8 @@ fun Modifier.glassSurface(
     // through translucent glass and greys it.
     .drawWithCache {
         val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        val paint = android.graphics.Paint().apply {
-            color = if (g.dark) 0x59000000 else 0x1F000000
-            maskFilter = android.graphics.BlurMaskFilter(4.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-        }
-        val dy = 1.5f * density
+        val paint = cardShadow(g)
+        val dy = 1f * density
         onDrawBehind {
             clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
                 translate(0f, dy) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint) }
@@ -126,18 +126,54 @@ fun Modifier.glassSurface(
         }
     }
     .clip(shape)
-    .background(if (well.isSpecified) well else g.surfaceModal, shape)
-    // iiSU fork: iiSU's inner glow — a light band inside the edge, fading out over about 5 dp (measured: +40 % white at the
-    // edge on light, +14 % on dark). Strokes on the clipped edge: only their inner half shows.
+    .background(if (well.isSpecified) androidx.compose.ui.graphics.SolidColor(well) else cardFall(g), shape)
+    // iiSU fork: the inside of iiSU's edge ([cardGlow]). Strokes on the clipped edge: only their inner half shows.
     .drawWithCache {
         val o = shape.createOutline(size, layoutDirection, this)
-        val a = if (g.dark) 0.14f else 0.40f
-        val bands = listOf(3.dp.toPx() to 0.5f, 6.dp.toPx() to 0.3f, 10.dp.toPx() to 0.25f)
-        onDrawBehind { for ((w, k) in bands) drawOutline(o, Color.White.copy(alpha = a * k), style = Stroke(w)) }
+        val bands = cardGlow(g)
+        onDrawBehind { for ((c, w) in bands) drawOutline(o, c, style = Stroke(w)) }
     }
-    // iiSU fork: a line all round — on light, iiSU's grey card edge: the white rim drew nothing, and an option or a button
-    // in a white card was white on white
-    .border(1.dp, if (g.dark) Brush.verticalGradient(listOf(g.rimTop, g.rimBottom)) else androidx.compose.ui.graphics.SolidColor(LIGHT_EDGE), shape)
+    .then(if (g.dark) Modifier else Modifier.border(1.5.dp, Color.White, shape))
+
+/** iiSU's card from top to bottom: a touch lighter than its middle ([GlassColors.surfaceModal]), then darker (dark) or cooler (light). */
+private fun cardFall(g: GlassColors, height: Float = Float.POSITIVE_INFINITY): Brush {
+    val c = TokenArgb.of(g.surfaceModal.toArgb())
+    return Brush.verticalGradient(if (g.dark) listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.008)), Color(TokenArgb.mix(c, 0xFF000000, 0.08)))
+        else listOf(Color(TokenArgb.mix(c, 0xFFFFFFFF, 0.10)), Color(TokenArgb.mix(c, 0xFFCDEBF8, 0.18))), endY = height)
+}
+
+/** The tight shadow under a card, and the inside of its edge (each line's colour and width): [glassSurface]. Measured on iiSU's
+ *  tiles: on dark a line that fades out within 4 px (#59 #54 #4F #3D, then the card), on light a glow of about 5 dp (+40 %). */
+private fun androidx.compose.ui.unit.Density.cardShadow(g: GlassColors) = android.graphics.Paint().apply {
+    color = if (g.dark) 0x33000000 else 0x38000000
+    maskFilter = android.graphics.BlurMaskFilter((if (g.dark) 3 else 5).dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+}
+private fun androidx.compose.ui.unit.Density.cardGlow(g: GlassColors): List<Pair<Color, Float>> =
+    (if (g.dark) listOf(3.5.dp to 0.08f, 2.6.dp to 0.09f, 0.9.dp to 0.06f) else listOf(3.dp to 0.2f, 6.dp to 0.12f, 10.dp to 0.1f))
+        .map { (w, a) -> Color.White.copy(alpha = a) to w.toPx() }
+
+/** iiSU fork: [glassSurface]'s card drawn [size] big, for what draws a card behind several elements ([RowsColumn]). */
+internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape: Shape, size: androidx.compose.ui.geometry.Size, flat: Boolean = false):
+        androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit {
+    val o = shape.createOutline(size, layoutDirection, this)
+    val path = androidx.compose.ui.graphics.Path().apply { addOutline(o) }
+    val shadow = cardShadow(g)
+    val glow = if (g.plain) emptyList() else cardGlow(g)
+    // [flat]: no fall of light (a card drawn a slice at a time)
+    val fill = if (g.plain) g.panelFill else if (flat) androidx.compose.ui.graphics.SolidColor(g.surfaceModal) else cardFall(g, size.height)
+    val edge = if (g.plain) g.rimTop else if (g.dark) null else Color.White   // on dark the glow is the line
+    val width = 2 * (if (g.plain) 1.dp else 1.5.dp).toPx()     // its inner half shows
+    return {
+        if (!g.plain) clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(0f, density) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), shadow) }
+        }
+        drawPath(path, fill)
+        clipPath(path) {
+            for ((c, w) in glow) drawOutline(o, c, style = Stroke(w))
+            if (edge != null) drawOutline(o, edge, style = Stroke(width))
+        }
+    }
+}
 
 /** 1.5-beta3 (step L, PLAIN_LOOK_PLAN phase 2): [glassSurface] in the Plain look — the solid card ([GlassColors.panelFill] is
  *  one colour there) and a solid 1 dp outline ([GlassColors.rimTop] = rimBottom): the glass rim's clear middle would fade even
@@ -154,10 +190,12 @@ fun GlassPanel(
     modifier: Modifier = Modifier,
     radius: androidx.compose.ui.unit.Dp = Radii.Panel,
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: every card is iiSU's one solid card (upstream: more frost)
+    /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
+    slot: RowSlot? = null,
     content: @Composable () -> Unit,
 ) {
     val g = LocalGlass.current
-    Box(modifier.glassSurface(g, RoundedCornerShape(radius))) { content() }
+    Box(if (slot != null) slot.then(modifier).rowSurface(g, slot, radius) else modifier.glassSurface(g, RoundedCornerShape(radius))) { content() }
 }
 
 /**
@@ -207,6 +245,7 @@ internal class ReleaseGate {
 fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean = true, onFill: Boolean = false): Modifier = composed {
     val g = LocalGlass.current
     var on by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     // its size and "focused before it had one" — plain holders, read when the focus or the size changes
     val box = remember { intArrayOf(0, 0) }
@@ -215,6 +254,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
     val halo by animateFloatAsState(if (on) 1f else 0f, spring(stiffness = 400f), label = "h")
     val density = androidx.compose.ui.platform.LocalDensity.current
     val marginPx = with(density) { FOCUS_VIEW_MARGIN.toPx() }
+    val footPx = with(density) { LocalFocusFoot.current.toPx() }
     // b18r3 (P2-4, r1 BUG-1): the page's view of its focus ([FocusInView]: its header snap never undoes this bring) and where
     // this element is drawn (the bring's own coordinates)
     val page = LocalFocusInView.current
@@ -225,7 +265,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         if (!ownBring) return   // b3zf W12: a page that brings this element's whole row itself
 
         val w = box[0].toFloat(); val h = box[1].toFloat()
-        val job = scope.launch { runCatching { bring.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -marginPx, w, h + marginPx)) } }
+        val job = scope.launch { runCatching { bring.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -marginPx, w, h + marginPx + footPx)) } }
         page?.track(job)
     }
     if (page != null) androidx.compose.runtime.DisposableEffect(page) { onDispose { page.leave(box) } }
@@ -245,6 +285,7 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         .onFocusChanged {
             val arrived = it.hasFocus && !on
             on = it.hasFocus
+            if (arrived) Haptics.focusMoved(ctx)   // iiSU fork: iiSU's tick on every move
             // 1.5-beta3 step H0: the focus coming back from a help sheet (or going to it) brings nothing into view: the page stays
             if (arrived && !HelpQuiet.now()) {
                 page?.arrive(box, { placed[0] }) { if (on && box[0] > 0 && !InputMode.lastWasTouch) comeIntoView() }
@@ -260,9 +301,6 @@ fun Modifier.focusIndicator(shape: Shape, inset: Boolean = false, tint: Boolean 
         })
 }
 
-/** iiSU fork: a surface's edge on the light theme — iiSU's card edge, measured on the Thor (IisuPanelTest). */
-internal val LIGHT_EDGE = Color(0xFFD5D8DA)
-
 /** iiSU fork: the focus's tint over an element — iiSU's focused settings row, measured on the Thor (IisuPanelTest). [onFill]:
  *  over the selection gradient (an "on" tile, a chosen option) it darkens it plainly, in both themes: the row's tint moved it
  *  9 levels, unseen. */
@@ -276,6 +314,8 @@ internal fun focusTint(dark: Boolean, onFill: Boolean = false): Color = when {
  *  screen's edge: More's last row). As much as the page's padding allows. Device pass (P2-4, B): internal — a card's own
  *  request (Hub.kt `SettingCard`) holds its focused control's, margin included, so the two nest instead of cancelling. */
 internal val FOCUS_VIEW_MARGIN = 24.dp
+/** iiSU fork: what covers the foot of a page (its legend): a focused element stops above it. */
+internal val LocalFocusFoot = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 /** b3zf W12: false = a [focusIndicator] under it brings nothing into view as the focus arrives: the page brings the whole
  *  row it sits in (the D-pad page's "The whole D-pad", RemapScreen.kt). Two brings for one L1 / R1 (the option's, 24 dp
  *  past its top, and the page's) raced and the later one won: on the top screen's side panel the page moved ~20 px and
@@ -355,8 +395,7 @@ private val SCROLL_FADE_BLEED = 16.dp
 /** dev build 17 (WP8): what "selected" looks like — the accent gradient with a top gloss (the segmented control's fill). With
  *  a check ([GlassOption]): a ring always means focus. */
 fun Modifier.selectedFill(g: GlassColors, shape: Shape): Modifier =
-    background(Brush.linearGradient(g.accentStops), shape)
-        .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color.Transparent)), shape)
+    background(Brush.linearGradient(g.accentStops), shape)   // iiSU fork: no gloss, as its switch track and the panel's tiles
 
 /**
  * Interactive glass container. Handles focus + all input paths and passes the
@@ -382,12 +421,19 @@ fun FocusableGlass(
     /** iiSU fork: drawn on the selection gradient (a chosen option): its focus darkens it plainly ([focusTint]). */
     selected: Boolean = false,
     @Suppress("UNUSED_PARAMETER") strong: Boolean = false,   // iiSU fork: one solid card everywhere (upstream: more frost)
+    /** iiSU fork: a row of a page ([RowsColumn] joins it to its neighbours). */
+    slot: RowSlot? = null,
+    /** iiSU fork: no card of its own, only the focus look: a line of the page itself, or a part of a card drawn behind it
+     *  ([place]: round only at the card's ends, a hairline before each part but the first). */
+    bare: Boolean = false,
+    place: RowGroups.Place? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     val g = LocalGlass.current
     // The touch handler below is installed once; without this it kept calling the FIRST
     // onClick — a toggle's second tap repeated its first action (found 2026-09-23).
-    val click by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val click by androidx.compose.runtime.rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
     var focused by remember { mutableStateOf(false) }
     // dev build 16 (WP7): always one requester of its own (entry, return and sheet focus reach every element); the page's
     // entry and the window's memory are read in composition (critique m2), registered after it
@@ -402,7 +448,7 @@ fun FocusableGlass(
         onDispose { if (focusId != null && entry?.ids?.get(focusId) === req) entry.ids.remove(focusId) }
     }
     OfferEntry(req)
-    val shape = RoundedCornerShape(radius)
+    val shape = remember(slot, radius, place) { slot?.shape(radius) ?: if (place == null) RoundedCornerShape(radius) else place.shape(radius) }
     val interaction = remember { MutableInteractionSource() }
     // build 18 (A11): focused → in view with room above and below — device pass (P2-4): done by focusIndicator now, for every
     // control with the focus look (and once it has a size: an entry focused before its first measure was skipped here)
@@ -410,10 +456,10 @@ fun FocusableGlass(
     val roles = if (role != null) LocalFocusRole.current else null
     if (roles != null) androidx.compose.runtime.DisposableEffect(roles) { onDispose { roles.clear(own) } }
     Box(
-        modifier
+        (if (slot != null) slot.then(modifier) else modifier)
             .focusRequester(req)
             .focusIndicator(shape, onFill = selected)
-            .glassSurface(g, shape, well = well)
+            .then(if (slot != null) Modifier.rowSurface(g, slot, radius) else if (bare || place != null) Modifier.partLine(g, place) else Modifier.glassSurface(g, shape, well = well))
             .onFocusChanged {
                 focused = it.isFocused
                 FocusTruth.report(req, it.hasFocus)          // device pass (P1-3): requestAfterLayout reads it
@@ -595,7 +641,7 @@ fun GlassActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(icon, null, tint = tint ?: g.accent, modifier = Modifier.size(26.dp))
+            Icon(icon, null, tint = tint ?: g.icon, modifier = Modifier.size(26.dp))
             Column(Modifier.weight(1f)) {
                 GlyphText(label, color = g.textPrimary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                 if (subtitle != null)
@@ -624,6 +670,30 @@ object ReturnFocus {
 /** What a [GlassListRow] shows after its value (build 18, A0): nothing, a chevron (it opens a page) or "open in new"
  *  (it leaves Wayfinder: a link, another app). */
 enum class RowEnd { NONE, CHEVRON, EXTERNAL }
+
+/** iiSU fork: a row of iiSU's settings is at least this high (116 px). */
+internal val ROW_MIN = 50.dp
+/** One with a switch, a choice or a line under its name (136 px). */
+internal val SETTING_MIN = 58.dp
+
+/** iiSU fork: iiSU's "open" mark, as measured: a round button (30 dp), in it a chevron on a disc of the icons' colour. */
+@Composable
+fun RowChevron() {
+    val g = LocalGlass.current
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Box((if (g.dark) Modifier.size(30.dp).background(Color(0xFF5C5E61), shape).border(1.2.dp, Color(0xFF85878A), shape) else Modifier.size(30.dp).glassSurface(g, shape, well = Color.White)),
+        contentAlignment = Alignment.Center) { FieldChevron() }
+}
+
+/** iiSU fork: the same chevron without its button: at the end of a field ([ChoiceField]). */
+@Composable
+fun FieldChevron() {
+    val g = LocalGlass.current
+    Box(Modifier.size(17.dp).background(g.icon, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
+            tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(15.dp))
+    }
+}
 
 /** A tappable list row: label + value + optional end mark ([end], build 18 A0: a row that opens a page shows a chevron, one
  *  that leaves Wayfinder the "open in new" mark). [id] = its stable id on the page (dev build 16, WP7: a controller's row
@@ -660,14 +730,15 @@ fun GlassListRow(
         ReturnFocus.clicked = id; onClick()
         // a row that doesn't open a page (a switch, "More options") is forgotten
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (ReturnFocus.clicked == id) ReturnFocus.clicked = null }, 700)
-    }, modifier = modifier.helpKey(help, label, value), radius = Radii.Row, focusId = id, role = if (end == RowEnd.CHEVRON) FocusRole.OPEN else null) { rowFocused ->
+    }, modifier = modifier.helpKey(help, label, value), radius = Radii.Row, focusId = id, role = if (end == RowEnd.CHEVRON) FocusRole.OPEN else null, slot = remember { RowSlot() }) { rowFocused ->
         Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (leading != null) leading() else if (icon != null) Icon(icon, null, tint = g.accent, modifier = Modifier.size(22.dp))
+            val picture = icon ?: RowIcons.of(label)
+            if (leading != null) leading() else if (picture != null) Icon(picture, null, tint = g.icon, modifier = Modifier.size(22.dp))
             val name: @Composable () -> Unit = if (afterLabel == null) { { GlyphText(label, color = g.textPrimary,
                 style = androidx.compose.material3.MaterialTheme.typography.bodyLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis) } }
             else { { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -682,12 +753,7 @@ fun GlassListRow(
             if (helped && help != null) HelpMark(help, label, value, focused = rowFocused, returnId = id)
             when (end) {
                 RowEnd.NONE -> {}
-                // iiSU fork: iiSU's "open" mark — a white chevron in a dark disc
-                RowEnd.CHEVRON -> Box(Modifier.size(26.dp).background(g.textPrimary, androidx.compose.foundation.shape.CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
-                        tint = if (g.dark) Color(0xFF1C1C20) else Color.White, modifier = Modifier.size(20.dp))
-                }
+                RowEnd.CHEVRON -> RowChevron()
                 RowEnd.EXTERNAL -> Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.OpenInNew, null,
                     tint = g.textTertiary, modifier = Modifier.size(18.dp))
             }
@@ -739,19 +805,24 @@ internal object RowRules {
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, help: String? = null) {
     val g = LocalGlass.current
-    if (help != null && helpOn(help)) {
+    if (help != null && helpOn(help) && (!LocalSettingsLook.current || InputMode.lastWasTouch)) {
         Row(modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlyphText(text.uppercase(), color = g.textTertiary, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+            GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.let { if (LocalSettingsLook.current) it.titleSmall else it.titleMedium })
             HelpMark(help, text, null, focused = false)
         }
         return
     }
     // dev build 15 (WP2): a hint in it ("… ✕ on the wheel …") draws PlayStation's marks as shapes
-    // iiSU fork: iiSU's section title — its words, then a hairline to the edge
-    Row(modifier.padding(start = 6.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlyphText(text, color = g.textSecondary, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-        Box(Modifier.padding(start = 12.dp).weight(1f).height(1.dp).background(g.textTertiary.copy(alpha = 0.35f)))
-    }
+    // iiSU fork: the title over a group of iiSU's settings — its words alone
+    if (LocalSettingsLook.current) GlyphText(text, modifier.padding(start = 6.dp, top = 2.dp).tuck(5.dp), color = g.textSecondary,
+        style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+    else GlyphText(text, modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp), color = g.textSecondary,
+        style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+}
+
+/** Takes [by] less height than it has: what follows comes closer than the column's gap (iiSU's title sits 24 px over its card). */
+internal fun Modifier.tuck(by: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = m.measure(c); layout(p.width, (p.height - by.roundToPx()).coerceAtLeast(1)) { p.place(0, 0) }
 }
 
 /** A small status pill: colored dot + text. */
@@ -797,17 +868,19 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
                  *  ([oneLineSp]); and 2 dp less padding above and below. Plain words only (no button badges). */
                 fitSp: androidx.compose.runtime.MutableState<Float>? = null,
                 /** b3zc W12: the [caption]'s lines at most (the D-pad page's "with the left stick" was cut at one). */
-                captionLines: Int = 1) {
+                captionLines: Int = 1,
+                /** iiSU fork: a part of the one card its row is: filled when chosen, no check (the card shows which). */
+                place: RowGroups.Place? = null) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(Radii.Control)
+    val shape = place?.shape(Radii.Control) ?: RoundedCornerShape(Radii.Control)
     val sense = LocalWordSense.current                     // 1.5-beta4 (D#128 P4): TalkBack's words in the same sense
     // build 18 (A3): unselected, an opaque well under its glass — the app or the aurora behind can't tint it "half selected"
     FocusableGlass(onClick = onClick, modifier = modifier.focusProperties { canFocus = focusable }
         .then(if (showText || picture == null) Modifier else Modifier.semantics { contentDescription = tr(text, sense) }), radius = Radii.Control,
         focusRequester = focusRequester, focusId = focusId, contentAlignment = Alignment.Center,
-        role = role, selected = selected) {   // iiSU fork: an option is the same glass as the rest
+        role = role, selected = selected, place = place) {   // iiSU fork: an option is the same glass as the rest
         val start = align == Alignment.Start
-        Box(Modifier.fillMaxWidth().then(if (selected) Modifier.selectedFill(g, shape) else Modifier),
+        Box((if (place == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if (selected) Modifier.selectedFill(g, shape) else Modifier),
             contentAlignment = if (start) Alignment.CenterStart else Alignment.Center) {
             // dev build 17 (review WP8-2): a tight cell keeps its width for the text (2 dp a side — 8 cut "Usual" in the
             // compact header's 43 dp cells, "PlayStation" in the full one's); the corner check's ink sits above the glyphs.
@@ -816,7 +889,7 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
             // b3za (Z2): a tight cell's chosen option keeps the corner check's width at its end when the cell is wide enough for
             // a long name ([tightEndRoom]), so the check no longer covers its end ("Usual (Nintendo)", "Automatic (keeps run…");
             // a narrow cell (the compact header's 43 dp "Usual") keeps its 2 dp
-            Column(Modifier.then(if (tight && selected) Modifier.layout { m, c ->
+            Column(Modifier.then(if (tight && selected && place == null) Modifier.layout { m, c ->
                         val room = if (c.hasBoundedWidth) (tightEndRoom(c.maxWidth / density) - TIGHT_PAD_DP).dp.roundToPx() else 0
                         val p = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - room).coerceAtLeast(0)))
                         layout(p.width + room, p.height) { p.place(0, 0) }
@@ -846,7 +919,7 @@ fun GlassOption(text: String, selected: Boolean, onClick: () -> Unit, modifier: 
                 if (caption != null) GlyphText(caption, color = if (selected) g.chipInk.copy(alpha = 0.85f) else g.textSecondary,
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines = captionLines, overflow = TextOverflow.Ellipsis)
             }
-            if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = g.chipInk,
+            if (selected && place == null) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = g.chipInk,
                 modifier = Modifier.align(Alignment.TopEnd)
                     .padding(top = if (tight) 3.dp else 4.dp, end = if (tight) 4.dp else 6.dp).size(if (tight) 12.dp else 14.dp))
         }
@@ -925,6 +998,10 @@ fun GlassSegmentedControl(
     captionLines: Int = 1,
     onSelect: (Int) -> Unit,
 ) {
+    // iiSU fork: a setting's choice is iiSU's: its value at the row's end ([Choice])
+    if (LocalSettingsLook.current && pictures == null && captions == null) {
+        Choice(options, selectedIndex, modifier, label, itemsFocusable, focusRequester, hints, onSelect); return
+    }
     // build 18 (A21): fold by width — the room decides, not the count (measured only where it could fold)
     if (collapse == null && segmentsMayFold(options.size, captions != null || pictures != null, columns)) {
         // build 18 review (A): the page's entry is offered HERE, in the page's own composition order. BoxWithConstraints
@@ -1055,7 +1132,12 @@ fun GlassSegmentedControl(
         }, verticalArrangement = Arrangement.spacedBy(gap)) {
         val entry = LocalEntryFocus.current
         for (row in options.indices.chunked(cols)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // iiSU fork: words alone side by side are one card, as a choice in the quick panel; with pictures each is its own
+            val joined = pictures == null && row.size > 1
+            Row(Modifier.fillMaxWidth().then(if (joined) Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (joined) 0.dp else gap)) {
+              Row(Modifier.weight(row.size.toFloat()).then(if (joined) Modifier.fillMaxHeight().glassSurface(LocalGlass.current, RoundedCornerShape(Radii.Control)) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (joined) 0.dp else gap)) {
                 for (i in row) {
                     val selected = i == selectedIndex
                     // dev build 16 (WP7): a page opening on this row lands on the current choice, as the D-pad does (not the first)
@@ -1068,7 +1150,7 @@ fun GlassSegmentedControl(
                         GlassOption(options[i], selected, {
                             if (segmentTapMovesRing(inside[0], itemsFocusable)) runCatching { optFocus[i].requestFocus() }
                             onSelect(i)
-                        }, Modifier.weight(1f).onFocusChanged {
+                        }, Modifier.weight(1f).then(if (joined) Modifier.fillMaxHeight() else Modifier).onFocusChanged {
                                 if (it.isFocused) {
                                     at = i; hint?.show(segmentHint(options, hints, i, selectedIndex))
                                     if (app.wayfinder.BuildConfig.DEBUG) android.util.Log.d("ThorSeg", "focus $i")
@@ -1077,9 +1159,11 @@ fun GlassSegmentedControl(
                                 // it wins over GlassOption's own canFocus for that one search only)
                                 .focusProperties { if (leavingFrom[0] >= 0 && leavingFrom[0] != i) canFocus = false },
                             caption = captions?.getOrNull(i), tight = tight, focusRequester = optFocus[i], focusable = itemsFocusable,
-                            picture = pictures?.getOrNull(i)?.let { p -> { p(selected) } }, fitSp = fit, captionLines = captionLines)
+                            picture = pictures?.getOrNull(i)?.let { p -> { p(selected) } }, fitSp = fit, captionLines = captionLines,
+                            place = if (joined) RowGroups.Place(first = i == row.first(), last = i == row.last()) else null)
                     }
                 }
+              }
                 // a short last row keeps the cells one width
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }

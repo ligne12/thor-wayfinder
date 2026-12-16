@@ -313,8 +313,8 @@ internal object PadTestRules {
         /** Controller [src] went away ([ButtonEngine.gone]): what the page took of it goes. */
         fun forget(src: Int) { keys.removeAll { it.first == src } }
     }
-    /** Build 18 (C2 addendum, VD-25): "The Thor" inside a sentence ("Testing the Thor"). */
-    fun inSentence(name: String): String = if (name.startsWith("The ")) "the " + name.removePrefix("The ") else name
+    /** Build 18 (C2 addendum, VD-25): the built-in controller inside a sentence ("Testing the built-in controller"). */
+    fun inSentence(name: String): String = if (name == NavPages.title(HubPage.THOR)) "the " + name.lowercase() else name
 
     /** Build 18 (C8, ps-F2): how long Start / Select are held to act — B's leave too. */
     const val HOLD_MS = 1000L
@@ -399,7 +399,7 @@ fun ControllerTestPage(myDisplayId: Int, key: String?, onBack: () -> Unit) {
     val look = if (isPad) ExtPadsCtl.padLook(sel) else ButtonNames.lookOfSrc(0)
     // (dev build 18f2: its number from the one source the list and its page read — ExtPadsCtl.playerNo)
     val name = if (isPad) ExtPadsCtl.byPlayer().firstOrNull { it.key == sel }?.let { p -> p.name + (ExtPadsCtl.playerNo(ctx, p).now.takeIf { it > 0 }?.let { " · player $it" } ?: "") } ?: padNameOf(sel)
-        else ExtPadsCtl.seatPadHere()?.let { "${it.name} (as the Thor's controller)" } ?: "The Thor"   // b18n: while connected
+        else ExtPadsCtl.seatPadHere()?.let { "${it.name} (as the built-in controller)" } ?: NavPages.title(HubPage.THOR)   // b18n: while connected
     // drift: the largest distance from centre over the last 3 s while the stick is "at rest" (< 30 %)
     val histL = remember { ArrayDeque<Pair<Long, Float>>() }
     val histR = remember { ArrayDeque<Pair<Long, Float>>() }
@@ -576,7 +576,7 @@ private fun TestChooser(sel: String) {
     @Suppress("UNUSED_VARIABLE") val v = ExtPadsCtl.version.intValue
     val pads = ExtPadsCtl.byPlayer().filter { !it.away }
     val seated = ExtPadsCtl.seatPadHere()
-    val choices = listOf(PadTest.THOR to (seated?.let { "${it.name} (as the Thor's)" } ?: "The Thor")) +
+    val choices = listOf(PadTest.THOR to (seated?.let { "${it.name} (as built-in)" } ?: NavPages.title(HubPage.THOR))) +
         pads.map { it.key to it.name }
     // 1.5-beta3 step C (V12): each one's mark (its outline, player, battery): two identical controllers tell apart. Step C
     // review: drawn for the selected tile's fill; the Thor's option shows the controller playing as it beside the Thor

@@ -309,7 +309,7 @@ private fun PanelTourCard(tour: PanelTourState, step: PanelTourRules.Step, pages
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(44.dp).background(g.accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(PanelTourWords.icon(step), null, tint = g.accent, modifier = Modifier.size(24.dp))
+                    Icon(PanelTourWords.icon(step), null, tint = g.icon, modifier = Modifier.size(24.dp))
                 }
                 Text(PanelTourWords.title(step), color = g.textPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }

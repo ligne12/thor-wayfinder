@@ -153,7 +153,7 @@ sealed class RemapTarget {
  *  [label]). 1.5-beta3 step G (phase 2, study Q12, mockup 7b): the public names are the button panel's pictures' words
  *  (were Normal / Turbo / Toggle / Long press / Double press); [word] is the name inside a sentence or a tag. */
 enum class Fire(val label: String, val word: String) {
-    NORMAL("One press", "one press"), TURBO("Rapid", "rapid"), TOGGLE("Stays on", "stays on"), LONG("Hold: 2nd", "hold"),
+    NORMAL("One press", "one press"), TURBO("Turbo", "turbo"), TOGGLE("Stays on", "stays on"), LONG("Hold: 2nd", "hold"),
     DOUBLE("Twice: 2nd", "twice");
     val hasAlt get() = this == LONG || this == DOUBLE
 }

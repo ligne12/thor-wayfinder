@@ -30,7 +30,7 @@ import app.wayfinder.ThorButton
  */
 
 /** What the focused control is, for the legend. */
-enum class FocusRole { OPTION, PICK, SLIDER, SWITCH, OPEN, LIST }
+enum class FocusRole { OPTION, PICK, SLIDER, SWITCH, OPEN, LIST, VALUE }
 
 /** The legend's words for [role] on [look]'s controller — button tokens ([Say.keyMenu]), drawn as badges by GlyphText. */
 internal fun legendWords(role: FocusRole, look: PadLook): String {
@@ -42,6 +42,7 @@ internal fun legendWords(role: FocusRole, look: PadLook): String {
         FocusRole.SWITCH -> "$a on / off"
         FocusRole.OPEN -> "$a open"                    // a row that opens a page (GlassListRow's chevron)
         FocusRole.LIST -> "$a open the list"           // a folded choice (GlassChoiceRow)
+        FocusRole.VALUE -> "$a change"                 // a value a press moves on (iiSU fork: [Choice])
     }
 }
 
@@ -50,6 +51,8 @@ internal fun legendWords(role: FocusRole, look: PadLook): String {
 class FocusRoleState internal constructor() {
     var role by mutableStateOf<FocusRole?>(null)
         private set
+    /** iiSU fork: over 0, what has the focus has a help sheet: the legend says its button. */
+    var help by androidx.compose.runtime.mutableIntStateOf(0)
     private var owner: Any? = null
     fun set(who: Any, r: FocusRole) { owner = who; role = r }
     fun clear(who: Any) { if (owner === who) { owner = null; role = null } }

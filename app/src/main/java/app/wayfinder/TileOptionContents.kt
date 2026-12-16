@@ -1,8 +1,8 @@
 package app.wayfinder
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,13 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import app.wayfinder.ui.GlassSlider
+import app.wayfinder.ui.GlassPanel
+import app.wayfinder.ui.GlassSegmentedControl
 import app.wayfinder.ui.GlassSwitchRow
-import app.wayfinder.ui.IisuToggleTile
 import app.wayfinder.ui.LocalGlass
+import app.wayfinder.ui.Radii
+import app.wayfinder.ui.RowSlot
+import app.wayfinder.ui.SliderSetting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -32,13 +32,12 @@ import kotlinx.coroutines.withContext
  *  one per step. */
 @Composable
 private fun OptionSlider(label: String, initial: Float, step: Float = 0.05f, write: (Float) -> Unit) {
-    val g = LocalGlass.current
     var v by remember { mutableFloatStateOf(initial) }
     var moved by remember { mutableStateOf(false) }
     LaunchedEffect(v) { if (moved) { delay(150); write(v) } }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = g.textPrimary, style = MaterialTheme.typography.bodyMedium)
-        GlassSlider(v, Modifier.semantics { contentDescription = label }, step = step) { v = it; moved = true }
+    val slot = remember { RowSlot() }
+    GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card, slot = slot) {
+        SliderSetting(slot, Icons.Rounded.Tune, label, "${Math.round(v * 100)} %", v, step, { v = it; moved = true })
     }
 }
 
@@ -91,15 +90,13 @@ fun ExtraDimOptions(t: PanelTile) {
  *  stereo width. SpeakerTune's values are Compose state: the window follows them. */
 @Composable
 fun SpeakerOptions() {
-    val g = LocalGlass.current
     GlassSwitchRow("Speaker sound fix", SpeakerTune.enabled, { SpeakerTune.setOn(it) })
     GlassSwitchRow("Equalizer", SpeakerTune.enabled && SpeakerTune.eqOn, { if (SpeakerTune.enabled) SpeakerTune.setEq(it) },
         modifier = Modifier.alpha(if (SpeakerTune.enabled) 1f else 0.5f),
         explanation = if (SpeakerTune.enabled) null else "Turn on the speaker sound fix first")
-    Text("Volume boost", color = g.textPrimary, style = MaterialTheme.typography.bodyMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((label, db) in listOf("Off" to 0, "+6 dB" to 6, "+12 dB" to 12))
-            IisuToggleTile(null, label, SpeakerTune.boost == db, Modifier.weight(1f), height = 44.dp) { SpeakerTune.setVolumeBoost(db) }
+    val boosts = listOf(0, 6, 12)
+    SettingCard("Volume boost", "", help = null) {
+        GlassSegmentedControl(listOf("Off", "+6 dB", "+12 dB"), boosts.indexOf(SpeakerTune.boost), Modifier.fillMaxWidth()) { SpeakerTune.setVolumeBoost(boosts[it]) }
     }
     // 1 (no widening) to 3
     OptionSlider("Stereo width", (SpeakerTune.width - 1f) / 2f, step = 0.1f) { SpeakerTune.setStereoWidth(1f + it * 2f) }

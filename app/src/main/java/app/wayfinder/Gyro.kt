@@ -158,7 +158,7 @@ object GyroEngine : SensorEventListener {
     /** The app that has the controller and its gyro settings (the service's 500 ms tick). */
     fun follow(app: String?, settings: GyroSettings?) {
         if (app != pkg) { pkg = app; pausedByUser = false; h.post { latched = false } }
-        if (settings != cfg) { cfg = settings; h.post { reconfigure() } } else h.post { ensureListening() }
+        if (settings != cfg) { cfg = settings; h.post { reconfigure() } } else if (settings != null) h.post { ensureListening() }
     }
 
     fun setScreenOn(on: Boolean) { screenOn = on; h.post { ensureListening() } }

@@ -2,6 +2,8 @@ package app.wayfinder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,10 +84,10 @@ internal fun UseHardware(stats: PanelStats, on: Boolean = true) {
 /** A card that A opens or acts on ([onClick] null: a still card, as in Arrange). [spoken] = what TalkBack reads. 1.5-beta3
  *  (panel rework, SPEC 11.3): [modifier] sizes it (a cell of the new panel: [cellModifier], the whole cell). */
 @Composable
-private fun CardShell(onClick: (() -> Unit)?, spoken: String, modifier: Modifier = Modifier.fillMaxWidth(), content: @Composable () -> Unit) {
+private fun CardShell(onClick: (() -> Unit)?, spoken: String, modifier: Modifier = Modifier.fillMaxWidth(), bare: Boolean = false, content: @Composable () -> Unit) {
     val m = modifier.semantics { contentDescription = app.wayfinder.ui.tr(spoken) }
     if (onClick == null) GlassPanel(m, radius = Radii.Card) { content() }
-    else FocusableGlass(onClick = onClick, modifier = m, radius = Radii.Card, strong = false) { content() }
+    else FocusableGlass(onClick = onClick, modifier = m, radius = if (bare) Radii.Chip else Radii.Card, bare = bare) { content() }
 }
 
 /** 1.5-beta3 (SPEC 4.1): in a cell ([cell] not null) a widget fills it; in the old panel it is as wide as the column. */
@@ -115,10 +117,12 @@ internal fun DetailsCard(open: (() -> Unit)?) {
     val cell = LocalCellSize.current
     val shape = DetailsShapes.of(cell, PanelCards.sizeOf("details"), if (cell == null) CardSize.FULL else PanelPages.detailsLook(), items)
     val shown = shape.items
-    CardShell(open, "Details: " + DetailsText.spoken(if (cell == null) items else shown, r), cellModifier(cell)) {
+    // iiSU fork: one line of readouts is the page's own line, no card round it
+    CardShell(open, "Details: " + DetailsText.spoken(if (cell == null) items else shown, r), cellModifier(cell), bare = shape.kind == DetailsShapes.Kind.LINE) {
         InCell(cell) {
             when (shape.kind) {
-                DetailsShapes.Kind.LINE -> FitLine(shown.map { id -> (DetailsItems.NAMES[id] ?: id).let { n -> n to DetailsText.short(id, r, shown).removePrefix(n) } })
+                DetailsShapes.Kind.LINE -> FitLine(shown.map { id -> (DetailsItems.NAMES[id] ?: id).let { n ->
+                    Triple(n, DetailsText.short(id, r, shown).removePrefix(n), DetailsText.heat(id, r)) } }, tall = cell == null)
                 DetailsShapes.Kind.BIG -> DetailsLarge(shown, r, tight = cell != null)
                 DetailsShapes.Kind.ROWS -> shown.chunked(shape.perRow).let { rows ->
                     ReadoutRows(rows.map { row -> row.map { (DetailsItems.NAMES[it] ?: it) to DetailsText.value(it, r, shown) } },
@@ -172,23 +176,25 @@ private fun DetailsLarge(items: List<String>, r: PanelReadings, tight: Boolean =
     }
 }
 
-/** Small: one line of (name, value) pairs, shrunk together to fit (no smaller than the header's readable floor). */
+/** Small: one line of readouts (name, value, heat), shrunk together to fit (no smaller than the header's readable floor). iiSU fork:
+ *  from the left, and coloured only once warm: a colour says something is up. [tall]: in a card of its own. */
 @Composable
-private fun FitLine(parts: List<Pair<String, String>>) {
+private fun FitLine(parts: List<Triple<String, String, Int?>>, tall: Boolean) {
     val g = LocalGlass.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelLarge
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (tall) 12.dp else 6.dp, vertical = if (tall) 8.dp else 0.dp)) {
         val gap = 12f
         val total = parts.sumOf { with(density) { measurer.measure(app.wayfinder.ui.tr(it.first) + it.second, style).size.width.toDp().value.toDouble() } }.toFloat()
         val fit = if (total <= 0f) 1f else (maxWidth.value - gap * (parts.size - 1).coerceAtLeast(0)) / total
         val scale = fit.coerceIn((0.72f / density.fontScale).coerceAtMost(0.72f), 1f)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            for ((name, value) in parts) {
+        val loose = total + 24 * (parts.size - 1) <= maxWidth.value
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (loose) Arrangement.spacedBy(24.dp) else Arrangement.SpaceBetween) {
+            for ((name, value, heat) in parts) {
                 Text(buildAnnotatedString {
                     withStyle(SpanStyle(color = g.textSecondary)) { append(app.wayfinder.ui.tr(name)) }
-                    withStyle(SpanStyle(color = g.textPrimary, fontWeight = FontWeight.SemiBold)) { append(value) }
+                    withStyle(SpanStyle(color = heatColour(g, heat.takeIf { it != 0 }), fontWeight = FontWeight.SemiBold)) { append(value) }
                 }, style = style.copy(fontSize = style.fontSize * scale), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }
         }

@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,7 +62,9 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -81,6 +83,9 @@ import app.wayfinder.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.CapsuleShape
+import app.wayfinder.ui.fieldSurface
+import app.wayfinder.ui.rowTint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,13 +123,11 @@ import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassActionButton
 import app.wayfinder.ui.GlassListRow
 import app.wayfinder.ui.GlassPanel
-import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.GlassSegmentedControl
 import app.wayfinder.ui.Stepper
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.SectionHeader
 import app.wayfinder.ui.StatusPill
-import app.wayfinder.ui.VSpace
 import app.wayfinder.ui.ButtonKind
 import app.wayfinder.ui.Caption
 import app.wayfinder.ui.ConfirmButton
@@ -148,6 +151,7 @@ import app.wayfinder.ui.helpOn
 import app.wayfinder.ui.RowEnd
 import app.wayfinder.ui.TokenArgb
 import app.wayfinder.ui.selectedFill
+import app.wayfinder.ui.scrollFade
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import app.wayfinder.ui.requestAfterLayout
@@ -170,8 +174,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.wayfinder.ui.fillWell
-import app.wayfinder.ui.glassSurface
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import rikka.shizuku.Shizuku
 
@@ -199,8 +201,8 @@ fun hubBack(page: String): String {
 /** Build 18 (B0, for C6): the scroll of the [SubPage] being shown — a page's in-place layer can scroll the page to the top. */
 val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
 
-/** Build 18 (B12, pF21): the Hub card [page] is under — its chain's page right below Home ("lights" → "more"). */
-private fun hubTop(page: String): String {
+/** Build 18 (B12, pF21): the Hub card [page] is under — its chain's page right below Home ("extpads" → "controller"). */
+internal fun hubTop(page: String): String {
     var p = page
     while (true) { val up = hubParent(p) ?: return p; if (up == HubPage.HOME) return p; p = up }
 }
@@ -249,11 +251,38 @@ fun HubNavHost(myDisplayId: Int, page: String, pad: String? = null, again: Int =
         MoreOptionsState.openNext = false
         NavTarget.expand = null
     }
-    androidx.compose.runtime.key(again) {
+    // iiSU fork: beside the rail where there is room (HubRail.kt)
+    Beside(page, go) { androidx.compose.runtime.key(again) {
         // 1.5-beta3 step H0 (D-11): the "?" sheets on the Hub's pages; Test it (the controller feeds it) and the tour keep the
         // help button for themselves (b3zb: Game controls over a game has them too)
         if (HelpPages.withSheets(page)) HelpSheets(page, go) { HubPageFor(myDisplayId, page, pad, go, back) }
         else HubPageFor(myDisplayId, page, pad, go, back)
+    } }
+}
+
+/** iiSU fork: [content], the page, with the app's rail on its left where the screen has room. A part opened from the rail has an X
+ *  in place of Back: it leaves Wayfinder, as B on the overview. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun Beside(page: String, go: (String) -> Unit, content: @Composable () -> Unit) {
+    if (!HubRailRules.shown(page, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)) { content(); return }
+    val rail = remember { RailFocus() }
+    val act = LocalContext.current as? android.app.Activity
+    val leave = LocalLeave.current ?: { act?.moveTaskToBack(true); Unit }
+    val part = page == HubPage.HOME || hubParent(page) == HubPage.HOME
+    Row(Modifier.fillMaxSize().background(app.wayfinder.ui.menuPage(LocalGlass.current))) {
+        HubRail(page, rail, go)
+        // the D-pad leaves the page by Left alone: at its end Down went to the rail
+        Box(Modifier.weight(1f).fillMaxHeight().focusProperties {
+            exit = { when (it) {
+                androidx.compose.ui.focus.FocusDirection.Left -> rail.of(hubTop(page))
+                androidx.compose.ui.focus.FocusDirection.Up, androidx.compose.ui.focus.FocusDirection.Down, androidx.compose.ui.focus.FocusDirection.Right -> FocusRequester.Cancel
+                else -> FocusRequester.Default
+            } }
+        }.focusGroup()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalRail provides rail.of(hubTop(page)),
+                app.wayfinder.ui.LocalPageClose provides (if (part) leave else null), content = content)
+        }
     }
 }
 
@@ -311,7 +340,6 @@ private fun HubPageFor(myDisplayId: Int, page: String, pad: String?, go: (String
         page == HubPage.LICENSES -> LicensesPage(myDisplayId, back)
         page.startsWith("lights:") -> LightsPage(myDisplayId, page.removePrefix("lights:"), back)
         page == HubPage.SEARCH -> SearchPage(myDisplayId, back, go)
-        page == HubPage.MORE -> MorePage(myDisplayId, back, go)
         page == HubPage.SOUND -> SoundPage(myDisplayId, back)
         page == HubPage.HINTS -> HintsPage(myDisplayId, back)
         page == HubPage.FEATURES -> FeaturesPage(myDisplayId, back, go)
@@ -388,12 +416,14 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
     // Build 18 (B2): the Search button is one of its ids (back from Search: on it) — the first card is named, so the header,
     // composed first, never becomes the entry
     val running = remember { ForegroundAppService.isRunning }
-    val cards = app.wayfinder.ui.rememberEntryFocus(first = if (running) firstFocus else setupFocus,
+    // iiSU fork: beside the rail the controller opens in the rail
+    val rail = LocalRail.current
+    val cards = if (rail != null && running) null else app.wayfinder.ui.rememberEntryFocus(first = if (running) firstFocus else setupFocus,
         returnKey = if (running) lastHubCard else null)
     // 1.5-beta3 dfix (HUB-005): the setup button goes once the service runs ("Turn Wayfinder back on"): the focus it held went
     // with it, no ring anywhere and the next Down on Ko-fi. Pressed, it hands the focus to the first card when it goes
     var setupPressed by remember { mutableStateOf(false) }
-    LaunchedEffect(st.running) { if (SetupHandOff.toCards(st.running, setupPressed)) { setupPressed = false; firstFocus.requestAfterLayout() } }
+    LaunchedEffect(st.running) { if (SetupHandOff.toCards(st.running, setupPressed)) { setupPressed = false; (rail ?: firstFocus).requestAfterLayout() } }
     // build 18 (B5, hF6): Up from the first row of cards goes to Search (it landed on Ko-fi: one A left Wayfinder) — unless
     // something to press sits between them (the setup button, a warning, the setup question): then the D-pad's own way
     val noticesShown = remember { booleanArrayOf(false, false, false) }
@@ -403,11 +433,11 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
     remember { app.wayfinder.ui.ReturnFocus.take() }      // Home has no rows: a row to come back to is not for a later page
     @Suppress("UNUSED_VARIABLE") val v = ControlsStore.version.intValue + AppConfigStore.version.intValue + ExtPadsCtl.version.intValue
 
-    GlassScreen {
+    SettingsFrame({}) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .statusBarsPadding().navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .statusBarsPadding()
+                .padding(SettingsDims.page()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Header: title · status · search. 1.5-beta3 dfix (HUB-023 bottom): the long words only where they fit (the bottom
@@ -415,10 +445,7 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
             val fullWords = HomeHeader.fullWords(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
                 androidx.compose.ui.platform.LocalDensity.current.fontScale)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column {
-                    Text("Wayfinder", color = g.textPrimary, style = MaterialTheme.typography.headlineMedium)
-                    Text("For the AYN Thor", color = g.textTertiary, style = MaterialTheme.typography.bodyMedium)
-                }
+                Text("Wayfinder", color = g.textPrimary, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 6.dp))
                 StatusPill(if (st.ready) "Ready" else if (!st.running && st.offByUser) "Off" else "Setup needed", st.ready)
                 // 1.3.1 — a newer version on GitHub: a small orange-dot pill that opens the release page
                 // (the same pill as "Ready" — shape, padding, dot, text — only it can be pressed)
@@ -438,13 +465,13 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
                 // discreet support link (2026-09-26): small, quiet, opens Ko-fi in the browser. Build 18 (B5, hF6): the
                 // same words, smaller — reached only by Left from Search
                 // iiSU fork (part 6): a round button, as the control center's
-                app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Coffee, "Support me on Ko-fi", { openKofi(ctx, myDisplayId) },
+                if (rail == null) app.wayfinder.ui.IisuRoundButton(Icons.Rounded.Coffee, "Support me on Ko-fi", { openKofi(ctx, myDisplayId) },
                     size = app.wayfinder.ui.BackPillDefaults.HEIGHT,
                     // the row's first button: left stays here (it dropped into the tiles below — QA2); the update pill, when
                     // it shows, is left of it
                     modifier = Modifier.focusProperties { left = if (UpdateCheck.available != null) FocusRequester.Default else FocusRequester.Cancel })
                 // build 18 (B2, hF4): its id is its page's — back from Search, the focus is on it again (lastHubCard)
-                androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalEntryFocus provides cards) {
+                if (rail == null) androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalEntryFocus provides cards) {
                 FocusableGlass(onClick = { SearchState.query = ""; SearchState.returning = false; open(HubPage.SEARCH) }, radius = Radii.Tile,
                     focusRequester = searchFocus, focusId = HubPage.SEARCH) {
                     Row(
@@ -470,13 +497,13 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
                 focusRequester = setupFocus,
             ) { setupPressed = true; Setup.enableService(ctx) }
             // build 18 (B5): each says whether it shows (Up from the cards then stops at it, not at Search)
-            SetupFlagWarning(shown = { noticesShown[0] = it }) { runCatching { firstFocus.requestFocus() } }
-            AynHomeWarning(shown = { noticesShown[1] = it }) { runCatching { firstFocus.requestFocus() } }   // b3za: the card is gone
-            OtherAppsWarning(shown = { noticesShown[2] = it }) { runCatching { firstFocus.requestFocus() } }   // the card is gone: focus moves on
+            SetupFlagWarning(shown = { noticesShown[0] = it }) { runCatching { (rail ?: firstFocus).requestFocus() } }
+            AynHomeWarning(shown = { noticesShown[1] = it }) { runCatching { (rail ?: firstFocus).requestFocus() } }   // b3za: the card is gone
+            OtherAppsWarning(shown = { noticesShown[2] = it }) { runCatching { (rail ?: firstFocus).requestFocus() } }   // the card is gone: focus moves on
             // Option B (2026-09-25): one live status strip instead of the intro line —
             // the tour explains Wayfinder; this says what it's doing right now.
             // 1.4: the setup question takes the status strip's place until it's answered (both rows of cards stay on screen)
-            if (Features.asked) StatusStrip(myDisplayId)
+            if (Features.asked && rail == null) StatusStrip(myDisplayId)
 
             // No quick actions here on purpose: while the Hub is open it IS the top app
             // (Wayfinder never swaps itself), so swap/recents/screenshot would be
@@ -485,32 +512,27 @@ private fun HubHome(myDisplayId: Int, go: (String) -> Unit) {
             // 1.4: after an update (or a skipped tour) — Wayfinder can be made simpler, once
             if (!Features.asked) SetupChoiceCard()
 
-            // Menus — 1.4: six doors, named by what you want to do; a part turned off
-            // (Features) has no door. dev build 16 (WP7): the cards are the page's entry (the first one = Screens)
-            androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalEntryFocus provides cards) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MenuCard(NavPages.title(HubPage.SCREENS), screensSummary(LocalContext.current), Icons.Rounded.Tv, Modifier.weight(1f).then(upToSearch), firstFocus, HubPage.SCREENS) { open(HubPage.SCREENS) }
-                MenuCard(NavPages.title(HubPage.CONTROLLER), controllerSummary(), Icons.Rounded.SportsEsports, Modifier.weight(1f).then(upToSearch), null, HubPage.CONTROLLER) { open(HubPage.CONTROLLER) }
-                MenuCard(NavPages.title(HubPage.APPS), appsSummary(), Icons.Rounded.Apps, Modifier.weight(1f).then(upToSearch), null, HubPage.APPS) { open(HubPage.APPS) }
-                // what it draws, charging and sleep — their own door
-                MenuCard(NavPages.title(HubPage.BATTERY), batterySummary(), Icons.Rounded.BatteryChargingFull, Modifier.weight(1f).then(upToSearch), null, HubPage.BATTERY) { open(HubPage.BATTERY) }
+            // iiSU fork: the parts are the rail's; without it, one list of them — a row says what its part is set to
+            if (rail == null) androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalEntryFocus provides cards) {
+                app.wayfinder.ui.RowsColumn(Modifier.fillMaxWidth()) {
+                    hubDoors().forEachIndexed { i, d ->
+                        GlassListRow(d.name, if (i == 0) Modifier.focusRequester(firstFocus).then(upToSearch) else Modifier, value = d.says(ctx), icon = d.icon,
+                            id = d.page, end = RowEnd.CHEVRON) { open(d.page) }
+                    }
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // dev build 17 (WP11): always there — off, it says so (its page turns the AYN button back to the panel)
-                MenuCard(NavPages.title(HubPage.PANEL), panelSummary(ctx), Icons.Rounded.Dashboard, Modifier.weight(1f), null, HubPage.PANEL) { open(HubPage.PANEL) }
-                MenuCard(NavPages.title(HubPage.KEYBOARD), keyboardSummary(LocalContext.current), Icons.Rounded.Keyboard, Modifier.weight(1f), null, HubPage.KEYBOARD) { open(HubPage.KEYBOARD) }
-                // build 18 (review): turned off on purpose, it says so (the status above reads "Off")
-                MenuCard(NavPages.title(HubPage.MORE), if (!st.ready) (if (!st.running && st.offByUser) "Help: Wayfinder is off" else "Help: something needs setup")
-                    else moreSummary(), Icons.Rounded.MoreHoriz,
-                    Modifier.weight(1f), null, HubPage.MORE) { open(HubPage.MORE) }
-            }
+            else app.wayfinder.ui.RowsColumn(Modifier.fillMaxWidth()) {
+                if (Features.asked) { SectionHeader("Status"); StatusStrip(myDisplayId, open) }
+                SectionHeader("About")
+                GlassListRow("Take the tour", value = "2 min", icon = Icons.Rounded.Explore, end = RowEnd.CHEVRON) { go(HubPage.TOUR) }
+                GlassListRow("Support Wayfinder", value = "ko-fi.com/thorwayfinder", icon = Icons.Rounded.Coffee, end = RowEnd.EXTERNAL) { openKofi(ctx, myDisplayId) }
             }
         }
     }
 }
 
 /** The Hub card last opened (its page), so going back puts the focus on it again. */
-private var lastHubCard: String? = null
+internal var lastHubCard: String? = null
 
 const val KOFI_URL = "https://ko-fi.com/thorwayfinder"
 
@@ -527,34 +549,16 @@ fun openKofi(ctx: android.content.Context, displayId: Int) {
         Overlays.pill("No browser to open ko-fi.com/thorwayfinder", CueOrigin.Window(displayId))
 }
 
-@Composable
-private fun MenuCard(title: String, summary: String, icon: ImageVector, modifier: Modifier, focus: FocusRequester? = null,
-                     id: String, onClick: () -> Unit) {
-    val g = LocalGlass.current
-    // 126 dp: both rows fit the top screen with the status strip, no scrolling (Option B). dev build 16 (WP7): [id] = its
-    // page (Back from it comes back here)
-    FocusableGlass(onClick = onClick, modifier = modifier.height(126.dp), radius = Radii.Large, focusRequester = focus, focusId = id) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Icon(icon, null, tint = g.textPrimary, modifier = Modifier.size(30.dp))
-            Column {
-                Text(title, color = g.textPrimary, style = MaterialTheme.typography.titleLarge)
-                // build 18 (B5, D10 / hF19): two lines (one cut "Brightness · bottom screen · co…")
-                Text(summary, color = g.textTertiary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 // Live one-line summaries for the menu cards.
 // b3zc W04: one screen or docked, no "bottom screen" ([ScreenWords.screensSummary])
-private fun screensSummary(ctx: android.content.Context): String =
+internal fun screensSummary(ctx: android.content.Context): String =
     ScreenWords.screensSummary(Screens.forUi(ctx).let { ScreenWords.greyed(it.layout, panel = it.panelBottom != null) })
 
-private fun batterySummary(): String = "What it draws · charging · sleep"
+internal fun batterySummary(): String = "What it draws · charging · sleep"
 
 // dev build 17 (WP11): the page is the list of controllers (where the controller is and how it moves: the status strip).
 // Build 18 (B22, FTU-15): the combos first, always — the page's main door ("12 combos · 2 controllers")
-private fun controllerSummary(): String {
+internal fun controllerSummary(): String {
     val n = ControlsStore.active().size
     val pads = ExtPadsCtl.byPlayer().size
     val combos = if (n == 1) "1 combo" else "$n combos"
@@ -562,9 +566,10 @@ private fun controllerSummary(): String {
 }
 
 /** Option B's live strip: where the controller is, the input layer, the apps on the screens,
- *  brightness. Information only (not focusable) — each part has its page among the tiles. */
+ *  brightness. Information only (not focusable) — each part has its page among the tiles. iiSU fork: with [open], rows of a
+ *  page (the overview beside the rail): each opens the part it speaks of. */
 @Composable
-private fun StatusStrip(myDisplayId: Int) {
+private fun StatusStrip(myDisplayId: Int, open: ((String) -> Unit)? = null) {
     val g = LocalGlass.current
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
@@ -631,15 +636,23 @@ private fun StatusStrip(myDisplayId: Int) {
         else ForegroundAppService.displayApps[d]?.let { appLabel(ctx, it) } ?: "Home screen"
     } + when (mode) { 1 -> " · top only"; 2 -> " · bottom only"; else -> "" }
     // iiSU fork (part 6): no card — labels and values, as the control center's readouts; the cells' text lines up with the tiles'
-    run {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            // build 18 (B5): the controller's longer words ("stays where you send it") get the room Brightness gave up
+    if (open != null) {
+        GlassListRow("Controller", value = ScreenWords.stripController(Screens.forUi(ctx).layout, where, how), icon = Icons.Rounded.SportsEsports, id = "now:controller", end = RowEnd.CHEVRON) { open(HubPage.CONTROLLER) }
+        if (layerProblem != null) GlassListRow("Game controls", value = layerProblem, icon = Icons.Rounded.Tune, id = "now:layer", end = RowEnd.CHEVRON) { open(HubPage.HELP) }
+        GlassListRow("Apps", value = apps, icon = Icons.Rounded.ViewAgenda, id = "now:apps", end = RowEnd.CHEVRON) { open(HubPage.SCREENS) }
+        GlassListRow("Brightness", value = bright ?: "…", icon = Icons.Rounded.LightMode, id = "now:brightness", end = RowEnd.CHEVRON) { open(HubPage.SCREENS) }
+        GlassListRow("Battery", value = battery, icon = Icons.Rounded.BatteryChargingFull, id = "now:battery", end = RowEnd.CHEVRON) { open(HubPage.BATTERY) }
+    } else Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // two by two: on the bottom screen four in a line cut every value short
+        Row(Modifier.fillMaxWidth()) {
             // b3zc W04: one screen "One screen", docked "TV" (no screen to send it to, no mode that acts)
-            StripCell("Controller", ScreenWords.stripController(Screens.forUi(ctx).layout, where, how), Modifier.weight(1.25f))
-            if (layerProblem != null) StripCell("Game controls", layerProblem, Modifier.weight(0.9f), dot = g.warn)
-            else StripCell("Battery", battery, Modifier.weight(0.8f))
+            StripCell("Controller", ScreenWords.stripController(Screens.forUi(ctx).layout, where, how), Modifier.weight(1f))
+            if (layerProblem != null) StripCell("Game controls", layerProblem, Modifier.weight(1f), dot = g.warn)
+            else StripCell("Battery", battery, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth()) {
             StripCell("On the screens", apps, Modifier.weight(1f))
-            StripCell("Brightness", bright ?: "…", Modifier.weight(0.75f))
+            StripCell("Brightness", bright ?: "…", Modifier.weight(1f))
         }
     }
 }
@@ -660,20 +673,14 @@ private fun StripCell(label: String, value: String, modifier: Modifier, dot: and
  *  (DisplayBlanker's touch listener; the idle backstop skips its wake then, FAS). */
 internal fun wakeWords(): String = if (AppSettings.wakeDoubleTap) "tap it twice" else "touch it"
 
-private fun appsSummary(): String = AppConfigStore.configured().size.let { if (it == 0) "Each game's screen, controls, performance" else "$it games and apps set up" }
+internal fun appsSummary(): String = AppConfigStore.configured().size.let { if (it == 0) "Each game's screen, controls, performance" else "$it games and apps set up" }
 
-private fun panelSummary(ctx: android.content.Context): String =
+internal fun panelSummary(ctx: android.content.Context): String =
     if (AppSettings.aynButtonOurs) "AYN button · ${PanelShortcuts.chosen(ctx).size} shortcuts" else "Off: AYN's drawer"
 
 /** More's Appearance row. Build 18 (B11, MORE-06): "Your own colours" while they're on (it named a theme that did nothing),
  *  "Black" alone (no glass backdrop there); (hF21) "what's behind", the backdrop's own words. */
-private fun appearanceSummary(): String = "Follows iiSU"
-
-/** Build 18 (B11, MORE-10): the Hub's More card — More's rows by their registry titles, lower case after the first
- *  ("Sound · stick lights · appearance · features · help"); a part turned off has no word (no Stick lights: hints instead). */
-private fun moreSummary(): String = listOfNotNull(HubPage.SOUND, HubPage.LIGHTS.takeIf { Features.lights }, HubPage.APPEARANCE,
-    HubPage.HINTS.takeUnless { Features.lights }, HubPage.FEATURES, HubPage.HELP)
-    .joinToString(" · ") { NavPages.title(it).substringBefore(" & ").lowercase() }.replaceFirstChar { it.uppercase() }
+internal fun appearanceSummary(): String = "Follows iiSU"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-page scaffold: back pill + title, scrollable glass content.
@@ -683,6 +690,8 @@ private fun moreSummary(): String = listOfNotNull(HubPage.SOUND, HubPage.LIGHTS.
 fun SubPage(
     myDisplayId: Int, title: String, subtitle: String?, onBack: () -> Unit,
     entry: Boolean = true,   // false when the page focuses something else itself (search field)
+    /** iiSU fork: round buttons at the right of the page's name, before its X ([ToolsHeader]); [x]: what X does on its rows. */
+    tools: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null, x: String = "Options",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // dev build 16 (WP7): the pill is B's path (the innermost open thing first); the page opens on its first content, or
@@ -696,7 +705,8 @@ fun SubPage(
     // to its nearer edge the way it was going (down: gone, up: whole), and a page only a little taller than the screen gets
     // the room at its end to scroll it away. [headerEnd]: the header's bottom in the page; [room]: that room (px)
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val topPad = with(density) { PAGE_TOP.roundToPx() }
+    val top = if (tools != null) SettingsDims.TOOLS_TOP else SettingsDims.TOP
+    val topPad = with(density) { top.roundToPx() }
     var headerEnd by remember { mutableIntStateOf(0) }
     var room by remember { mutableIntStateOf(0) }
     LaunchedEffect(pageScroll.maxValue, headerEnd) {
@@ -736,10 +746,10 @@ fun SubPage(
         { down -> inView.scrolledAway(); scrollScope.launch { pageScroll.animateScrollBy(if (down) 360f else -360f) } }
     }
     // b18r3 (P2-4): the page's focus view — its whole content reports (the header's Back pill too)
-    GlassScreen { androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalFocusInView provides inView) {
+    SettingsFrame(back, x, bareX = tools == null) { androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalFocusInView provides inView) {
         Column(
             Modifier.fillMaxSize()
-                .statusBarsPadding().navigationBarsPadding()
+                .statusBarsPadding()
                 .imePadding()   // shrink above the keyboard so results stay visible
                 // nothing left to focus below (above): the page scrolls — text after the last button stays readable (QA2)
                 .onKeyEvent { e ->
@@ -752,25 +762,29 @@ fun SubPage(
                 }
                 // b18r3 (P2-4): the viewport (the snap reads the focused element in it)
                 .onPlaced { viewport[0] = it }
+                .scrollFade(top = pageScroll.canScrollBackward, bottom = pageScroll.canScrollForward, size = 24.dp)   // iiSU fork: as the lists
                 .verticalScroll(pageScroll)
                 // b18r3 (P2-4): the content changed size — a card's "?" line opening as the focus came, the room under the last
                 // row arriving a frame later — and the focused control asks to be in view again: its first request was met
                 // before (or cut short at the scroll's end then), and the control ended under the edge. One in view: nothing moves
                 .onSizeChanged { if (!app.wayfinder.ui.InputMode.lastWasTouch) inView.reflowed() }
-                .padding(start = 20.dp, end = 20.dp, top = PAGE_TOP, bottom = 14.dp),
+                .padding(SettingsDims.page(top = top)),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // dev build 17 (WP8): the shared page header (Back with the hand's Back button)
-            PageHeader(title, back, Modifier.onSizeChanged { headerEnd = topPad + it.height }, subtitle = subtitle)
-            VSpace(2)
+            // iiSU fork: a part of the app has no header (its rows begin the page); a page in it has its name
+            if (tools != null) ToolsHeader(title, back, Modifier.onSizeChanged { headerEnd = topPad + it.height }, tools)
+            else if (app.wayfinder.ui.LocalPageClose.current == null) PageHeader(title, back, Modifier.onSizeChanged { headerEnd = topPad + it.height }, subtitle = subtitle)
             // left / right stay in the settings (QA2: at a card's left edge, left jumped to Back and scrolled to the top)
+            val rail = LocalRail.current
             @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-            Column(Modifier.fillMaxWidth()
+            app.wayfinder.ui.RowsColumn(Modifier.fillMaxWidth()
                 .focusProperties {
-                    exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Right)
-                        FocusRequester.Cancel else FocusRequester.Default }
+                    // iiSU fork: beside the rail, Left goes to it
+                    exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left) rail ?: FocusRequester.Cancel
+                        else if (d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
                 }
-                .focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                .focusGroup()) {
                 // the header (Back) is outside: never the entry. Build 18 (B0): the page's scroll, for a layer drawn in place
                 androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides pageScroll,
                     app.wayfinder.ui.LocalPageEdgeScroll provides edgeScroll) {
@@ -813,10 +827,6 @@ internal fun headerSnapTo(v: Int, way: Int, other: Int, focusTop: Float?, focusB
 
 /** b18r3: rounding room (px) when [headerSnapTo] compares a target with now — a bring stops on whole pixels. */
 private const val SNAP_SLACK_PX = 1.5f
-
-/** Build 18 (A11, done in B): a page's top padding — Combos' and Games' 16 dp, so the Back pill sits at one height on every
- *  page (SubPage had 14). */
-private val PAGE_TOP = 16.dp
 
 /** 1.4 (plan §10.2): the less-used settings of a page, behind one row. Open when search brought you here. */
 object MoreOptionsState { @Volatile var openNext = false }
@@ -920,7 +930,7 @@ fun navTarget(card: NavCard, page: String? = null, again: Boolean = false): Stri
     if (again || app.wayfinder.ui.ReturnFocus.shown != to) {
         NavTarget.expand = card.id.takeIf { card.inMore }
         // b3za: a Game controls card has no row of its own on the page: the return opens it on Game controls' drawing
-        app.wayfinder.ui.ReturnFocus.pending = if (GamePageRules.controlsLink(card.id, page) != null) GamePageRules.CONTROLS_LANDING else card.id
+        app.wayfinder.ui.ReturnFocus.pending = if (GamePageRules.controlsLink(card.id, page) != null && card.id !in GamePageRules.SETTINGS_ROWS) GamePageRules.CONTROLS_LANDING else card.id
     }
     if (BuildConfig.DEBUG) android.util.Log.d("ThorNav", "goTo ${card.id}")     // device test S14
     return to
@@ -1123,6 +1133,7 @@ internal fun SettingCard(
     val view = androidx.compose.ui.platform.LocalView.current
     val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val marginPx = with(density) { app.wayfinder.ui.FOCUS_VIEW_MARGIN.toPx() }
+    val footPx = with(density) { app.wayfinder.ui.LocalFocusFoot.current.toPx() }
     val page = app.wayfinder.ui.LocalFocusInView.current      // b18r3 (P2-4): the page's snap waits for these asks too
     androidx.compose.runtime.LaunchedEffect(hasFocus) {
         // 1.5-beta3 step H0: the focus coming back from its help sheet brings nothing into view (the page stays)
@@ -1134,7 +1145,7 @@ internal fun SettingCard(
                 if (h == asked) break                                           // settled since the last ask
                 asked = h
                 if (size[0] > 0 && h < screenPx * 0.75f) launch {
-                    runCatching { bring.bringIntoView(cardViewRect(size[0].toFloat(), h.toFloat(), topPx, focusedIn(view, placed[0]), marginPx)) }
+                    runCatching { bring.bringIntoView(cardViewRect(size[0].toFloat(), h.toFloat(), topPx, focusedIn(view, placed[0]), marginPx).let { it.copy(bottom = it.bottom + footPx) }) }
                 }.also { page?.track(it) }
             }
         }
@@ -1161,10 +1172,11 @@ internal fun SettingCard(
             confirmOff = confirmOff, enabled = !dim, trailing = { mark() })
         return
     }
+    val slot = remember { app.wayfinder.ui.RowSlot() }      // iiSU fork: joined to the rows around it
     // A switch AND settings below (frame rate, the bottom screen's timer…): the top row is ONE target, like a plain
     // switch card — A toggles. (QA2: only the small Switch could take focus and the D-pad jumped past the card.)
     if (checked != null) {
-        GlassPanel(cardMod.onFocusChanged { hasFocus = it.hasFocus }.then(helpMod), radius = Radii.Card) {
+        GlassPanel(cardMod.onFocusChanged { hasFocus = it.hasFocus }.then(helpMod), radius = Radii.Card, slot = slot) {
             Column(Modifier.fillMaxWidth().padding(6.dp)) {
                 GlassSwitchRow(title, checked, onChecked, explanation = line, inset = true, focusId = focusId,
                     confirmOff = confirmOff, enabled = !dim, trailing = { mark() })
@@ -1174,17 +1186,26 @@ internal fun SettingCard(
         return
     }
     // dev build 17 (WP9): a card with an id is one group — a link's focus enters its first control (its current choice)
+    // iiSU fork: iiSU's row: its picture, its name and its line, a lone choice's value at its end ([app.wayfinder.ui.SettingRow])
+    val row = remember { app.wayfinder.ui.ChoiceRow() }
+    val picture = app.wayfinder.ui.RowIcons.of(title)
     GlassPanel(cardMod.onFocusChanged { hasFocus = it.hasFocus }.then(helpMod)
-        .then(if (focusId != null) Modifier.focusId(focusId).focusGroup() else Modifier), radius = Radii.Card) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    app.wayfinder.ui.GlyphText(title, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
-                    if (line.isNotBlank()) Caption(line)       // build 18 (A0.4 / B9): a blank explanation takes no line
+        .then(if (focusId != null) Modifier.focusId(focusId).focusGroup() else Modifier), radius = Radii.Card, slot = slot) {
+        app.wayfinder.ui.SettingRow(row, Modifier.fillMaxWidth()
+            .rowTint(g, slot, Radii.Card) { row.alone && hasFocus && !app.wayfinder.ui.InputMode.lastWasTouch }
+            .then(if (row.alone) Modifier.pointerInput(Unit) { detectTapGestures { row.act?.invoke() } } else Modifier)
+            .heightIn(min = app.wayfinder.ui.SETTING_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = if (row.alone || body == null) 8.dp else 12.dp),
+            head = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (picture != null) Icon(picture, null, tint = g.icon, modifier = Modifier.padding(end = 12.dp).size(22.dp))
+                    Column(Modifier.weight(1f, fill = false)) {
+                        app.wayfinder.ui.GlyphText(title, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                        if (line.isNotBlank()) Caption(line)       // build 18 (A0.4 / B9): a blank explanation takes no line
+                    }
+                    mark()
                 }
-                mark()
-            }
-            if (body != null) CardBody(hint, body)
+            }) {
+            if (body != null) androidx.compose.runtime.CompositionLocalProvider(app.wayfinder.ui.LocalChoiceRow provides row) { CardBody(hint, body) }
         }
     }
 }
@@ -1215,10 +1236,9 @@ private fun ScreensPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Un
         // 1.5-beta3 dfix (SCR-020): the line is the card's, whole: split at its first sentence, the combos' sentence went to the
         // "?" sheet only and the card never said them
         // b3zd (Y streamline): one screen, no word of two screens (W17: its "Both" slider is gone)
-        SettingCard(NavCards.BRIGHTNESS, short = if (Screens.forUi(LocalContext.current).layout == ScreenLayout.ONE) BrightnessLine.oneScreen(brighter, dimmer)
-            else BrightnessLine.of(brighter, dimmer), more = null) {
-            BrightnessSliders()
-        }
+        SectionHeader("Brightness")
+        LevelRows(brightnessLevels(), NavCards.BRIGHTNESS, if (Screens.forUi(LocalContext.current).layout == ScreenLayout.ONE) BrightnessLine.oneScreen(brighter, dimmer)
+            else BrightnessLine.of(brighter, dimmer))
         SectionHeader("Bottom screen")
         // build 18 (B7, D24 / V09): the choices say what they do ("Off with 3 fingers: Off" read twice)
         SettingCard(
@@ -1247,7 +1267,7 @@ private fun ScreensPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Un
             else "Never: it stays on until you turn it off",
         ) {
             GlassSegmentedControl(IdleChoice.LABELS, IdleChoice.index(AppSettings.idleBlankEnabled, AppSettings.idleBlankSeconds),
-                Modifier.fillMaxWidth().greyedOut(off), label = "When unused", itemsFocusable = !off) { i ->
+                Modifier.fillMaxWidth().greyedOut(off), itemsFocusable = !off) { i ->
                 if (off) return@GlassSegmentedControl
                 val (on, seconds) = IdleChoice.pick(i)
                 seconds?.let { AppSettings.setIdleSeconds(it) }      // Never keeps the time for later
@@ -1271,7 +1291,7 @@ private fun ScreensPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Un
         }
         // dev build 17 (WP11): app pairs and the restart restore are screen switching — here, whatever the quick panel or
         // Features (with "Just switching screens" the quick panel is off: they were behind it)
-        SectionHeader("Apps on the screens")
+        SectionHeader("Apps")
         // build 18 (B11, D21): a chevron — it opens a page
         GlassListRow(NavCards.PAIRS.title, value = "${Layouts.pairs.size} saved · two apps, one press", icon = Icons.Rounded.ViewAgenda,
             id = NavCards.PAIRS.id, end = RowEnd.CHEVRON) { go(HubPage.PAIRS) }
@@ -1656,7 +1676,7 @@ private fun AppearancePage(myDisplayId: Int, onBack: () -> Unit) {
         AnimateCard()
         // 1.5-beta2 (help inventory 8.1): the combos sheet only shows while its switch is on (MainActivity.showCompanion).
         // 1.5-beta3 (M1): replaced by Screens › Where Wayfinder opens — kept for Simplify.M1 = false
-        if (!Simplify.M1) SettingCard(NavCards.HUB_SCREEN, "Where Wayfinder opens. " +
+        if (!Simplify.M1) SettingCard(NavCards.HUB_SCREEN, "Open Wayfinder on. " +
             (if (AppSettings.controlsSheet) "On the top screen, “Your combos” fills the bottom; on the bottom, the top stays free for your game."
              else "On the top screen, the bottom keeps what it shows; on the bottom, the top stays free for your game."), help = null) {
             GlassSegmentedControl(listOf("Top screen", "Bottom screen"), if (AppSettings.hubOnTop) 0 else 1, Modifier.fillMaxWidth()) { i ->
@@ -1939,7 +1959,7 @@ private fun ColumnScope.Troubleshooting(go: (String) -> Unit, fixBottom: FocusRe
         Fix("One screen or a TV",
             "With one screen, or docked with no bottom screen lit, Wayfinder uses only the screen you see. Moving apps, sending the controller, app pairs, " +
                 "Keyboard & mouse and the bottom screen's actions say why they can't act, and the quick panel dims them. Unplug the TV and they come back as you set them. " +
-                "Where Wayfinder opens: ${Say.path(NavCards.WHERE_OPENS)}.", NavCards.WHERE_OPENS),
+                "Open Wayfinder on: ${Say.path(NavCards.WHERE_OPENS)}.", NavCards.WHERE_OPENS),
         Fix("On a TV / monitor, the connected controller should be the Thor's",
             "${Say.path(NavCards.TV)} (on by default). It plays as the Thor's controller (same name, player 1) until you unplug the screen. A controller without a Home button: hold Select + Start for Wayfinder's combos.", NavCards.TV),
         // device pass (GC5's note): a game inside an emulator has Game controls of its own — the Games subtitle said it until GC5
@@ -2049,10 +2069,10 @@ private fun StatusRow(label: String, value: String, ok: Boolean?, icon: ImageVec
                       help: String? = null, onClick: () -> Unit) {
     val g = LocalGlass.current
     val helped = helpOn(help)   // 1.5-beta3 step H0: a ROW of HelpText — its "?" and the help button
-    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxWidth().helpKey(help, label, value), radius = Radii.Row, focusId = id) { focused ->
+    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxWidth().helpKey(help, label, value), radius = Radii.Row, focusId = id, slot = remember { app.wayfinder.ui.RowSlot() }) { focused ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, tint = g.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp))
             Text(label, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(value, color = when (ok) { true -> g.positive; false -> g.warn; null -> g.textSecondary },
                 style = MaterialTheme.typography.bodyMedium)
@@ -2095,7 +2115,9 @@ private fun HelpPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Unit)
         }
         // (FTU-18): the tour's setup checks, in its words (the Battery optimisation row was one of them)
         // 1.5-beta3 dfix (HUB-108): a Column — in a Box "All set: nothing to do here." was drawn over the first check row
-        Column(Modifier.fillMaxWidth().helpScope("help:setup"), verticalArrangement = Arrangement.spacedBy(INSET_GAP)) { SetupChecks(firstProblem = problem) }
+        GlassPanel(Modifier.fillMaxWidth().helpScope("help:setup"), radius = Radii.Card) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(INSET_GAP)) { SetupChecks(firstProblem = problem) }
+        }
         StatusRow(NavCards.HELP_ACCESS.title, if (st.backend) "working ✓" else "not reachable: press to check again", st.backend,
             Icons.Rounded.Memory, id = NavCards.HELP_ACCESS.id, help = NavCards.HELP_ACCESS.id) { Thread { PServiceBridge.isAvailable() }.apply { isDaemon = true }.start() }
         if (!st.backend) Caption("If it stays unreachable: turn off “Force SELinux” in the Thor's settings, then restart the Thor.")
@@ -2138,14 +2160,14 @@ private fun HelpPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Unit)
         }
         // 1.4: other apps that do what a part of Wayfinder does. Build 18 (B20, MORE-D25): a way to their page (chevron), not an "i"
         if (others.isNotEmpty()) {
-            SectionHeader("Other apps on this Thor", help = "help:others")
+            SectionHeader("Other apps", help = "help:others")
             for (o in others) GlassListRow(o.name + if (o.handled) ": handled" else ": can conflict",
                 Modifier.helpScope("help:others").then(toFix(last = o == others.last())), icon = Icons.Rounded.Apps, id = "other:${o.pkg}", end = RowEnd.CHEVRON) { go(o.page) }.also {
                 Text(o.text, color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
             }
         }
-        SectionHeader("If something's wrong")
+        SectionHeader("Troubleshooting")
         Troubleshooting(go, fixBottom = fixBottom.takeIf { link }, aboveFix = aboveFix)
         BackupSection(myDisplayId)
         // ── About: the tour, the combos, updates, support, the licenses, the version
@@ -2211,34 +2233,12 @@ private fun HelpPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Unit)
 // 1.4: More, Sound, Hints & pop-ups, Features, Battery, the setup choice.
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Composable
-private fun MorePage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Unit) =
-    SubPage(myDisplayId, NavPages.title(HubPage.MORE), "Everything else, one press away", onBack) {
-        // build 18: each row named as its page (B11, MORE-10 — "Features", its value lower case), its id the page's (B12, pF21:
-        // Back from a page opened elsewhere — a quick panel tile — lands on its row), a chevron (B11, D21: each opens a page)
-        GlassListRow(NavPages.title(HubPage.SOUND), value = soundSummary(), icon = Icons.Rounded.VolumeUp, id = HubPage.SOUND,
-            end = RowEnd.CHEVRON) { go(HubPage.SOUND) }
-        if (CardVisibility.pageShown(HubPage.LIGHTS)) GlassListRow(NavPages.title(HubPage.LIGHTS), value = lightsSummary(), icon = Icons.Rounded.Lightbulb,
-            id = HubPage.LIGHTS, end = RowEnd.CHEVRON) { go(HubPage.LIGHTS) }
-        GlassListRow(NavPages.title(HubPage.APPEARANCE), value = appearanceSummary(), icon = Icons.Rounded.Palette, id = HubPage.APPEARANCE,
-            end = RowEnd.CHEVRON) { go(HubPage.APPEARANCE) }
-        GlassListRow(NavPages.title(HubPage.HINTS), value = hintsSummary(), icon = Icons.Rounded.ChatBubbleOutline, id = HubPage.HINTS,
-            end = RowEnd.CHEVRON) { go(HubPage.HINTS) }
-        GlassListRow(NavPages.title(HubPage.FEATURES), value = "make Wayfinder simpler · ${featuresSummary()}", icon = Icons.Rounded.ToggleOn,
-            id = HubPage.FEATURES, end = RowEnd.CHEVRON) { go(HubPage.FEATURES) }
-        // 1.5-beta3 step K (F28): the language of Wayfinder's words; its value says what ships (English alone
-        // until a translation arrives)
-        GlassListRow(NavPages.title(HubPage.LANGUAGE), value = languageSummary(LocalContext.current), icon = Icons.Rounded.Translate,
-            id = HubPage.LANGUAGE, end = RowEnd.CHEVRON) { go(HubPage.LANGUAGE) }
-        // build 18 (review): turned off on purpose — Help's "Accessibility service" row turns it back on. (B20, FTU-22): what Help
-        // holds now
-        GlassListRow(NavPages.title(HubPage.HELP), value = if (ForegroundAppService.isRunning) (if (Simplify.C2) "tour · troubleshooting · backup" else "tour · combos · troubleshooting · backup")
-            else if (Setup.offByUser(LocalContext.current)) "Wayfinder is off: turn it back on" else "something needs setup",
-            icon = Icons.AutoMirrored.Rounded.HelpOutline, id = HubPage.HELP, end = RowEnd.CHEVRON) { go(HubPage.HELP) }
-    }
+/** iiSU fork: the Help part's row: turned off on purpose, its "Accessibility service" row turns Wayfinder back on. */
+internal fun helpSummary(ctx: android.content.Context): String = if (ForegroundAppService.isRunning) "tour · troubleshooting · backup"
+    else if (Setup.offByUser(ctx)) "Wayfinder is off: turn it back on" else "something needs setup"
 
 /** 1.5-beta3 step K (F28): More's Language row: what ships ("English only for now"), else the language picked by its own name. */
-private fun languageSummary(ctx: android.content.Context): String {
+internal fun languageSummary(ctx: android.content.Context): String {
     app.wayfinder.ui.LangState.gen.intValue
     if (AppLanguage.shipped.isEmpty()) return "English only for now"
     return AppLanguage.languages(ctx).firstOrNull { it.tag == AppLanguage.current }?.name ?: L10n.ENGLISH_NAME
@@ -2259,16 +2259,14 @@ private fun LanguagePage(myDisplayId: Int, onBack: () -> Unit) {
     SubPage(myDisplayId, NavPages.title(HubPage.LANGUAGE), "The language of Wayfinder's own words", onBack) {
         SettingCard(NavCards.LANGUAGE, if (langs.size == 1) "Only English for now. More languages come as people translate Wayfinder."
             else "Each language in its own name. A partial one shows English where its words are missing.") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (l in langs) app.wayfinder.ui.GlassOption(l.name, l.tag == current, { AppLanguage.pick(ctx, l.tag) }, Modifier.fillMaxWidth(),
-                    caption = if (l.partial) "Partial" else null, align = Alignment.Start, focusId = "language:" + l.tag)
-            }
+            GlassSegmentedControl(langs.map { it.name }, langs.indexOfFirst { it.tag == current }, Modifier.fillMaxWidth(),
+                hints = langs.map { if (it.partial) "Partial" else "" }) { AppLanguage.pick(ctx, langs[it].tag) }
         }
         app.wayfinder.ui.Caption("Android's Settings, under Apps, Wayfinder, Language, sets it too.")
     }
 }
 
-private fun soundSummary(): String = listOfNotNull(
+internal fun soundSummary(): String = listOfNotNull(
     if (SpeakerTune.enabled) "speaker fix" else null,
     if (SpeakerTune.boost > 0) "+${SpeakerTune.boost} dB" else null,
     if (LinkedVolume.enabled) "linked volume" else null,
@@ -2276,20 +2274,18 @@ private fun soundSummary(): String = listOfNotNull(
 ).joinToString(" · ").ifEmpty { "volume, boost, speaker fix" }
 
 // 1.5-beta3: the combos sheet's switch is Screens' Where Wayfinder opens with Simplify.M1; Pop-ups after a combo (D#140)
-private fun hintsSummary(): String = listOfNotNull(
+internal fun hintsSummary(): String = listOfNotNull(
     AppSettings.controlsSheet.takeUnless { Simplify.M1 }, AppSettings.chordHint != 2, AppSettings.recentsHint != 2,
     AppSettings.comboPills).let { all -> all.count { it }.let { n -> if (n == 0) "all off" else "$n of ${all.size} on" } }
 
-private fun featuresSummary(): String = listOf(Features.moreCombos, AppSettings.aynButtonOurs, Features.gameControls,
+internal fun featuresSummary(): String = listOf(Features.moreCombos, AppSettings.aynButtonOurs, Features.gameControls,
     Features.deck, Features.lights).count { !it }.let { if (it == 0) "everything on" else "$it turned off" }
 
 @Composable
 private fun SoundPage(myDisplayId: Int, onBack: () -> Unit) =
     SubPage(myDisplayId, NavPages.title(HubPage.SOUND), "Each screen's volume, the speaker fix and a headphones EQ", onBack) {
         // build 18 (B3): the registry's cards (Search opens the page on them)
-        SettingCard(NavCards.VOLUME, "“Both screens” keeps the difference between them. Top and Bottom set how loud each screen is compared with the other.") {
-            VolumeSliders()
-        }
+        LevelRows(volumeLevels(), NavCards.VOLUME, "“Both screens” keeps the difference between them. Top and Bottom set how loud each screen is compared with the other.")
         SpeakerFixCard()
         HeadphoneEqCard()
         // 1.4 (§10.2): the rest behind one row
@@ -2565,7 +2561,7 @@ private fun PresetCard(label: String, icon: ImageVector, subtitle: String, selec
         Box(Modifier.fillMaxWidth().then(if (selected) Modifier.selectedFill(g, shape) else Modifier)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(icon, null, tint = if (selected) g.onAccent else g.accent, modifier = Modifier.size(26.dp))
+                Icon(icon, null, tint = if (selected) g.onAccent else g.icon, modifier = Modifier.size(26.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label, color = if (selected) g.onAccent else g.textPrimary, style = MaterialTheme.typography.titleMedium)
                     Text(subtitle, color = when { selected -> g.onAccent.copy(alpha = 0.85f); asking -> g.accent; else -> g.textSecondary },
@@ -2619,21 +2615,21 @@ private fun FeaturesPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> U
         val ctx = LocalContext.current
         val g = LocalGlass.current
         // 1.5-beta3 H0 review: its header carries the sheet's "?" (touch); the help button works on both cards
-        SectionHeader("Two setups", help = "features:setup")
-        SetupChoice(Modifier.helpScope("features:setup", "Two setups"))   // 1.5-beta3 step H0: the two setups' sheet
+        SectionHeader("Presets", help = "features:setup")
+        SetupChoice(Modifier.helpScope("features:setup", "Presets"))   // 1.5-beta3 step H0: the two setups' sheet
         SectionHeader("Always on")
         // build 18 (B11, MORE-05): information, not a row (A did nothing on it)
         GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Row) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.SwapVert, null, tint = g.textPrimary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.SwapVert, null, tint = g.icon, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Screen switching", color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
                     Caption("Move and swap apps · Recents · Home on each screen · the controller between screens · app pairs")
                 }
             }
         }
-        SectionHeader("Parts")
+        SectionHeader("Optional")
         // review WP9-5: the Home that opens them (the Thor's, "on the Thor", when the hand's controller gives its Home to the game)
         SettingCard("More combos", if (Features.moreCombos) "Screenshots, brightness and volume, Game controls, Keyboard & mouse… on " +
                 Say.comboHome(ctx, app.wayfinder.ui.currentLook(), then = " + a button")
@@ -2641,23 +2637,18 @@ private fun FeaturesPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> U
             checked = Features.moreCombos, onChecked = { Features.enableMoreCombos(it) }, help = "features:combos")
         // 1.5-beta3 (M3, rule 7): one editor for the AYN button's switch — Quick panel's; here its value and the way there,
         // like Game controls below. Undo: Simplify.M3 = false (the second switch for the same pref)
-        if (Simplify.M3) SettingCard(NavCards.FEATURES_PANEL.title, if (AppSettings.aynButtonOurs) "The AYN button opens Wayfinder's panel: brightness, volume, performance, your shortcuts"
-            else "Off: the AYN button opens AYN's own drawer", help = NavCards.FEATURES_PANEL.id) {
-            GlassListRow(NavCards.PANEL_AYN.title, value = if (AppSettings.aynButtonOurs) "On" else "Off", end = RowEnd.CHEVRON,
-                id = NavCards.FEATURES_PANEL.id) { goTo(NavCards.PANEL_AYN, go) }
-        }
+        if (Simplify.M3) GlassListRow(NavCards.FEATURES_PANEL.title, Modifier.helpKey(NavCards.FEATURES_PANEL.id), value = if (AppSettings.aynButtonOurs) "On the AYN button" else "Off",
+            end = RowEnd.CHEVRON, id = NavCards.FEATURES_PANEL.id) { goTo(NavCards.PANEL_AYN, go) }
         else SettingCard("Quick panel", if (AppSettings.aynButtonOurs) "The AYN button opens Wayfinder's panel: brightness, volume, performance, your shortcuts"
             else "Off: the AYN button opens AYN's own drawer",
             checked = AppSettings.aynButtonOurs, onChecked = { AppSettings.setAynButtonOursOn(it) }, help = NavCards.FEATURES_PANEL.id)
         // dev build 17 (WP11, rule 7): one editor — where Game controls work, or off, is the Controller page's card; here its
         // value and the way there (dev build 17, WP9: it opens the Controller page on that card). Build 18 (B11 addendum,
         // MORE-D22): a card like its siblings, the way there its row (the icon and the loose caption are gone)
-        SettingCard(NavCards.FEATURES_GC.title, "Each game its own buttons, gyro and macros", help = NavCards.FEATURES_GC.id) {
-            // 1.5-beta2 (help inventory 8.3): never "Off" while apps set to On still get them (the Controller page's card)
-            val ownOn = AppConfigStore.version.intValue.let { PadLayerCtl.appsOwnOn() }
-            GlassListRow("Where", value = if (Features.gameControls) PadLayerCtl.mode.label else if (ownOn) "Apps set to On" else "Off", end = RowEnd.CHEVRON,
-                id = NavCards.FEATURES_GC.id) { goTo(NavCards.LAYER, go) }
-        }
+        // 1.5-beta2 (help inventory 8.3): never "Off" while apps set to On still get them (the Controller page's card)
+        val ownOn = AppConfigStore.version.intValue.let { PadLayerCtl.appsOwnOn() }
+        GlassListRow(NavCards.FEATURES_GC.title, Modifier.helpKey(NavCards.FEATURES_GC.id), value = if (Features.gameControls) PadLayerCtl.mode.label else if (ownOn) "Apps set to On" else "Off",
+            end = RowEnd.CHEVRON, id = NavCards.FEATURES_GC.id) { goTo(NavCards.LAYER, go) }
         // dev build 16 (theme F): its combo as the controller in hand says it
         SettingCard("Keyboard & mouse", if (Features.deck) "Keys, a trackpad and the game's guide on the other screen" +
                 (Say.combo(ThorAction.KEYBOARD, app.wayfinder.ui.currentLook())?.let { " ($it)" } ?: "")
@@ -2801,19 +2792,19 @@ private fun SearchPage(myDisplayId: Int, onBack: () -> Unit, go: (String) -> Uni
 private fun SearchField(q: String, onChange: (String) -> Unit, typing: Boolean, gate: FocusRequester, down: FocusRequester,
                         onFocus: (Boolean) -> Unit, onSubmit: () -> Unit) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(Radii.Tile)
+    val shape = CapsuleShape
     val tell by androidx.compose.runtime.rememberUpdatedState(onFocus)
     Box(Modifier.fillMaxWidth()) {
         app.wayfinder.ui.ControllerTextField(q, onChange,
             Modifier.fillMaxWidth().onFocusChanged { tell(it.hasFocus) }.focusProperties { this.down = down },
-            textStyle = androidx.compose.ui.text.TextStyle(color = g.textPrimary, fontSize = 17.sp),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = g.textPrimary),
             placeholder = "Try “screenshot”, “lock”, “dark”…",
-            surface = Modifier.glassSurface(g, shape), shape = shape,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 52.dp, end = 18.dp, top = 15.dp, bottom = 15.dp),
+            surface = Modifier.fieldSurface(g), shape = shape,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 44.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
             startEditing = typing, imeAction = androidx.compose.ui.text.input.ImeAction.Search, onSubmit = onSubmit, gateFocus = gate,
             // b3zc W10: a kept query (back from a result) is selected as typing starts, so the first key replaces it
             selectAllOnStart = true)
-        Icon(Icons.Rounded.Search, null, tint = g.textPrimary, modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp).size(22.dp))
+        Icon(Icons.Rounded.Search, null, tint = g.icon, modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(22.dp))
     }
 }
 
@@ -2883,10 +2874,12 @@ private fun SearchResultRow(e: SearchEntry, look: PadLook, focus: FocusRequester
         else e.action?.let { a -> "${e.where}: ${Say.howTo(a, look) ?: "no combo"}" } ?: e.where
     FocusableGlass(onClick = onOpen,
         modifier = Modifier.fillMaxWidth().then(if (upTo != null) Modifier.focusProperties { up = upTo } else Modifier),
-        radius = Radii.Row, focusRequester = focus, focusId = e.id, role = app.wayfinder.ui.FocusRole.OPEN) {
+        radius = Radii.Row, focusRequester = focus, focusId = e.id, role = app.wayfinder.ui.FocusRole.OPEN, slot = remember { app.wayfinder.ui.RowSlot() }) {
         Row(Modifier.fillMaxWidth().then(if (opens) Modifier.background(g.accent.copy(alpha = 0.08f)) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = app.wayfinder.ui.SETTING_MIN).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(e.action?.let { app.wayfinder.ui.actionIcon(it) } ?: e.card?.let { app.wayfinder.ui.RowIcons.of(it.title) }
+                ?: remember { hubDoors() }.firstOrNull { it.page == hubTop(e.page) }?.icon ?: Icons.Rounded.Search, null, tint = g.icon, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f)) {
                 Text(e.title, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
                 // dev build 16 (theme F): in the names of the controller in hand
@@ -2897,7 +2890,7 @@ private fun SearchResultRow(e: SearchEntry, look: PadLook, focus: FocusRequester
                 Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, null, tint = g.textSecondary, modifier = Modifier.size(16.dp))
                 Text("opens", color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = g.textTertiary, modifier = Modifier.size(20.dp))
+            app.wayfinder.ui.RowChevron()
         }
     }
 }

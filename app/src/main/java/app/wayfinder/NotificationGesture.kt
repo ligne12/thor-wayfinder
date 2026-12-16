@@ -7,7 +7,7 @@ import android.view.WindowManager
 /**
  * iiSU fork: the swipe down from the top opens Wayfinder's notification center, not Android's shade. Android's shade is
  * kept from expanding (`cmd statusbar send-disable-flag statusbar-expansion`, root) and a 20 dp strip, invisible, along
- * the top of the top screen (the only one with a shade) takes the swipe. [stop] gives Android its shade back — every way
+ * the top of the top screen (the only one with a shade) takes the swipe (not at alpha 0: Android 13 sends such a window no touch). [stop] gives Android its shade back — every way
  * Wayfinder goes (service destroyed, turned off, the Hub's switch) calls it. No root: nothing is blocked, no strip.
  */
 object NotificationGesture {

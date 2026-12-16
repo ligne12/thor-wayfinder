@@ -33,7 +33,7 @@ class FlickDetector(private val now: () -> Long = android.os.SystemClock::uptime
         val ax = Math.abs(x[s]); val ay = Math.abs(y[s])
         val mag = maxOf(ax, ay)
         if (!armed[s]) {
-            if (mag < ThorInput.STICK_MAX * 0.4) {
+            if (mag < ThorInput.STICK_MAX * BACK) {
                 armed[s] = true
                 // b3x review: the spring back comes 15-40 ms after the LET GO, however long the push was held: the window
                 // starts again here, when the stick is back under 40 % (it was timed from the fire only: a push held 250 ms
@@ -42,7 +42,7 @@ class FlickDetector(private val now: () -> Long = android.os.SystemClock::uptime
             }
             return
         }
-        if (mag <= ThorInput.STICK_MAX * 0.6) return
+        if (mag <= ThorInput.STICK_MAX * PUSHED) return
         armed[s] = false
         val b = if (ay >= ax) {
             if (y[s] < 0) (if (s == 1) ThorButton.RS_UP else ThorButton.LS_UP) else (if (s == 1) ThorButton.RS_DOWN else ThorButton.LS_DOWN)
@@ -68,6 +68,10 @@ class FlickDetector(private val now: () -> Long = android.os.SystemClock::uptime
     @Volatile private var disarmAsked = false
 
     companion object {
+        /** How far a push is a flick, and back under which the stick is ready for another ([StickFilter] sends what passes them). */
+        const val PUSHED = 0.6
+        const val BACK = 0.4
+
         /** swap_touch C4: a flick opposite to the stick's last one this soon after it is the stick springing back. */
         const val REBOUND_MS = 250L
 

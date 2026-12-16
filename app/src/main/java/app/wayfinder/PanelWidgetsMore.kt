@@ -3,6 +3,7 @@ package app.wayfinder
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,8 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.wayfinder.ui.ButtonKind
 import app.wayfinder.ui.ButtonSize
@@ -52,9 +57,14 @@ import app.wayfinder.ui.GlassPanel
 import app.wayfinder.ui.Icon
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.Radii
+import app.wayfinder.ui.RowChevron
+import app.wayfinder.ui.RowSlot
+import app.wayfinder.ui.RowsColumn
 import app.wayfinder.ui.Sparkline
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.ValuePill
 import app.wayfinder.ui.heatColour
+import app.wayfinder.ui.selectedFill
 
 /*
  * 1.5-beta3 (panel rework, spec 4): the quick panel's new widgets, and the old Brightness and volume card as a widget. Built
@@ -155,8 +165,7 @@ private fun openPage(ctx: Context, page: String, env: WidgetEnv) { PanelShortcut
 
 // ── Brightness, Volume, Brightness and volume ────────────────────────────
 
-/** Brightness and volume side by side (SPEC 4.2): the two halves of the old card. A row high: each half its Both slider, its
- *  expand button opens the level sheet; two rows high: each half shows Both, Top and Bottom. */
+/** Brightness and volume side by side (SPEC 4.2). iiSU fork: a gauge each (PanelGauges.kt), two rows high with each screen's. */
 @Composable
 internal fun LevelsWidget(size: CellSize) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(PanelDims.GAP_DP.dp)) {
@@ -165,25 +174,12 @@ internal fun LevelsWidget(size: CellSize) {
     }
 }
 
-/** One level widget (Brightness or Volume): its title and its sliders, as the old card's half. */
+/** One level widget (Brightness or Volume). */
 @Composable
-private fun LevelHalf(brightness: Boolean, size: CellSize, modifier: Modifier) {
-    val g = LocalGlass.current
-    val arranging = LocalArranging.current
-    val oneRow = size.h == 1
-    GlassPanel(modifier, radius = Radii.Card) {
-        Column(Modifier.fillMaxSize().then(inert(arranging)).padding(horizontal = WidgetDims.LEVEL_PAD_H.dp, vertical = WidgetDims.LEVEL_PAD_V.dp),
-            verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (brightness) Icons.Rounded.LightMode else Icons.Rounded.VolumeUp, null, tint = g.accent,
-                    modifier = Modifier.size(WidgetDims.TITLE_ICON.dp))
-                Text(if (brightness) "Brightness" else "Volume", color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            if (brightness) BrightnessSliders(compact = true, sideExit = true, foldSheet = oneRow, collapsible = oneRow)
-            else VolumeSliders(compact = true, sideExit = true, foldSheet = oneRow, collapsible = oneRow)
-        }
+private fun LevelHalf(brightness: Boolean, size: CellSize, modifier: Modifier) =
+    Column(modifier.then(inert(LocalArranging.current)), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
+        LevelGauges(if (brightness) brightnessLevels() else volumeLevels(), each = size.h > 1)
     }
-}
 
 // ── Battery ──────────────────────────────────────────────────────────────
 
@@ -358,8 +354,8 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     }
     val levels = PerfMode.ayn
     val fanNow = FanMode.values().firstOrNull { it.value == fan }?.label ?: FanMode.CUSTOM.label
-    ControlsShell {
-        if (size.h >= 2) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
+    if (size.h >= 2) ControlsShell {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
             PartRow("Performance") {
                 if (tuner != null) PartChip(PerfWords.tunerLine(tuner), null, false, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickPerf(perf) }
                 else for (m in levels) PartChip(m.label, null, m.value == perf, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickPerf(m.value) }
@@ -372,14 +368,43 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
                 for (on in listOf(false, true)) PartChip(PerfWords.hz(on), null, on == hz120, Modifier.weight(1f).height(WidgetDims.CHIP_ROW.dp)) { pickHz(on) }
             }
         }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WidgetDims.ROW_GAP.dp)) {
-            // Performance: its three levels; Fan: its value, A the next (never Off); Refresh rate: A switches
-            if (tuner != null) PartChip("Performance", PerfWords.tunerLine(tuner), false, Modifier.weight(3f)) { pickPerf(perf) }
-            else for (m in levels) PartChip(m.label, if (m.value == perf) "Performance" else null, m.value == perf, Modifier.weight(1f)) { pickPerf(m.value) }
-            PartChip("Fan", if (pulse) "Pulse" else fanNow, !pulse && fan != FanMode.SMART.value, Modifier.weight(1f)) {
-                pickFan(PerfWidgetRules.nextFan(fan)) }
-            PartChip("Refresh rate", PerfWords.hz(hz120), hz120, Modifier.weight(1f)) { pickHz(!hz120) }
+    }
+    // iiSU fork: a row high, iiSU's settings rows in one card: what it is, then its value. A press changes it (the next one; the fan
+    // never Off), or opens the tuner that has it
+    else BoxWithConstraints(Modifier.fillMaxSize().then(inert(arranging))) {
+        val high = maxHeight / (if (pulse) 2 else 3)
+        RowsColumn {
+            if (tuner != null) PerfRow(Icons.Rounded.Speed, "Managed by", tuner, high, opens = true) { if (!arranging && !openTuner(ctx, env)) pickPerf(perf) }
+            else PerfRow(Icons.Rounded.Speed, "Performance", levels.firstOrNull { it.value == perf }?.label ?: "…", high) {
+                pickPerf(levels[(levels.indexOfFirst { it.value == perf } + 1) % levels.size].value) }
+            if (!pulse) PerfRow(Icons.Rounded.Air, "Fan", fanNow, high) { pickFan(PerfWidgetRules.nextFan(fan)) }
+            PerfRow(Icons.Rounded.Autorenew, "Refresh rate", PerfWords.hz(hz120), high) { pickHz(!hz120) }
+        }
+    }
+}
+
+/** iiSU fork: the tuner that has the CPU (Pulse first), opened on the panel's screen; false: it has no page to open. */
+private fun openTuner(ctx: Context, env: WidgetEnv): Boolean {
+    val launch = Tuners.packages(ctx).firstNotNullOfOrNull { runCatching { ctx.packageManager.getLaunchIntentForPackage(it) }.getOrNull() } ?: return false
+    val screen = QuickPanelWindow.displayId
+    env.after(PairsWords.OPEN_MS) { MainActivity.startOtherApp(ctx, launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), screen ?: 0) }
+    return true
+}
+
+/** iiSU fork: one line of [PerfWidget]: its icon and name, then its value in iiSU's pill, or (it [opens] something) in words before
+ *  iiSU's chevron. */
+@Composable
+private fun PerfRow(icon: ImageVector, name: String, value: String, height: Dp, opens: Boolean = false, onClick: () -> Unit) {
+    val g = LocalGlass.current
+    FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth().height(height).semantics { contentDescription = "$name: $value" },
+        radius = Radii.Card, slot = remember { RowSlot() }, contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = g.icon, modifier = Modifier.size(20.dp))
+            Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f))
+            if (opens) {
+                Text(value, color = g.textSecondary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                RowChevron()
+            } else ValuePill(value)
         }
     }
 }
@@ -395,20 +420,20 @@ private fun PartRow(title: String, choices: @Composable RowScope.() -> Unit) {
     }
 }
 
-/** One part a press acts on (a level, the fan, the refresh rate, a sound switch): its name, its value under it; [on] = washed
- *  with the accent, as an on tile; [dim] = it can't act now (its press says why). */
+/** One part a press acts on (a level, the fan, the refresh rate, a sound switch): its name, its value under it; [on] = filled
+ *  with the selection gradient, as an on tile; [dim] = it can't act now (its press says why). */
 @Composable
 private fun PartChip(label: String, value: String?, on: Boolean, modifier: Modifier, icon: ImageVector? = null, pkg: String? = null,
                      dim: Boolean = false, onClick: () -> Unit) {
     val g = LocalGlass.current
-    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxHeight(), radius = Radii.Row, strong = false,
-        well = if (on) g.accent.copy(alpha = WidgetDims.ON_WELL) else Color.Unspecified) {
-        Column(Modifier.fillMaxSize().alpha(if (dim) WidgetDims.DIM else 1f).padding(horizontal = 4.dp, vertical = 2.dp),
+    val ink = if (on) g.onAccent else g.textPrimary
+    FocusableGlass(onClick = onClick, modifier = modifier.fillMaxHeight(), radius = Radii.Tile, strong = false, selected = on) {
+        Column(Modifier.fillMaxSize().then(if (on) Modifier.selectedFill(g, RoundedCornerShape(Radii.Tile)) else Modifier).alpha(if (dim) WidgetDims.DIM else 1f).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (icon != null) TileIcon(icon, pkg, if (on) g.accent else g.textSecondary, WidgetDims.CHIP_ICON.dp)
-            FitText(label, MaterialTheme.typography.labelMedium, g.textPrimary, align = TextAlign.Center)
+            if (icon != null) TileIcon(icon, pkg, if (on) ink else g.textSecondary, WidgetDims.CHIP_ICON.dp)
+            FitText(label, MaterialTheme.typography.labelMedium, ink, align = TextAlign.Center)
             if (value != null) FitText(value, MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) FontWeight.SemiBold else null),
-                g.textSecondary, align = TextAlign.Center)
+                if (on) ink else g.textSecondary, align = TextAlign.Center)
         }
     }
 }
@@ -485,8 +510,6 @@ private fun StorageWidget(size: CellSize) {
 internal object WidgetDims {
     const val PAD_H = 12
     const val PAD_V = 6
-    const val LEVEL_PAD_H = 10
-    const val LEVEL_PAD_V = 4
     const val GAP = 10
     const val ROW_GAP = 6
     const val TITLE_ICON = 18
@@ -499,8 +522,6 @@ internal object WidgetDims {
     const val PART_LABEL = 96
     /** Text shrinks to this much of its size to fit, then clips (the panel's readable floor, as the Details card). */
     const val FIT_FLOOR = 0.72f
-    /** An on part: the accent under its glass, as an on tile. */
-    const val ON_WELL = 0.14f
     /** A part that can't act now, dimmed as a dimmed tile. */
     const val DIM = 0.5f
 }

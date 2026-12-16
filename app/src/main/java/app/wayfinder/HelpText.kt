@@ -118,7 +118,7 @@ object HelpText {
         // ── 3.1 Controller ──
         card(NavCards.LAYER, "ControllerPage.kt", "ControllerPage.kt#GameControlsWhereCard", "PadLayerCtl.kt#init", "PadLayerCtl.kt#setMode", "PadLayerCtl.kt#need", "PadLayerCtl.kt#appsOwnOn", "PadLayerCtl.kt#isSetUp", "PadLayerCtl.kt#keep", "pref:layer_mode", "pref:layer_mode_before_off", "Words.kt#emergencyOff", seeAlso = listOf(NavCards.FEATURES_GC.id), paras = listOf(
             "Game controls give an app or a game its own buttons, sticks, gyro and macros, through Wayfinder's copy of the controller.",
-            "Everywhere: every app gets them. Games you set up: only the apps and games you changed in Game controls. Nowhere: they do nothing. Whatever you pick, an app set to On in its own Game settings gets them while it has the controller, and one set to Off never does.",
+            "Everywhere: every app gets them. Games you set up: only the apps and games you changed in Game controls. Nowhere: they do nothing. Whatever you pick, an app set to On in its own Settings gets them while it has the controller, and one set to Off never does.",
             "Games you set up is the default on a new install; an update keeps what you had. If the controller acts strangely, {emergency}: Game controls turn off everywhere, as Nowhere. Pick Everywhere or Games you set up here to turn them back on.")),
         card(NavCards.GC_SCREEN, "ControllerPage.kt", "pref:controls_other_screen", "AppSettings.kt#controlsOtherScreen", "ForegroundAppService.kt#openGameControls", "ForegroundAppService.kt#ControlsPlace", "ForegroundAppService.kt#controlsShown", "ControllerPage.kt#GameControlsScreenCard", kind = I, parent = NavCards.LAYER, paras = listOf(
             "Where Game controls opens over a game ({combo:GAME_CONTROLS}). Off (the default): it opens on Wayfinder's screen. When that is the game's screen it covers the game, and some games (Eden, GameNative) pause until you resume them in the game.",
@@ -132,7 +132,7 @@ object HelpText {
         own("screen:follow", "Follows a game you move", I, HubPage.CONTROLLER, "Hub.kt", "pref:focus_follows_move", "AppSettings.kt#focusFollowsMove", "AppSettings.kt#followsMove", "AppSettings.kt#isUpdate", parent = NavCards.WHICH_SCREEN.id, paras = listOf(
             "A game you move or swap takes the controller with it; Off, it stays on its screen. On is the default for a new install; an update keeps what you had. Each game can choose: {place:apps}, or {combo:GAME_CONTROLS} in the game.")),
         // ── 3.2 the Thor's page ──
-        own("thor:face", "Face buttons: every app", C, HubPage.THOR, "FaceStyleControl.kt", "FaceStyleControl.kt#ThorFaceCard", "FaceStyleControl.kt#RING_LEGEND", "ButtonNames.kt#setThorStyle", "ButtonNames.kt#thorStyle", "pref:thor_face_ps", "ControllerPictures.kt#FaceDiamond", seeAlso = listOf(NavCards.NAMES_PRINTED.id), paras = listOf(
+        own("thor:face", "Face buttons", C, HubPage.THOR, "FaceStyleControl.kt", "FaceStyleControl.kt#ThorFaceCard", "FaceStyleControl.kt#RING_LEGEND", "ButtonNames.kt#setThorStyle", "ButtonNames.kt#thorStyle", "pref:thor_face_ps", "ControllerPictures.kt#FaceDiamond", seeAlso = listOf(NavCards.NAMES_PRINTED.id), paras = listOf(
             "How the Thor's face buttons work in Wayfinder, Android and every game; in each picture the ringed button confirms. Nintendo: as printed, the right button confirms. Xbox: the bottom button confirms.",
             "PlayStation: the bottom button confirms, and Wayfinder names the buttons with PlayStation's marks, unless {path:printed} is on.",
             "This is AYN's own controller style: the quick panel's Face buttons tile changes the same setting, and AYN's drawer switches between the Nintendo and Xbox positions. One game differently: Game controls in that game ({combo:GAME_CONTROLS}).",
@@ -146,9 +146,9 @@ object HelpText {
             "Only the names change: each button does the same thing either way. With Nintendo buttons it changes nothing, since they already match the print, and the card shows no picture then.")),
         card(NavCards.THOR_NAME, "ControllerPage.kt", "ControllerPage.kt#ThorNameCard", "ExtPadsCtl.kt#thorNamed", "ExtPadsCtl.kt#setThorNamed", "ExtPadsCtl.kt#copyName", "pref:thor_named", "ExtRules.kt#WF_SUFFIX", seeAlso = listOf(NavCards.LAYER.id), paras = listOf(
             "While Game controls run, games get Wayfinder's copy of the Thor's controller, and AYN's own is usually set aside. Off (the default): games list the copy as “Odin Controller”, like AYN's. On: “Odin Controller (Wayfinder)”, so you can tell the two apart when a game still shows both.",
-            "After a change, an emulator that saved your buttons under the other name may ask you to set them up again. It only acts while Game controls are on. The What games see card above shows the name.")),
+            "After a change, an emulator that saved your buttons under the other name may ask you to set them up again. It only acts while Game controls are on. The Seen by games card above shows the name.")),
         // ── 3.3 a controller's page ──
-        own("pad:face", "Face buttons: every app", C, PAD, "FaceStyleControl.kt", "FaceStyleControl.kt#PadFaceCard", "ExtPadsCtl.kt#faceChoice", "ExtPadsCtl.kt#setFaceChoice", "pref:pface_", "FaceStyles.kt#ControllerKind", "ExtPadsCtl.kt#seatPad", "FaceStyles.kt#ownWhenDocked", paras = listOf(
+        own("pad:face", "Face buttons", C, PAD, "FaceStyleControl.kt", "FaceStyleControl.kt#PadFaceCard", "ExtPadsCtl.kt#faceChoice", "ExtPadsCtl.kt#setFaceChoice", "pref:pface_", "FaceStyles.kt#ControllerKind", "ExtPadsCtl.kt#seatPad", "FaceStyles.kt#ownWhenDocked", paras = listOf(
             "Which of this controller's face buttons confirms and which goes back, in Wayfinder, Android and every game. Automatic (the default): its maker's layout, so PlayStation and Xbox controllers confirm with the bottom button and Nintendo ones with the right one. A controller Wayfinder doesn't know does as the Thor.",
             "Like the Thor: the Thor's style now, shown only where Automatic means something else. Nintendo, Xbox or PlayStation: that layout. It is remembered for this controller.",
             // 1.5-beta4 (item 6, H8): docked, its own explicit choice applies; undocked as the Thor's, the choice is greyed
@@ -203,7 +203,7 @@ object HelpText {
             "On (the default): when the Thor is docked to a TV or monitor, the controller you connect plays as the Thor's controller, as player 1. It takes the Thor's name and face buttons, its Home button works as the Thor's Home, and the Thor's own controller is off. An emulator set up for the Thor plays with it as it is.",
             "Unplugging the screen, or the controller going away, gives the Thor its controller back. Off: docked or not, the player order stays as you set it.")),
         card(NavCards.SEAT_NEW, "ExtPadsPage.kt", "Words.kt#seatNew", "ExtPadsCtl.kt#seatNew", "ExtPadsCtl.kt#setSeatNew", "pref:seat_new", "ExtRules.kt#seatAtFirstSight", paras = listOf(
-            "Off (the default): a controller you connect for the first time is its own player. On: it starts with Plays as the Thor's controller on. Games keep seeing only the Thor's controller, and an emulator set up once for the Thor needs nothing again.",
+            "Off (the default): a controller you connect for the first time is its own player. On: it starts with Use as built-in controller on. Games keep seeing only the Thor's controller, and an emulator set up once for the Thor needs nothing again.",
             "It acts only the first time Wayfinder sees a controller: one connected before keeps its own switch, on its page. With two new ones, the first connected plays as the Thor's.")),
         card(NavCards.COMBINE, "ExtPadsPage.kt", "ExtPadsPage.kt#ExtPadsPage", "ExtPadsCtl.kt#combine", "ExtPadsCtl.kt#setCombine", "pref:combine", "ExtPads.kt#shoulder", "const:ExtPads.SHOULDER_MS", paras = listOf(
             "Off (the default): each Joy-Con is its own controller, and a single one can be held sideways (hold SL and SR for a moment, or on its page). On: a left and a right Joy-Con connected together make one controller, as on a Switch.",
@@ -216,29 +216,29 @@ object HelpText {
             "What holding the AYN button does. Same as a tap (the default): it does what a tap does when you let go. Pick an action and it runs while you still hold the button, after {s:ForegroundAppService.AYN_HOLD_MS}, with a short vibration.",
             "If you have combos that start with {btn:AYN}, it waits {s:ButtonEngine.AYN_COMBO_HOLD_MS} instead, so you have time for the combo, and the combo list ends with this action. After a hold, letting go does nothing more.")),
         card(NavCards.AYN_DOUBLE, "PanelShortcutsPage.kt", "AppSettings.kt#aynDouble", "pref:ayn_double", "ButtonEngine.kt#AynTaps", "PanelShortcutsPage.kt#NO_DOUBLE", "const:AynTaps.DOUBLE_MS", kind = R, paras = listOf(
-            "What two quick taps of the AYN button do. No double tap (the default): a single tap acts at once. Once you pick an action, a single tap waits {s:AynTaps.DOUBLE_MS} to see if a second one comes, so the tap's action comes a little later.",
+            "What two quick taps of the AYN button do. Nothing (the default): a single tap acts at once. Once you pick an action, a single tap waits {s:AynTaps.DOUBLE_MS} to see if a second one comes, so the tap's action comes a little later.",
             "The double tap runs as you let go of the second tap. A hold or a combo on either press cancels it. Every action of the hold is offered except Nothing.")),
         card(NavCards.AYN_GATE, "ControlsScreen.kt", "AynGate.kt#AynGateRules", "AynGate.kt#AynGate", "pref:ayn_gate", "PadLayerCtl.kt#hold", "Controls.kt#ComboIdle", "const:AynGateRules.MAX_MS", paras = listOf(
             "Off (the default): while you hold {btn:AYN}, the game still gets your other presses. So {btn:AYN} + a stick works only with Game controls off, and that stick also moves the game. On: where Game controls run, the game gets nothing while {btn:AYN} is held. Then {btn:AYN} + a stick, a trigger or the D-pad is a combo the game never sees.",
             "It acts only for the Thor's own AYN button, or one playing as it, while {btn:AYN} has a combo in that app or one is being recorded. It does nothing while Keyboard & mouse has the controller. The game gets back what you held at the release, or after {s:AynGateRules.MAX_MS} at most.")),
         own("combos:ayn", "AYN button", S, HubPage.CONTROLS, "ControlsScreen.kt", "ControlsScreen.kt#ControlsScreen", "PanelShortcutsPage.kt#AynButtonChoices", "pref:ayn_button_ours", "ForegroundAppService.kt#padAyn", "ExtPadsCtl.kt#spares", "Controls.kt#ComboIdle", seeAlso = listOf(NavCards.PANEL_AYN.id), paras = listOf(
-            "The AYN button never reaches the game. Its tap, its hold and its double tap can each run an action: the rows here set them. It can also start a combo: hold it and press another button; those combos are in the list below.",
+            "The AYN button never reaches the game. Its tap, its hold and its double tap can each run an action: the rows here set them. It can also start a combo: hold it and press another button; those combos have their own card on this page.",
             "None of this runs while {path:panel:ayn} is off: the button opens AYN's drawer then, and a combo that starts with it says it can't fire. A connected controller's own AYN button, like a DualSense's Mute, does the same. {ifhome}So does {btn:HOME} + {btn:START} standing in for one.")),
-        own("combos:homeback", "Home and Back combos", S, HubPage.CONTROLS, "ControlsScreen.kt", "ControlsScreen.kt#ControlsScreen", "Controls.kt#defaults", "Controls.kt#resetDefaults", "Controls.kt#ComboIdle", "const:ButtonEngine.MULTI_TAP_MS", seeAlso = listOf(NavCards.COMBO_LIST.id), paras = listOf(
+        own("combos:homeback", "Combos", S, HubPage.CONTROLS, "ControlsScreen.kt", "ControlsScreen.kt#ControlsScreen", "Controls.kt#defaults", "Controls.kt#resetDefaults", "Controls.kt#ComboIdle", "const:ButtonEngine.MULTI_TAP_MS", seeAlso = listOf(NavCards.COMBO_LIST.id), paras = listOf(
             "Your combos on {btn:HOME} or {btn:BACK}: a tap, double tap, triple tap or hold of the button alone, or the button held while you press a second one. They never reach the game. Only combos you have show here, those that start with {btn:AYN} too; a press you didn't set does its usual job.",
             "{btn:BACK} has a double and a triple tap at first, so a single {btn:BACK} waits {s:ButtonEngine.MULTI_TAP_MS} before it acts.",
-            "Change the order sets the order of this list, of the list while you hold a button and of “Your combos”. Reset, at the top, brings back the default combos and their order and removes your Open with a combo ones; press it twice.")),
+            "The pencil, at the top, sets the order of this list, of the list while you hold a button and of the sheet on the other screen. Reset combos, at the end, brings back the first ones and their order and removes those that open something; press it twice.")),
         own("combos:add", "Add a combo", S, HubPage.CONTROLS, "ControlsScreen.kt", "ControlsScreen.kt#CaptureCard", "ControlsScreen.kt#ActionPicker", "ControlsScreen.kt#COMBO_GROUPS", "Controls.kt#Press", "ChordHold.kt#note", "AynGate.kt#note", "const:ComboCapture.QUIET_MS", paras = listOf(
             "Pick an action ({btn:L1} and {btn:R1} jump between groups), then press its buttons. {btn:HOME} or {btn:BACK} alone: then choose Tap, Double-tap, Triple-tap or Hold. Two buttons: hold the first, press the second, let go, then choose how the second is pressed. The first can be any button, or {btn:AYN}; another alone is refused, and {menu:B} alone cancels.",
             "With a game button first, it still reaches the game and the second is hidden from it. A trigger's pull or a stick is held back only while Game controls run. To record a game button with a stick flick, turn Game controls off first.",
             "Saving takes the combo from any other action. With no press for {s:ComboCapture.QUIET_MS}, it stops listening.")),
         own("combos:open", "Open with a combo", S, HubPage.CONTROLS, "ControlsScreen.kt", "ControlsScreen.kt#ControlsScreen", "ControlsScreen.kt#OpenPicker", "ControlsScreen.kt#CaptureCard", "Controls.kt#bindOpen", seeAlso = listOf(NavCards.PAIRS.id), paras = listOf(
-            "Your own combos that open something: + An app, + An app pair or + A Wayfinder page, then press its buttons. You can make several, each with its own combo.",
+            "Combos that open something: press + at the top, then pick An app, An app pair or A Wayfinder page at the end of the list, then press its buttons. You can make several, each with its own combo.",
             "An app opens on the screen you choose: the controller's screen, the top or the bottom. With the controller's screen, an app set to open on one screen in {place:apps} opens there. A pair opens both apps, one on each screen. A page opens Wayfinder on that page, on the screen Wayfinder opens on, and one {menu:B} goes back to your app.")),
         own("combos:app", "Combos for one app", S, "controls:*", "ControlsScreen.kt", "ControlsScreen.kt#ControlsScreen", "ControlsScreen.kt#saveBinding", "ControlsScreen.kt#removeBinding", "ControlsScreen.kt#useGlobal", "Controls.kt#effective", paras = listOf(
-            "These combos apply only while this app has the controller. Every action is listed; highlighted ones are this app's own.",
+            "These combos apply only while this app has the controller. Those marked “Only in this app” are its own.",
             "Change one and it replaces your usual combo with the same buttons or action, here only; a change also sets this app's {path:game:combos} to Custom. Remove one and those buttons do their usual job here. In a combo's editor, Use my usual combo takes back your usual one.",
-            "Use my usual combos, at the top, clears every change for this app; press it twice.")),
+            "Use the usual combos, at the end, clears every change for this app; press it twice.")),
         // ── 3.6 Screens ──
         card(NavCards.BRIGHTNESS, "Hub.kt", "LevelControls.kt#BrightnessSliders", "ScreenLevels.kt#snap", "ForegroundAppService.kt#stepBrightness", "const:ScreenLevels.STEP_PCT", "ScreenGate.kt#TV_BRIGHTNESS", paras = listOf(
             "Sets how bright each screen is. Both screens moves the two together and keeps the difference between them. Top screen and Bottom screen set one each. Levels go in steps of {n:ScreenLevels.STEP_PCT}, on a scale that looks even to the eye, from {n:ScreenLevels.STEP_PCT} to full.",
@@ -284,11 +284,11 @@ object HelpText {
             // GitHub #153: the restore and the notes need two screens (recordsLast, maybeRestoreLayoutAtBoot)
             "It needs two screens: with one screen or on a TV it reopens nothing, and it keeps what it noted on the two screens.")),
         card(NavCards.WHERE_OPENS, "Hub.kt", "Simplify.kt#WhereOpens", "Hub.kt#WhereOpensCard", "MainActivity.kt#relocateIfNeeded", "pref:hub_on_top", "pref:controls_sheet", "MainActivity.kt#hubScreen", "MainActivity.kt#showCompanion", "ScreenGate.kt#ScreenWords", seeAlso = listOf(NavCards.GC_SCREEN.id), paras = listOf(
-            "Which screen Wayfinder opens on, and what the other screen shows while it is open. Top, combos below (the default): Wayfinder on the top screen, and “Your combos” fills the bottom screen with your combos and a button that closes background apps.",
+            "Which screen Wayfinder opens on, and what the other screen shows while it is open. Top, combos below (the default): Wayfinder on the top screen, and the combos sheet fills the bottom screen with your combos and a button that closes background apps.",
             "Top screen: Wayfinder on top, and the bottom screen keeps what it shows. Bottom screen: Wayfinder on the bottom screen, so the top stays free for your game.",
-            "Picking the other screen moves Wayfinder at once, and it opens again on this card. “Your combos” never covers the open quick panel or Game controls, and it shows only while Wayfinder is on. Game controls opens where Wayfinder is, unless {path:gc_screen} is on.",
+            "Picking the other screen moves Wayfinder at once, and it opens again on this card. The combos sheet never covers the open quick panel or Game controls, and it shows only while Wayfinder is on. Game controls opens where Wayfinder is, unless {path:gc_screen} is on.",
             // GitHub #153: one screen and TV
-            "With one screen, or docked with no bottom screen lit, Wayfinder opens on the screen you see, without “Your combos”. Two-screen features say why they can't act.")),
+            "With one screen, or docked with no bottom screen lit, Wayfinder opens on the screen you see, without the combos sheet. Two-screen features say why they can't act.")),
         // 1.5-beta3 b3zb (GitHub #153, 2026-11-29): written from DockScreens, ScreenRules.dockOff / dockBottomLit /
         // holdsAyn and Dock.aynOption / giveAynBack
         card(NavCards.DOCK_SCREENS, "Hub.kt", "Hub.kt#DockScreensCard", "Screens.kt#DockScreens", "Screens.kt#dockOff", "Screens.kt#dockBottomLit", "Screens.kt#holdsAyn", "Dock.kt#aynOption", "Dock.kt#giveAynBack", "ScreenGate.kt#DOCKED_BOTTOM", "pref:dock_screens", "Screens.kt#ExternalIs", "Screens.kt#addOn", "Screens.kt#fun inches(", "pref:external_is", "const:ScreenRules.SMALL_SCREEN_INCHES", paras = listOf(
@@ -334,7 +334,7 @@ object HelpText {
             "Moving AYN's own bottom-screen slider sets a new difference. Off: the buttons only change the top screen, as the Thor does by itself; the Both screens slider still moves both. The bottom screen's level needs the Thor's system service.")),
         // ── 3.9 Appearance ──
         card(NavCards.THEME, "Hub.kt", "Hub.kt#AppearancePage", "AppSettings.kt#setCustomColorsOn", "AppSettings.kt#setMode", "pref:theme_mode", "pref:custom_colors", "ui/GlassTheme.kt#glassColorsFor", "MainActivity.kt#applyBackdrop", paras = listOf(
-            "Theme sets the colours of every Wayfinder window: its pages, the quick panel and “Your combos”. System (the default) follows Android's light or dark mode. Light and Dark keep to one.",
+            "Theme sets the colours of every Wayfinder window: its pages, the quick panel and the combos sheet. System (the default) follows Android's light or dark mode. Light and Dark keep to one.",
             "Black puts dark cards on pure black, with no aurora and no blur behind them, so OLED screens show true black and use less power.",
             "Your colours is a flat look in colours you pick: no glass, no blur and no aurora. Picking it keeps your theme for later, and picking a theme again keeps your colours for later.")),
         card(NavCards.OWN_COLOURS, "Hub.kt", "Hub.kt#CustomColorPickers", "Hub.kt#readableText", "AppSettings.kt#CUSTOM_DEFAULTS", "AppSettings.kt#setCustomColor", "Hub.kt#ColourSetCard", kind = I, parent = NavCards.THEME, paras = listOf(
@@ -355,7 +355,7 @@ object HelpText {
             "Backdrop (Glass backdrop in Search) is what the glass shows behind it. What's behind (the default) blurs the screen under Wayfinder, live: your wallpaper or the app under it. When Android has window blur off, the aurora shows instead. Aurora is Wayfinder's own drifting colours, one picture across both screens.",
             "Shown with Glass in System, Light and Dark; not with Black, Your colours or Plain. The quick panel doesn't follow this choice: it blurs what's under it only when it fills the bottom screen.")),
         card(NavCards.SEE_THROUGH, "Hub.kt", "LevelControls.kt#GlassLookSliders", "AppSettings.kt#setGlassLook", "pref:glass_clarity", "pref:glass_blur", "AppSettings.kt#glassBlurPx", "ui/GlassComponents.kt#realTint", kind = I, parent = NavCards.STYLE, title = "See-through", paras = listOf(
-            "See-through (See-through glass in Search) has two sliders for the live glass of What's behind. Transparency is how much shows through the frost, and Blur is how soft it looks. Both are half way by default and move in small steps. They apply here, on “Your combos” and on the quick panel when it fills the bottom screen.",
+            "See-through (See-through glass in Search) has two sliders for the live glass of What's behind. Transparency is how much shows through the frost, and Blur is how soft it looks. Both are half way by default and move in small steps. They apply here, on the combos sheet and on the quick panel when it fills the bottom screen.",
             "With Aurora as the backdrop they change only the quick panel. Some frost always stays so the text reads: more when the blur is low, and more in the light theme. Shown with Glass, not with Black, Your colours or Plain.")),
         card(NavCards.REFRACTION, "Hub.kt", "Hub.kt#StyleCard", "AppSettings.kt#setRefractionOn", "pref:refraction", "ui/GlassLens.kt#supported", "CardShown.kt#shown", kind = I, parent = NavCards.STYLE, paras = listOf(
             "On (the default): the glass edges catch the light. With Aurora the glass also bends the colours behind its edges; with What's behind, what's behind stays live, so it is blurred, not bent. Off: plain frosted glass.",
@@ -415,13 +415,13 @@ object HelpText {
             "On: sleep actions run only if Android's Battery Saver is on when the screen goes off. Off (the default): they run with or without Battery Saver.")),
         card(NavCards.SLEEP_HOURS, "SleepPage.kt", "pref:from_hour", "pref:to_hour", "Sleep.kt#blockReason", paras = listOf(
             "Sleep actions run only if the screen goes off inside the time window you pick, by the Thor's clock; a window can run past midnight. Any time (the default) means at every hour. Every condition here must apply.")),
-        own("sleep:lid", "Stay asleep, lid closed", C, HubPage.SLEEP, "SleepPage.kt", "pref:lid", "Sleep.kt#lidGuard", "Sleep.kt#lidActs", "ForegroundAppService.kt#installGestureListener", "const:SleepEngine.GUARD_MS", "const:SleepEngine.LID_TRIES", "const:SleepEngine.HOT_C", paras = listOf(
+        own("sleep:lid", "Stay asleep when closed", C, HubPage.SLEEP, "SleepPage.kt", "pref:lid", "Sleep.kt#lidGuard", "Sleep.kt#lidActs", "ForegroundAppService.kt#installGestureListener", "const:SleepEngine.GUARD_MS", "const:SleepEngine.LID_TRIES", "const:SleepEngine.HOT_C", paras = listOf(
             "On: if the Thor wakes in its closed case, from a button, the power key or a notification, Wayfinder sends it back to sleep. While the lid is closed it checks every {s:SleepEngine.GUARD_MS}, and after {n:SleepEngine.LID_TRIES} tries it uses the power key.",
             "If the battery reaches {n:SleepEngine.HOT_C} in the case, music stops and performance drops to Standard until the lid opens. With ClusterTune or Pulse installed, only the music stops. Off: a Thor that wakes in its case stays awake.",
             "On by default, but off at first when SleepManager is installed. It never acts while docked on an external display, and it needs the lid sensor, read through the Thor's system service. With Magnetic charging cable on, a close that comes with the charger doesn't count.")),
         card(NavCards.LID_PAUSE, "SleepPage.kt", "pref:lid_pause", "Sleep.kt#onLid", "Sleep.kt#lidActs", "LidMagnet.kt", paras = listOf(
             "On (the default): closing the lid pauses music or a video that is playing, and it doesn't start again when you open the lid. Off: music and videos go on with the lid closed.",
-            "It works even with Stay asleep, lid closed off, but not while docked on an external display. It needs the lid sensor, read through the Thor's system service. With Magnetic charging cable on, a close that comes with the charger doesn't count.")),
+            "It works even with Stay asleep when closed off, but not while docked on an external display. It needs the lid sensor, read through the Thor's system service. With Magnetic charging cable on, a close that comes with the charger doesn't count.")),
         // 1.5-beta3 (GitHub D#149): written from LidMagnet.kt and Sleep.kt (applyLid, syncMagnet); the (a) sentence of device check D0
         card(NavCards.LID_MAGNET, "SleepPage.kt", "Sleep.kt#applyLid", "LidMagnet.kt", "pref:lid_magnet", "const:LidMagnet.WINDOW_MS", paras = listOf(
             "Some magnetic charging cables put a magnet near the lid sensor, so the Thor thinks its lid closed. On: a close within {s:LidMagnet.WINDOW_MS} of the charger connecting, before or after, is ignored until you unplug. Off (the default): every close counts.",
@@ -468,7 +468,7 @@ object HelpText {
             "For Screen colour. On: the left ring shows the colour of the left half of the screen, the right ring the right half. Off (the default): both rings show the main colour of the whole screen.")),
         own("lights:from", "Colour from", C, HubPage.LIGHTS, "LightsPage.kt", "LightsPage.kt#LightsColumn", "lights/StickLights.kt#LightProfile", paras = listOf(
             "For Screen colour: which screen the rings read. Controller's screen (the default) reads the screen that has the controller, so it changes when the controller does. Top screen or Bottom screen always reads that one, handy for a game whose bottom screen only shows menus.")),
-        own("lights:usual", "Use my usual lights", C, "lights:*", "LightsPage.kt", "LightsPage.kt#LightsPage", "GamePage.kt#GameAppSections", paras = listOf(
+        own("lights:usual", "Use my usual lights", C, "lights:*", "LightsPage.kt", "LightsPage.kt#LightsPage", "GameSettingsPage.kt#GameSettings", paras = listOf(
             "On an app's or a game's own lights page. On (the default): it uses your usual lights. For an app, those are the lights set for every app. For a game inside an emulator, they are its emulator's own lights if it has some, else those for every app.",
             "Off: the effect and colours on this page are its own, used while it has the controller. Changes show on the sticks at once and are kept when you leave.")),
         // ── 3.14 Keyboard ──
@@ -515,15 +515,15 @@ object HelpText {
             "Korean builds each syllable as you type; Shift gives ㄲ ㄸ ㅃ ㅆ ㅉ ㅒ ㅖ. Not offered: Traditional Chinese, Indic and Vietnamese.")),
         card(NavCards.KB_PADS, "DeckEditor.kt", "DeckEditor.kt#DeckEditorSection", "deck/DeckSettings.kt#autoPick", "pref:auto_pick", "deck/DeckSettings.kt#padFor", "deck/DeckSettings.kt#choose", "pref:per_app", "pref:last_pad", "deck/DeckPads.kt#recommendedPad", "deck/DeckShown.kt#open", paras = listOf(
             "On, the default: Keyboard & mouse opens on the pad that fits the app in front. RetroArch gets the Emulator pad, streaming apps the Trackpad, PC emulators such as GameNative the PC keys, video apps the Video pad and music apps the Media pad; any other app goes by the kind it declares, else the PC keys. Pick another pad in an app and that app keeps your choice.",
-            "Off: it always opens on the last pad you used; the choices made for each app are kept for when you turn it back on. Either way, a pad hidden in Which pads show is never opened: the last pad you used opens instead, or the first one shown.")),
+            "Off: it always opens on the last pad you used; the choices made for each app are kept for when you turn it back on. Either way, a pad hidden in Visible pads is never opened: the last pad you used opens instead, or the first one shown.")),
         card(NavCards.KB_SHOWN, "DeckEditor.kt", "DeckEditor.kt#PadsShownCard", "deck/DeckShown.kt#togglePad", "deck/DeckShown.kt#open", "deck/DeckShown.kt#tabs", "deck/DeckShown.kt#next", "deck/DeckShown.kt#oneMode", "pref:pads_hidden", "pref:modes_hidden", paras = listOf(
             "Which pads and trackpad modes Keyboard & mouse shows: all of them, the default. Press a pad's tile to hide its tab, and again to show it. A hidden pad leaves the tabs and {btn:L1} and {btn:R1} skip it; an app that would open on it opens on the last pad you used, or the first one shown, and keeps its own pick for later. The Guide tab always stays.",
-            "Trackpad modes work the same way: the trackpad's mode button steps through the ones shown, and with one left it stays in that mode. At least one pad and one mode always stay shown. While My pad is hidden, its buttons can still be made below.")),
+            "Trackpad modes work the same way: the trackpad's mode button steps through the ones shown, and with one left it stays in that mode. At least one pad and one mode always stay shown. While Custom pad is hidden, its buttons can still be made below.")),
         card(NavCards.KB_SPEED, "DeckEditor.kt", "DeckEditor.kt#DeckEditorSection", "deck/DeckSettings.kt#pointerSpeed", "pref:pointer_speed", "deck/PointerSpeed.kt#PointerSpeed", "const:PointerSpeed.MIN", "const:PointerSpeed.MAX", "const:PointerSpeed.DEFAULT", "MouseMode.kt#remap", paras = listOf(
             "How far the pointer moves for a finger on Keyboard & mouse's trackpad, in Mouse and Touch. {n:PointerSpeed.MIN} is the slowest and {n:PointerSpeed.MAX} the fastest; {n:PointerSpeed.DEFAULT}, the default, is the speed it always had. The plus and minus beside the trackpad change the same setting.",
             "Direct has no speed: there the trackpad is the game's screen, one to one. A stick set to Mouse in Game controls has its own Pointer speed, on the same scale. Mouse mode's pointer moves at this speed.")),
         card(NavCards.KB_MYPAD, "DeckEditor.kt", "DeckEditor.kt#DeckEditorSection", "DeckEditor.kt#AddCustomKey", "DeckEditor.kt#parseCombo", "DeckEditor.kt#CustomKeyRow", "deck/DeckSettings.kt#custom", "pref:custom", "deck/VirtualInput.kt#type", kind = S, paras = listOf(
-            "Your own buttons for the My pad tab of Keyboard & mouse. Each one either types a text you save, or presses keys, like a PC game's quick save. Pick Types text or Presses keys, give it a name, then write the text or the keys. With none made yet, examples are one press away.",
+            "Your own buttons for the Custom pad tab of Keyboard & mouse. Each one either types a text you save, or presses keys, like a PC game's quick save. Pick Types text or Presses keys, give it a name, then write the text or the keys. With none made yet, examples are one press away.",
             "Write keys with a plus between them: Ctrl, Alt, Shift or Win, then one key, such as Esc, Enter, Tab, Space, an arrow, PgUp, F1 to F12, a letter or a digit (Ctrl+Z, Alt+Enter). A button with no name takes the start of what you wrote. Delete asks twice. A text skips the letters a PC keyboard can't type, such as é or emoji.")),
         // ── 3.15 Quick panel ──
         card(NavCards.PANEL_AYN, "PanelShortcutsPage.kt", "PanelShortcutsPage.kt#PanelShortcutsPage", "pref:ayn_button_ours", "pref:ayn_tap", "ForegroundAppService.kt#aynButtonKey", "ForegroundAppService.kt#padAyn", "ForegroundAppService.kt#onAynButton", "ForegroundAppService.kt#toggleQuickPanel", "PanelShortcuts.kt#place", "Features.kt#allows", seeAlso = listOf(NavCards.COMBOS.id, NavCards.FEATURES_PANEL.id), paras = listOf(
@@ -551,9 +551,9 @@ object HelpText {
             // GitHub #153: ShortcutReasons.of with the layout (swap, lock, pairs, bottomoff, deck)
             "With one screen or on a TV, those are Move / swap apps, Controller lock, App pairs, Bottom screen and Keyboard & mouse. Unplug the TV and they work again.")),
         // ── 3.16 Features ──
-        own("features:setup", "Two setups", S, HubPage.FEATURES, "Hub.kt", "Hub.kt#SetupChoice", "Features.kt#justScreens", "Features.kt#everything", "Features.kt#screensAsks", "Features.kt#sheetAfterEverything", "Features.kt#sheetChosen", "pref:lite_sheet_before", "pref:lite_layer_before", paras = listOf(
-            "Each choice sets Wayfinder up in one press. Just switching screens keeps screen switching, which is always on, and turns every part below off: More combos, the quick panel, Game controls, Keyboard & mouse and Stick lights. It also stops “Your combos” on the bottom screen. When some parts are on, it asks for a second press first.",
-            "Everything turns every part back on. Game controls go back to where they ran before, or to Games you set up. “Your combos” comes back only if Just switching screens turned it off, and a choice made since on {path:screens:opens} wins.",
+        own("features:setup", "Presets", S, HubPage.FEATURES, "Hub.kt", "Hub.kt#SetupChoice", "Features.kt#justScreens", "Features.kt#everything", "Features.kt#screensAsks", "Features.kt#sheetAfterEverything", "Features.kt#sheetChosen", "pref:lite_sheet_before", "pref:lite_layer_before", paras = listOf(
+            "Each choice sets Wayfinder up in one press. Just switching screens keeps screen switching, which is always on, and turns every part below off: More combos, the quick panel, Game controls, Keyboard & mouse and Stick lights. It also stops the combos sheet on the bottom screen. When some parts are on, it asks for a second press first.",
+            "Everything turns every part back on. Game controls go back to where they ran before, or to Games you set up. The combos sheet comes back only if Just switching screens turned it off, and a choice made since on {path:screens:opens} wins.",
             "Nothing is deleted either way.")),
         own("features:combos", "More combos", C, HubPage.FEATURES, "Hub.kt", "Features.kt#SCREEN_ACTIONS", "Features.kt#allows", "Features.kt#enableMoreCombos", "pref:feat_combos", paras = listOf(
             "On (the default): every combo you set works. Off: only the screen-switching combos work. They are Back, Recent apps, Close background apps, Move / swap apps, sending or locking the controller, Home on a screen, closing an app on either screen, turning the top or the bottom screen off and on, your Open combos, and Nothing. Both screens dark is not one of them.",
@@ -572,7 +572,7 @@ object HelpText {
             "It needs two screens. With one screen or on a TV, {combo:KEYBOARD} turns Mouse mode on and off instead. A USB or Bluetooth keyboard and mouse work as usual.",
             // 1.5-beta4 (2026-12-03): Mouse mode's controls and its stick-click hold
             "In Mouse mode {btn:R2} clicks (held, it drags) and {btn:L2} right clicks. Holding {btn:L3} and {btn:R3} for {s:MouseModeRules.HOLD_MS} turns it on or off on any controller; a tap stays the game's.")),
-        own("features:lights", "Stick lights", C, HubPage.FEATURES, "Hub.kt", "Features.kt#enableLights", "pref:feat_lights", "CardShown.kt#pageShown", "GamePage.kt#GameAppSections", paras = listOf(
+        own("features:lights", "Stick lights", C, HubPage.FEATURES, "Hub.kt", "Features.kt#enableLights", "pref:feat_lights", "CardShown.kt#pageShown", "GameSettingsPage.kt#GameSettings", paras = listOf(
             "On (the default): Wayfinder drives the lights around the sticks, with its effects, its colours and each game's own lights. Off: Wayfinder leaves AYN's own lights alone, and Stick lights leaves the More page, Search and the games' pages. Your light settings are kept for when you turn it back on.")),
         // ── 3.17 Help & status ──
         card(NavCards.A11Y, "Hub.kt", "Hub.kt#HelpPage", "Setup.kt#enableService", "ForegroundAppService.kt#turnOff", "PadLayerCtl.kt#pauseForOff", kind = R, paras = listOf(
@@ -588,7 +588,7 @@ object HelpText {
             "Game controls work through the input layer: a copy of the Thor's controller that Wayfinder gives to games in place of AYN's own, so it can change their buttons. This row shows its state.",
             "Working means games get the copy; compatibility mode means AYN's controller didn't restart and stays, hidden from games. “off: press to turn it on” means {path:layer} is set to Nowhere. “off for this app” means it doesn't run for the app that has the controller. Stopped gives the reason.",
             "A press on a stopped layer tries again, and from Nowhere it goes back to where it ran before, or Everywhere. For an app it is off for, a press changes nothing.")),
-        own("help:others", "Other apps on this Thor", S, HubPage.HELP, "Hub.kt", "OtherApps.kt#detected", "OtherApps.kt#toWarn", "Tuners.kt#installed", "ClusterTune.kt#press", paras = listOf(
+        own("help:others", "Other apps", S, HubPage.HELP, "Hub.kt", "OtherApps.kt#detected", "OtherApps.kt#toWarn", "Tuners.kt#installed", "ClusterTune.kt#press", paras = listOf(
             "Shown only when another app does the same job as a part of Wayfinder. Handled means Wayfinder steps aside by itself. With ClusterTune it leaves the CPU alone, and with Pulse also the GPU, the fan and the refresh rate. With SleepManager, its sleep actions and lid guard stay off unless you turn them on.",
             "With ClusterTune 1.5 or later, the quick panel's ClusterTune tile switches its profiles.",
             "Can conflict means both would act: Mjolnir on the Home button, BiFrost on the stick lights, OdinTools on performance and the fan. These are listed only while they are active, not just installed, and BiFrost only while Stick lights isn't on AYN's own. Each row opens the page where you choose.")),
@@ -626,42 +626,42 @@ object HelpText {
             "The language of Wayfinder's own words. English (the default) stays until you pick another, whatever the Thor's own language is. Each language is listed in its own name; one marked Partial shows English where its words are missing.",
             "Android's Settings, under Apps, Wayfinder, Language, sets the same choice. The keyboards' typing languages are set on the Keyboard page.")),
         // ── 3.18 a game's or an app's page ──
-        own("game:opens", "Opens on", C, GAME, "GamePage.kt", "GamePage.kt#GameAppSections", "AppConfigStore.kt#Route", "ForegroundAppService.kt#maybeRoute", paras = listOf(
+        own("game:opens", "Opens on", C, GAME, "GameSettingsPage.kt", "GameSettingsPage.kt#GameSettings", "AppConfigStore.kt#Route", "ForegroundAppService.kt#maybeRoute", paras = listOf(
             "The screen this app opens on when it starts. Any screen (the default) lets Android choose. Top or Bottom moves it there as it opens, from the launcher, a quick panel tile or a combo, and wakes that screen if Wayfinder had turned it off.",
             "If the app is already on a screen, it stays there, and moving it yourself later is not changed. Like every setting in this part of the page, it is the whole app's: on a game's page it applies to the whole emulator.")),
-        card(NavCards.APP_COMBOS, "GamePage.kt", "AppConfigStore.kt#ButtonsMode", "Controls.kt#effective", "Controls.kt#backToGame", "ControlsScreen.kt#saveBinding", "ForegroundAppService.kt#combosOffApp", seeAlso = listOf(NavCards.COMBOS.id), paras = listOf(
-            "Which Wayfinder combos work while this app has the controller. Usual (the default): your combos from {path:combos}. Custom: combos just for this app; picking it opens their editor, and Edit its combos opens it later.",
+        card(NavCards.APP_COMBOS, "GameSettingsPage.kt", "AppConfigStore.kt#ButtonsMode", "Controls.kt#effective", "Controls.kt#backToGame", "ControlsScreen.kt#saveBinding", "ForegroundAppService.kt#combosOffApp", seeAlso = listOf(NavCards.COMBOS.id), paras = listOf(
+            "Which Wayfinder combos work while this app has the controller. Usual (the default): your combos from {path:combos}. Custom: combos just for this app; Edit its combos opens them.",
             "A combo set there replaces your usual one with the same buttons or the same action, and one removed there is free in this app only. Off: no Wayfinder combo here; {btn:HOME} and {btn:BACK} do what Android does, and holding {hold:HOME} says combos are off. The AYN button's tap, hold and double tap still work.",
             "It applies to the app on the screen that has the controller.")),
-        own("game:guide", "Guide & notes", C, GAME, "GamePage.kt", "GamePage.kt#GameAppSections", "ForegroundAppService.kt#maybeOpenCompanion", "ForegroundAppService.kt#openCompanionNow", "ForegroundAppService.kt#openCompanion", "CompanionActivity.kt#keyFor", seeAlso = listOf(NavCards.GUIDE_DATA.id), paras = listOf(
+        own("game:guide", "Guide & notes", C, GAME, "GameSettingsPage.kt", "GameSettingsPage.kt#GameSettings", "ForegroundAppService.kt#maybeOpenCompanion", "ForegroundAppService.kt#openCompanionNow", "ForegroundAppService.kt#openCompanion", "CompanionActivity.kt#keyFor", seeAlso = listOf(NavCards.GUIDE_DATA.id), paras = listOf(
             "When this app comes to the top screen, Guide & notes opens on the bottom screen. That screen must be free: on its home screen, not turned off and not used by the game itself. It holds a web guide for the game and your notes, kept per game inside an emulator. Off (the default): no guide beside it.",
             "Open it now opens it at once on the bottom screen, or on the top one when a two-screen game covers the bottom. The button is on Wayfinder's pages only, not in a game. Opening it needs the Thor's system service. The guide loads its pages from the internet.")),
-        card(NavCards.APP_LIGHTS, "GamePage.kt", "GamePage.kt#GameAppSections", "HubRoutes.kt#lightsFor", "LightsPage.kt#LightsPage", kind = R, paras = listOf(
+        card(NavCards.APP_LIGHTS, "GameSettingsPage.kt", "GameSettingsPage.kt#GameSettings", "HubRoutes.kt#lightsFor", "LightsPage.kt#LightsPage", kind = R, paras = listOf(
             "The stick lights this app uses, and the way to where they are set. On a game's page opened from Games, it opens the lights of the whole emulator. In a game, it opens Game controls' Performance, where you pick this game's own lights.",
             "Its value says what they are now: the effect set for it, or Usual with the effect it takes from your usual lights.")),
-        card(NavCards.APP_MOVE, "GamePage.kt", "AppConfigStore.kt#reopensOnMove", "ForegroundAppService.kt#launchOnDisplay", paras = listOf(
+        card(NavCards.APP_MOVE, "GameSettingsPage.kt", "AppConfigStore.kt#reopensOnMove", "ForegroundAppService.kt#launchOnDisplay", paras = listOf(
             "What happens when you move or swap this app to the other screen. Keep running: it moves live and keeps its place. Reopen: it closes and opens again on the other screen, so its tabs and state reload; try it for an app that misbehaves after a move. The controller: {path:gc:move}.",
             "Automatic (the default): Reopen for Firefox and the browsers built on it, which can crash after a live move. Keep running for every other app; the choice says which. Reopening needs the Thor's system service. Only your own move or swap reopens: App pairs, Opens on and a combo that opens it move it live.")),
         // 1.5-beta3 b3zb: Game settings' half of "when the app moves"
-        card(NavCards.GC_MOVE, "RemapScreen.kt#MorePanel", "AppConfigStore.kt#followMove", "AppSettings.kt#focusFollowsMove", paras = listOf(
+        card(NavCards.GC_MOVE, "GameSettingsPage.kt#GameSettings", "AppConfigStore.kt#followMove", "AppSettings.kt#focusFollowsMove", paras = listOf(
             "When you move or swap this app to the other screen, does the controller follow it? Usual (the default) follows {path:screen}. Goes with it, or Stays. With the controller set to Always top or Always bottom, it stays.",
             "Whether the app keeps running or reopens there: {path:game:move}.")),
-        card(NavCards.APP_BACK, "GamePage.kt", "GamePage.kt#GameAppSections", "Controls.kt#backToGame", "Controls.kt#effective", "RetroArchBack.kt#usesBack", "RetroArchBack.kt#holdsBack", paras = listOf(
+        card(NavCards.APP_BACK, "GameSettingsPage.kt", "GameSettingsPage.kt#GameSettings", "Controls.kt#backToGame", "Controls.kt#effective", "RetroArchBack.kt#usesBack", "RetroArchBack.kt#holdsBack", paras = listOf(
             "Who gets the controller's {btn:BACK} in this app. Wayfinder: {btn:BACK} keeps its taps, hold and combos. The game: every {btn:BACK} goes to the app, held too, and no {btn:BACK} combos work here.",
             "Automatic (the default) gives it to RetroArch when RetroArch's own settings put something on {btn:BACK}, and to Wayfinder in every other app. The choice says which in brackets. While Game controls run, RetroArch gets it only when it holds {btn:BACK} itself, as a hotkey or a hold.",
             "{btn:BACK} pressed while you hold a game button reaches the app either way, for menus like RetroArch's. With Wayfinder, a single {btn:BACK} tap still reaches the app as a Back, unless a combo uses the tap.")),
         // ── Game controls (1.5-beta3 b3zb 2026-11-29): the sheets Y opens there (GameKeys'
         // rule: the focused row's, else the open panel's, else the drawing's part's, else the page's), on a game's page, over a
         // game and in a controller's every-game editor (gc(): GAME_CONTROLS_PAGES). Reset is X held (GameKeys.RESET_HOLD_MS) ──
-        gc(GameKeys.Sheet.PAGE, "Game controls", C, "RemapScreen.kt", "RemapScreen.kt#GameControls", "PanelSlot.kt#legend", "GamePageRules.kt#doorWords", "GameKeys.kt#RESET_HOLD_MS", "const:GameKeys.RESET_HOLD_MS", seeAlso = listOf(NavCards.LAYER.id), paras = listOf(
-            "Gives this game, or this whole app, its own buttons, sticks, gyro and macros while it has the controller. The drawing is the controller, with each change beside its part.",
+        gc(GameKeys.Sheet.PAGE, "Game controls", C, "RemapScreen.kt", "RemapScreen.kt#GameControls", "GameControlsRows.kt#PartRows", "GameKeys.kt#RESET_HOLD_MS", "const:GameKeys.RESET_HOLD_MS", seeAlso = listOf(NavCards.LAYER.id), paras = listOf(
+            "Gives this game, or this whole app, its own buttons, sticks, gyro and macros while it has the controller. The drawing is the controller, with each change beside its part; the rows beside it say what the selected part does.",
             "Walk the drawing with the D-pad: {menu:A} opens a part, and {menu:Y} on any control explains it. To reset a part, hold {menu:X} for {s:GameKeys.RESET_HOLD_MS}: a ring fills, and letting go sooner cancels. In a panel, hold {menu:X} anywhere, or its Reset.",
-            "With two controllers or more, {btn:L1} and {btn:R1} pick another one. Change a button finds a part when you press it; {btn:HOME} cancels. Except on a controller's own controls, the button under the drawing goes down to the app's own settings: Lights and more lands on its stick lights, More settings at their top.",
+            "{btn:L1} and {btn:R1} turn the page: Buttons, then Settings, with everything else about this game. With two controllers or more, the Controller row picks another one. Find a button selects the part you press; {btn:HOME} cancels.",
             "Nothing is changed at first (the default): every control works as usual. Changes do nothing where Game controls are off for this app.")),
-        gc(GameKeys.Sheet.FACE, "Face buttons", C, "RemapScreen.kt#GameFacePills", "RemapScreen.kt#setFace", "GameTabs.kt#faceOptions", "GameTabs.kt#faceLabel", paras = listOf(
+        gc(GameKeys.Sheet.FACE, "Layout", C, "GameControlsRows.kt#ControllerRows", "RemapScreen.kt#setFace", "GameTabs.kt#faceOptions", "GameTabs.kt#faceLabel", paras = listOf(
             "Which face button positions this game gets. Usual (the default) keeps the positions this controller has everywhere else. The other choice swaps them for this game only: Xbox when Usual is Nintendo, Nintendo when it is Xbox, PlayStation on a PlayStation controller.",
             "Only what the game reads changes; the names on the buttons stay. It needs Game controls on in this app. On a controller's tab, a pick gives that controller its own controls.")),
-        gc(GameKeys.Sheet.TABS, "Controls for", R, "RemapScreen.kt#ControllerTabItem", "Words.kt#tabMark", "GameTabs.kt#order", "ExtRules.kt#KeepPlace", seeAlso = listOf(NavCards.ORDER.id, NavCards.KEEP_PLACE.id), paras = listOf(
+        gc(GameKeys.Sheet.TABS, "Controller", R, "GameControlsRows.kt#ControllerRows", "Words.kt#tabMark", "GameTabs.kt#order", "ExtRules.kt#KeepPlace", seeAlso = listOf(NavCards.ORDER.id, NavCards.KEEP_PLACE.id), paras = listOf(
             "With a controller connected, each one has a tab: the Thor first, then each controller by player. The word after a controller's name says whose controls it plays here.",
             "Thor's: the Thor's controls for this game. Own: controls of its own. Plain: its buttons as they are. Away: it went off; its controls are kept, and {path:keepplace} says how long it keeps its player place.")),
         gc(GameKeys.Sheet.OWN, "Which controls", R, "RemapScreen.kt#WhichControlsPanel", "GameTabs.kt#whichControls", "GameTabs.kt#chip", "GameTabs.kt#useThorsAgain", "Words.kt#madeByEdit", paras = listOf(
@@ -674,7 +674,7 @@ object HelpText {
             "Or pick a kind under Becomes, with {menu:A}, {btn:L1} or {btn:R1}: Button (another button, several at once, the Guide button (Xbox / PS) on any button but {btn:A} and {btn:B}, or Nothing), Key, Mouse, Touch, Action (a Wayfinder action) or Macro.",
             "As usual is the default. To reset it, hold {menu:X} anywhere in the panel, or its Reset, for {s:GameKeys.RESET_HOLD_MS}; letting go sooner cancels.")),
         gc(GameKeys.Sheet.FIRES, "How it fires", I, "RemapScreen.kt#BindPopup", "PadRemap.kt#Fire", "ShiftRules.kt#fires", "ExtEngine.kt#turboHz", "ExtEngine.kt#LONG_MS", "const:PadRemap.TURBO_HZ", "const:ExtEngine.LONG_MS", parent = GameKeys.Sheet.BIND, paras = listOf(
-            "One press (the default): as you press it. Rapid: {n:PadRemap.TURBO_HZ} presses a second while you hold it. Stays on: one press turns it on, the next turns it off.",
+            "One press (the default): as you press it. Turbo: {n:PadRemap.TURBO_HZ} presses a second while you hold it. Stays on: one press turns it on, the next turns it off.",
             "Hold: 2nd: held for {s:ExtEngine.LONG_MS}, it does a second job. Twice: 2nd: two quick presses do a second job, so a single press waits a moment. The strip at the top of the panel picks which job you change. The Shift button offers only One press and Twice: 2nd.")),
         gc(GameKeys.Sheet.KEYS, "Key", C, "RemapScreen.kt#KeyboardTab", "RemapScreen.kt#KeyChip", "PadRemap.kt#MAX_KEYS", "const:RemapTarget.MAX_KEYS", paras = listOf(
             "The button presses keyboard keys, for PC games and apps that take a keyboard. Pick up to {n:RemapTarget.MAX_KEYS} keys; the × on a key takes it out.",
@@ -703,7 +703,7 @@ object HelpText {
         gc(GameKeys.Sheet.STICK_KEYS, "4 directions", I, "RemapScreen.kt#StickJobRows", "RemapScreen.kt#DirectionRows", "PadRemap.kt#DIR_BUTTONS", parent = GameKeys.Sheet.STICK, paras = listOf(
             "The stick presses a key or a button each way: Arrow keys (the default), W A S D for PC games, or Buttons, where Directions picks a button for each way. Pushed past half way, it presses that way; a diagonal presses two.")),
         gc(GameKeys.Sheet.STICK_FEEL, "Stick feel", C, "RemapScreen.kt#StickShapeRows", "RemapScreen.kt#StickRows", "PartPanel.kt#CURVES", "PadRemap.kt#StickShape", paras = listOf(
-            "Deadzone: small moves near the middle are ignored, so a drifting stick stays still. Usual (the default) is the deadzone every game gets, set on Test it; a controller with a deadzone of its own uses its own.",
+            "Deadzone: small moves near the middle are ignored, so a drifting stick stays still. Usual (the default) is the deadzone every game gets, set on Controller test; a controller with a deadzone of its own uses its own.",
             "Full at: full speed before the edge, for a stick that never gets there. Response: Linear is even, Precise centre is slow near the middle for fine aim, Fast goes far with a small push.",
             "Invert up / down or left / right, or Swap with the other stick, for games with odd camera controls.")),
         gc(GameKeys.Sheet.DPAD, "D-pad", C, "RemapScreen.kt#DpadPopup", "PadRemap.kt#DpadWhole", "PartPanel.kt#dpadHint", "const:GameKeys.RESET_HOLD_MS", paras = listOf(
@@ -726,21 +726,21 @@ object HelpText {
             "Pick Off, Left stick or Right stick, then its Speed, Invert, and whether Turning it aims left and right or up and down. After you choose, set it down for a second so it finds its centre.")),
         gc(GameKeys.Sheet.PARTS, "Its own buttons", C, "PartPanels.kt#PartPopup", "PartPanel.kt#PART_FIRES", "PartPanel.kt#partChoice", paras = listOf(
             "The buttons only this controller has: SL and SR on a Joy-Con, or its {btn:HOME} when you gave it to the game. Itself (the default), Another button or Nothing.",
-            "How it fires: One press, Rapid or Stays on, as on a button.")),
+            "How it fires: One press, Turbo or Stays on, as on a button.")),
         gc(GameKeys.Sheet.CHANGES, "Changes", R, "RemapScreen.kt#ChangesPanel", "GameSettings.kt#PUT_ALL_BACK", "const:GameKeys.RESET_HOLD_MS", paras = listOf(
             "Every change on this tab, one row each; press a row twice to remove that change. The face buttons, Performance and motion aim are not in this list.",
             "Reset all removes them all: hold it, or {menu:X} anywhere in the panel, for {s:GameKeys.RESET_HOLD_MS}; letting go sooner cancels.")),
-        // ── Game settings ──
-        gc(GameKeys.Sheet.SETTINGS, "Game settings", S, "RemapScreen.kt#MorePanel", "GameSettings.kt#thisGame", paras = listOf(
-            "The rarer settings, in groups. This game: Performance and who is player 1. All of the app: Game controls in this app and Controller when the app moves. These controls: the Shift button, Chords, Presets, Share these controls and Changes.",
-            "A controller's tab adds Remove its own controls and Bring back. A controller's every-game editor has only that last group.")),
-        card(NavCards.GC_PLAYER1, "RemapScreen.kt#MorePanel", "GameSettings.kt#playerOne", "ExtPadsCtl.kt#orderFor", seeAlso = listOf(NavCards.ORDER.id), paras = listOf(
+        // ── Settings ──
+        gc(GameKeys.Sheet.SETTINGS, "Settings", S, "GameSettingsPage.kt#GameSettings", paras = listOf(
+            "Everything about this game or app that isn't a button. A game of an emulator has its own Performance and player 1 first; the rest is for all of the app.",
+            "Controls: the Shift button, Presets and Share these controls. With another controller chosen on Buttons, also Remove its own controls and Bring back. A controller's every-game editor has only that group.")),
+        card(NavCards.GC_PLAYER1, "GameSettingsPage.kt#GameSettings", "GameSettings.kt#playerOne", "ExtPadsCtl.kt#orderFor", seeAlso = listOf(NavCards.ORDER.id), paras = listOf(
             "Who is player 1 while this game or app has the controller. Usual (the default) follows {path:order}. A connected one or The Thor sets it here only.",
             "It changes the next time the game starts: a running game keeps its controllers. The row shows while a controller is connected.")),
-        card(NavCards.GC_APP_LAYER, "RemapScreen.kt#MorePanel", "PadLayerCtl.kt#setForApp", "GameTabs.kt#layer", seeAlso = listOf(NavCards.LAYER.id), paras = listOf(
+        card(NavCards.GC_APP_LAYER, "GameSettingsPage.kt#GameSettings", "PadLayerCtl.kt#setForApp", "GameTabs.kt#layer", seeAlso = listOf(NavCards.LAYER.id), paras = listOf(
             "Usual (the default) follows {path:layer}. On: this app always gets Game controls. Off: it reads the Thor's buttons directly, for a game that ignores Game controls, and nothing in Game controls works there.",
             "It is the whole app's: in an emulator, every game in it. The notice shown while they are off turns it On in one press.")),
-        gc(GameKeys.Sheet.SHIFT, "Shift button", C, "RemapScreen.kt#MorePanel", "ShiftRules.kt#caption", "ShiftRules.kt#fires", "PadRemap.kt#SHIFTS", paras = listOf(
+        gc(GameKeys.Sheet.SHIFT, "Shift button", C, "GameSettingsPage.kt#GameSettings", "ShiftRules.kt#caption", "ShiftRules.kt#fires", "PadRemap.kt#SHIFTS", paras = listOf(
             "One button that gives the others a second job: Off (the default), {btn:SELECT}, {btn:START}, {btn:L3} or {btn:R3}. While you hold it, only the jobs set for it work, each set in its button's panel, with the Shift button.",
             "Pressed alone, it reaches the game a little late, as you let go, or does its own job if you gave it one. It fires One press or Twice: 2nd only, and it can't be in a chord.")),
         gc(GameKeys.Sheet.CHORDS, "Chords", C, "RemapScreen.kt#ChordsPanel", "PadRemap.kt#MAX_CHORDS", "ShiftRules.kt#refusedInChord", "const:PadRemap.MAX_CHORDS", "const:GameKeys.LISTEN_MS", paras = listOf(
@@ -751,7 +751,7 @@ object HelpText {
             "In RetroArch: its own default hotkeys (save, load, fast-forward, menu) with {btn:SELECT} held, which makes {btn:SELECT} the Shift button. In some other emulators: their menu with {btn:SELECT} and {btn:START}. Copy from another app takes that app's changes, after a second press when you have some.")),
         gc(GameKeys.Sheet.SHARE, "Share these controls", R, "RemapScreen.kt#ShareChoice", "ProfileShare.kt#strip", "ProfileShare.kt#SAFE_KEYS", paras = listOf(
             "Saves these controls in a file: in Download / Wayfinder, or sent with another app. Wayfinder's combos, its actions and system keys are never in it, and its macros arrive turned off.")),
-        card(NavCards.GC_BRING_BACK, "RemapScreen.kt#MorePanel", "PadControls.kt#keptCount", "PadRules.kt#KEEP", "const:PadRules.KEEP", paras = listOf(
+        card(NavCards.GC_BRING_BACK, "GameSettingsPage.kt#GameSettings", "PadControls.kt#keptCount", "PadRules.kt#KEEP", "const:PadRules.KEEP", paras = listOf(
             "On a controller's tab, Remove its own controls (press it twice) deletes this controller's own controls here.",
             "What a change or Remove replaced is kept: Bring back its earlier controls returns it, each press one step further back, up to {n:PadRules.KEEP}.")),
         gc(GameKeys.Sheet.WHICH, "Which game?", C, "RemapScreen.kt#AppsPanel", "GameSettings.kt#scope", "GameProfiles.kt#create", paras = listOf(
@@ -767,7 +767,7 @@ object HelpText {
             "Usual (the default) keeps your refresh rate, or its app's for a game. 120 Hz looks smoother in games that run fast and uses more battery than 60 Hz.")),
         gc(GameKeys.Sheet.BOTTOM, "Bottom screen", I, "RemapScreen.kt#PerfPanel", "ForegroundAppService.kt#onTopAppMaybeChanged", "AppConfigStore.kt#SecondScreenPolicy", parent = GameKeys.Sheet.PERF, paras = listOf(
             "The bottom screen while this app is on top. Usual (the default): no change, or its app's choice for a game. Keep on: it stays on, and the timer that turns it off waits. Off: it turns dark, to save battery, and comes back when you leave; it waits while Wayfinder is open on it.")),
-        gc(GameKeys.Sheet.FPS, "Frame-rate counter", I, "RemapScreen.kt#PerfPanel", "AppSettings.kt#fpsCounter", "ForegroundAppService.kt#reapplyFps", parent = GameKeys.Sheet.PERF, paras = listOf(
+        gc(GameKeys.Sheet.FPS, "Frame rate", I, "RemapScreen.kt#PerfPanel", "AppSettings.kt#fpsCounter", "ForegroundAppService.kt#reapplyFps", parent = GameKeys.Sheet.PERF, paras = listOf(
             "Shows or hides the frame-rate counter for this app only. Usual (the default) follows {path:screens:fps}, or its app's choice for a game.")),
         card(NavCards.GC_LIGHTS, "RemapScreen.kt#PerfPanel", "StickLights.kt#LightMode", "LightsPage.kt#LightsPage", kind = I, under = GameKeys.Sheet.PERF, paras = listOf(
             "This game's or app's own stick lights. Usual (the default) takes your usual lights, or its app's for a game. Off, Colour, Breathing, Spectrum, Screen (the screen's colours) or AYN's own.",
@@ -775,7 +775,7 @@ object HelpText {
         // ── a game's or an app's page (b3zb slice 4): Performance and screen ──
         own("game:perf", "Performance and screen", R, GAME, "GamePage.kt#perfSummary", "RemapScreen.kt#PerfPanel", paras = listOf(
             "The whole app's performance, fan, refresh rate, bottom screen and frame-rate counter, in one panel. Usual is what the quick panel is set to.",
-            "A game inside it can have its own: in that game, Game settings, then Performance.")),
+            "A game inside it can have its own: in that game, Settings, then Performance.")),
     ).associateBy { it.id }
 
     /** Ids that open nothing, each with its reason (NONE, HIDDEN, LATER of HELP_OVERHAUL_PLAN 2.1): [HelpNotes]. */

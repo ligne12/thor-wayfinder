@@ -221,7 +221,7 @@ private fun TourCard(s: TourStep, scroll: ScrollState) {
         Column(Modifier.padding(horizontal = 26.dp, vertical = 20.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(44.dp).background(g.accent.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(s.icon, null, tint = g.accent, modifier = Modifier.size(24.dp))
+                    Icon(s.icon, null, tint = g.icon, modifier = Modifier.size(24.dp))
                 }
                 Text(s.title, color = g.textPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
@@ -443,7 +443,7 @@ private fun AccessRows() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (icon, what, why) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                Icon(icon, null, tint = g.accent, modifier = Modifier.size(22.dp).padding(top = 2.dp))
+                Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp).padding(top = 2.dp))
                 Text(androidx.compose.ui.text.buildAnnotatedString {
                     pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = g.textPrimary)); append(app.wayfinder.ui.tr(what)); pop()
                     append(": "); append(app.wayfinder.ui.tr(why))

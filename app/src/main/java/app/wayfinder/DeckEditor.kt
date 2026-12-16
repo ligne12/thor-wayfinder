@@ -80,7 +80,7 @@ fun ColumnScope.DeckEditorSection() {
             { DeckSettings.choosePointerSpeed(PointerSpeed.step(DeckSettings.pointerSpeed, faster = true)) })
     }
 
-    SectionHeader("Your own buttons · My pad", help = NavCards.KB_MYPAD.id)
+    SectionHeader("Custom pad", help = NavCards.KB_MYPAD.id)
     GlassPanel(Modifier.fillMaxWidth().helpScope(NavCards.KB_MYPAD.id).focusId(id = NavCards.KB_MYPAD.id).focusGroup(), radius = app.wayfinder.ui.Radii.Card) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Buttons you make for Keyboard & mouse: each one types a text you save, or presses a key " +
@@ -88,7 +88,7 @@ fun ColumnScope.DeckEditorSection() {
                 color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
             // F14: hidden from the deck, My pad is still made and kept here
             if (!app.wayfinder.deck.DeckShown.shows(app.wayfinder.deck.PAD_CUSTOM, DeckSettings.hiddenPads))
-                app.wayfinder.ui.Caption("My pad is hidden on Keyboard & mouse. Show it again in Which pads show.")
+                app.wayfinder.ui.Caption("Custom pad is hidden on Keyboard & mouse. Show it again in Visible pads.")
             if (DeckSettings.custom.isEmpty()) {
                 app.wayfinder.ui.Caption("Nothing yet. Start from an example:")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

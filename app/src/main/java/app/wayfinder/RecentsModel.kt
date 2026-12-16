@@ -28,6 +28,10 @@ object RecentsModel {
      */
     fun opening(top: String?, host: String, waitedMs: Long): Boolean = waitedMs < OPENING_MS && (top == null || top == host)
 
+    /** A D-pad press the other way round ([last]: which way the last one came, and when) within this is the same press. */
+    private const val SAME_PRESS_MS = 120L
+    fun samePress(last: Pair<Boolean, Long>?, arrow: Boolean, now: Long): Boolean = last != null && last.first != arrow && now - last.second < SAME_PRESS_MS
+
     /** The carousel's order, Android's: the oldest on the left. */
     fun order(tasks: List<RecentTask>): List<RecentTask> = tasks.sortedWith(compareBy({ it.lastActive }, { it.taskId }))
 
@@ -35,11 +39,53 @@ object RecentsModel {
     fun initial(ordered: List<RecentTask>, origin: String?): Int =
         ordered.indexOfLast { it.pkg == origin }.takeIf { it >= 0 } ?: ordered.lastIndex
 
-    /** The memory in use, for an idea of what closing apps would free (Thomas's ask): `RAM 5.7 / 16.0 GB` (10^9 bytes). */
-    fun ramText(total: Long, available: Long): String =
-        String.format(java.util.Locale.ROOT, "RAM %.1f / %.1f GB", (total - available).coerceAtLeast(0) / 1e9, total.coerceAtLeast(0) / 1e9)
+    /** The memory in use, in GB (10^9 bytes, as the Thor's 16). */
+    class Ram(val used: Float, val total: Float) {
+        val share: Float get() = if (total > 0) (used / total).coerceIn(0f, 1f) else 0f
+        fun text(): String = String.format("%.1f of %.0f GB", used, total)
+    }
+
+    /** From /proc/meminfo: what is in use is what Android could not take back at once (MemAvailable), the same here, in the
+     *  panel and in Details. Null: unreadable. */
+    fun ram(meminfo: String): Ram? {
+        fun kb(key: String) = Regex("^$key:\\s+(\\d+) kB", RegexOption.MULTILINE).find(meminfo)?.groupValues?.get(1)?.toLongOrNull()
+        val total = kb("MemTotal") ?: return null
+        val free = kb("MemAvailable") ?: return null
+        return Ram((total - free).coerceAtLeast(0) * 1024 / 1e9f, total * 1024 / 1e9f)
+    }
+
+    /** Each app's memory in MB, from [RecentsTool]'s mem mode (`OK pkg=MB …`). */
+    fun memory(out: String?): Map<String, Int> = if (out?.startsWith("OK") != true) emptyMap()
+        else out.split(' ').drop(1).mapNotNull { f -> f.substringAfter('=', "").toIntOrNull()?.let { f.substringBefore('=') to it } }.toMap()
+
+    fun sizeText(mb: Int): String = if (mb < 1000) "$mb MB" else String.format("%.1f GB", mb / 1000f)
+
+    /** Said once the apps cleared are really gone: "DroidDeck closed · 2.9 GB freed". */
+    fun cleared(names: List<String>, freedGb: Float): String =
+        (names.singleOrNull() ?: "${names.size} apps") + " closed" +
+            if (freedGb < 0.1f) "" else String.format(" · %.1f GB freed", freedGb)
 
     /** What "Clear all" keeps: the locked apps, every app seen on the other screen, and [always] (the homes, Wayfinder). */
     fun clearKeep(locked: Set<String>, otherScreenApps: Collection<String>, always: Set<String>): Set<String> =
         locked + always + otherScreenApps
+
+    /**
+     * Of the apps [seen] on the other screen, those that run there. One whose tasks are all on this screen ([here]) only puts a
+     * window there (DroidDeck's panel under its game): kept as "the other screen's app", it could not be cleared. No task listed
+     * for it: no proof, it stays.
+     */
+    fun runsElsewhere(seen: Collection<String>, tasks: List<RecentTask>, here: Int): List<String> =
+        seen.filter { p -> tasks.filter { it.pkg == p }.let { own -> own.isEmpty() || own.any { it.display != here } } }
+
+    /** The packages [RecentsTool] lists under [key] in its answer (`OK … | removed:[a b] kept:[c]`); none if it failed. */
+    fun listed(out: String?, key: String): Set<String> {
+        if (out?.startsWith("OK") != true) return emptySet()
+        return Regex("$key:\\[([^\\]]*)]").find(out)?.groupValues?.get(1).orEmpty().split(' ').filter { PKG.matches(it) && '.' in it }.toSet()
+    }
+
+    /**
+     * The [closed] apps whose leftover processes can go: not opened again ([open]: a task), nothing of theirs still at work
+     * ([busy]: music, a download, DroidDeck ending its Steam session — it uploads the saves, ~8 s).
+     */
+    fun sweepable(closed: Set<String>, open: Set<String>, busy: Set<String>): Set<String> = closed - open - busy
 }

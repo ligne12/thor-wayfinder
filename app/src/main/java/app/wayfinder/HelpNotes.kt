@@ -10,13 +10,13 @@ internal object HelpNotes {
     val noSheet: Map<String, String> = mapOf(
         NavCards.EVERY.id to "a door to its page; its value lists what is inside",
         NavCards.COMBOS.id to "a door to its page",
-        NavCards.TEST_IT.id to "a door; Test it explains itself and the controller feeds that page",
+        NavCards.TEST_IT.id to "a door; Controller test explains itself and the controller feeds that page",
         NavCards.PAIRS.id to "a door to its page",
         NavCards.KB_DECK.id to "a fold: its value lists what is inside (folds get no sheet, N1)",
-        NavCards.HUB_SCREEN.id to "hidden while Simplify.M1 is on (Where Wayfinder opens says it)",
-        NavCards.YOUR_COMBOS.id to "hidden while Simplify.M1 is on (Where Wayfinder opens says it)",
+        NavCards.HUB_SCREEN.id to "hidden while Simplify.M1 is on (Open Wayfinder on says it)",
+        NavCards.YOUR_COMBOS.id to "hidden while Simplify.M1 is on (Open Wayfinder on says it)",
         "pad:recentre" to "an action its value explains (Re-centre its sticks)",
-        "pad:identity" to "What games see is a picture strip, not a setting (V7 drew it without a control); its text waits for a later release",
+        "pad:identity" to "Seen by games is a picture strip, not a setting (V7 drew it without a control); its text waits for a later release",
         "help:fix" to "the Help questions: the whole answer is on the card",
         "panel:ayn_rows" to "a row to Combos (Tap, hold and double tap)",
     )
@@ -25,13 +25,13 @@ internal object HelpNotes {
      *  drawn on it or a reason here. */
     val noSheetPages: Map<String, String> = mapOf(
         HubPage.HOME to "Wayfinder's home: tiles, a status strip and warnings that act in one press",
-        HubPage.MORE to "doors to the More pages: each value says what is on",
+        HubPage.MORE to "the home under an old route",
         HubPage.SEARCH to "a search box and its results",
         HubPage.TOUR to "the tour explains itself step by step",
         HubPage.LICENSES to "a list of licenses",
         HubPage.APPS to "the list of games and apps: each tile is a door",
-        HubPage.PADTEST to "Test it: the controller feeds the page (its help button is a button under test)",
-        "padtest:*" to "Test it: the controller feeds the page (its help button is a button under test)",
+        HubPage.PADTEST to "Controller test: the controller feeds the page (its help button is a button under test)",
+        "padtest:*" to "Controller test: the controller feeds the page (its help button is a button under test)",
         HubPage.SHOTS to "the Screens page under another route: the sheets of the Screens page",
     )
 
@@ -43,7 +43,7 @@ internal object HelpNotes {
         "features:deck" to "Keyboard & mouse, and Mouse mode where it can't open: its two clicks and its stick-click hold",
         // 1.5-beta4 (GitHub D#158): Korean joins Japanese and Chinese; its seven Shift letters count as seven words
         // 1.5-beta4 (b4l, 2026-12-04): the button under the drawing says where it goes ("Lights and more")
-        "gc:page" to "the page's whole walk: the drawing, reset, controllers, Change a button and the button to the settings below",
+        "gc:page" to "the page's whole walk: the drawing, reset, its two pages, the controllers and Find a button",
         "keyboard:languages" to "three typing engines, each with its own keys, and which installs get them by default",
         "sleep:lid" to "the guard, its heat check, its default and the magnetic cable exception",   // 1.5-beta3 (GitHub D#149)
         // 1.5 (GitHub #159, 2026-12-06b): one sentence for AYN's bottom screen off undone as it comes on (device pass W1)

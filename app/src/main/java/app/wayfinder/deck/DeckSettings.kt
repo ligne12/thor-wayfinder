@@ -163,10 +163,10 @@ object DeckSettings {
 
     /** A fixed grid (4 wide, at least 3 rows) so a few buttons stay button-sized; blanks stay empty. */
     fun customPad(): DeckPad {
-        if (custom.isEmpty()) return DeckPad(PAD_CUSTOM, "My pad", emptyList())
+        if (custom.isEmpty()) return DeckPad(PAD_CUSTOM, "Custom pad", emptyList())
         val keys = custom.map { it.toDeckKey() }
         val cells = maxOf(12, (keys.size + 3) / 4 * 4)
         val grid = (keys + List(cells - keys.size) { DeckKey("") }).chunked(4)
-        return DeckPad(PAD_CUSTOM, "My pad", grid)
+        return DeckPad(PAD_CUSTOM, "Custom pad", grid)
     }
 }

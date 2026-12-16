@@ -20,6 +20,8 @@ data class IisuLook(
     val glassOutline: Boolean? = null,
     val font: String? = null,
     val ringTurns: Boolean? = null,   // Motion: the focus ring's gradient turns (iiSU's focus ring animation)
+    val pageSlides: Boolean? = null,  // Motion › Page swipe animations: off, a page changes at once
+    val haptics: String? = null,      // Audio › Enable haptics: "off", "weak", "strong" ([Haptics])
     val blur: Boolean? = null,        // Glass › Glass Blur (absent = on; off writes the home glass mode "Opaque")
 ) {
     /** The four colours the theme builder takes (glassColorsFor's "your own colours" path), for the light or dark look. */
@@ -29,15 +31,15 @@ data class IisuLook(
         // only weighs on menus: with the colour off it is greyed in iiSU.
         val tinted = glassTint != null && (glassTint ushr 24) != 0
         val opacity = ((if (tinted) glassOpacity else null) ?: if (dark) 0.60f else 0.72f).coerceIn(0f, 1f)
-        // dark: measured on iiSU's dark settings and home (page #252525 to #2D2F34, cards #2B2C31)
-        val plain = if (dark) 0xFF2E2F34L else 0xFFFFFFFFL
-        val bg = if (dark) 0xFF262628L else 0xFFF2F2F2L
+        // measured on iiSU's settings, both themes: the page, and the cards lighter than it (the middle of their slight gradient)
+        val plain = if (dark) 0xFF2D2F32L else 0xFFF4F7F8L
+        val bg = if (dark) 0xFF252526L else 0xFFDFE3E7L
         fun tint(c: Long, t: Double) = if (!tinted) c.toInt() else TokenArgb.mix(c, TokenArgb.of(glassTint!!), t).toInt()
         return CustomColours(
             bg = tint(bg, 0.10),
             card = (tint(plain, 0.13) and 0x00FFFFFF) or (Math.round(opacity * 255) shl 24),
             text = if (dark) 0xFFF7F8FA.toInt() else 0xFF4E4A56.toInt(),
-            accent = selection().second, accent2 = ACCENT2,   // iiSU's selected text: the selection gradient's middle
+            accent = selection().second, accent2 = stops().last(),   // iiSU's selected text: the selection gradient's middle
             ring = selection().first,
             outline = true,   // iiSU draws its rim on every card and tile, whatever its glass outline setting (home only)
         )
@@ -51,8 +53,6 @@ data class IisuLook(
         const val ACCENT2 = 0xFF9675E3.toInt()
         /** iiSU's slider fill (its settings' sliders, measured): one flat light cyan, not the gradient. */
         const val SLIDER = 0xFF72C5E4.toInt()
-        /** iiSU's light menu card (its settings, around a slider, measured): the slider's white track and thumb read on it. */
-        const val MENU_LIGHT = 0xFFF1F6F8.toInt()
         /** iiSU's own selection gradient (its brand cyan and violet, read in its code): with the custom one off, or unset. */
         const val BRAND_CYAN = 0xFF71E0FF.toInt()
         const val BRAND_VIOLET = 0xFFC56EFF.toInt()
@@ -87,6 +87,18 @@ data class IisuLook(
         return Triple(from, hueMix(from, to, 0.5f), to)
     }
 
+    /** What fills a tile that is on, a choice, a switch: the user's selection gradient once they chose one, else the gradient of
+     *  iiSU's own controls. */
+    fun stops(): List<Int> = if (customGradient == true) selection().toList() else listOf(SKY, ACCENT, ACCENT2)
+
+    /** [c] darkened (lightened on [dark]) until it reads at [target] : 1 on each of [under]: its hue stays — moved toward the
+     *  text's grey, the chosen part's name read as the others'. */
+    private fun readable(c: Long, under: List<Long>, dark: Boolean, target: Double): Long {
+        val end = if (dark) 0xFFFFFFFF else 0xFF000000
+        for (i in 0..20) TokenArgb.mix(c, end, i / 20.0).let { m -> if (under.all { TokenArgb.contrast(m, it) >= target }) return m }
+        return end
+    }
+
     /**
      * The theme for this look. Cards and tiles take the look of iiSU's empty home tiles: 13 % black over the backdrop
      * (measured on both themes, the same at 45 % and 90 % glass opacity — the dots show through); a glass colour tints
@@ -96,15 +108,17 @@ data class IisuLook(
         val base = glassColorsFor(look(dark))
         val veil = Color.Black.copy(alpha = 0.13f)
         val fill = Brush.verticalGradient(listOf(veil, veil))
-        // text measured against the box as drawn (the veil over the background), not the card colour the builder knew
-        val box = TokenArgb.mix(TokenArgb.of(base.base.toArgbInt()), 0xFF000000, veil.alpha.toDouble())
+        // text measured against what it is drawn on, the card and the page under it: no fainter than reads on both
+        val under = listOf(base.surfaceModal, base.base).map { TokenArgb.of(it.toArgbInt()) }
         val text = TokenArgb.of(base.textPrimary.toArgbInt())
-        // ink on the accent fills as drawn — the fixed gradient's stops (the accent itself only tints icons and words)
-        val fills = listOf(SKY, ACCENT, ACCENT2).map { TokenArgb.of(it) }
+        // ink on the accent fills as drawn: the gradient's stops (the accent itself only tints icons and words)
+        val fills = stops().map { TokenArgb.of(it) }
         val ink = listOf(0xFF0A0C14, 0xFFFFFFFF).maxBy { c -> fills.minOf { TokenArgb.contrast(c, it) } }
-        return base.copy(panelFill = fill, panelFillFocused = fill, panel = veil,
-            textSecondary = base.textPrimary.copy(alpha = TokenArgb.minAlpha(text, box, 4.5, 0.82).toFloat()),
-            textTertiary = base.textPrimary.copy(alpha = TokenArgb.minAlpha(text, box, 3.0, 0.58).toFloat()),
+        // the user's selection colours fill as they are; as an icon or a word, no fainter than reads (a pale pink on light cards)
+        fun ink(target: Double) = Color(readable(TokenArgb.of(base.accent.toArgbInt()), under, dark, target).toInt())
+        return base.copy(stops = stops().map { Color(it) }, wordStops = fills.map { Color(readable(it, under, dark, 4.5).toInt()) }, accent = ink(3.0), inkOverride = ink(4.5), panelFill = fill, panelFillFocused = fill, panel = veil,
+            textSecondary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 4.5, 0.82) }.toFloat()),
+            textTertiary = base.textPrimary.copy(alpha = under.maxOf { TokenArgb.minAlpha(text, it, 3.0, 0.58) }.toFloat()),
             onAccent = Color(ink.toInt()))
     }
 

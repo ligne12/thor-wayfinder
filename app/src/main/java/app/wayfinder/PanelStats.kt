@@ -180,7 +180,7 @@ object DetailsText {
                 .joinToString(" · ").ifEmpty { null }
             "time" -> if (r.plugged) r.plugPhrase ?: "charging" else r.hoursLeft?.let { "${it.toInt()} h ${((it % 1) * 60).toInt()}" }
             "power" -> r.watts?.let { "%.1f W".format(it) }
-            "ram" -> v?.ramUsedGb?.let { "%.1f GB".format(it) }
+            "ram" -> v?.ramUsedGb?.let { u -> v.ramTotalGb?.let { "%.1f of %.0f GB".format(u, it) } ?: "%.1f GB".format(u) }
             "usage" -> v?.cpuLoad?.let { "$it %" }
             "storage" -> r.storage?.inside?.let { "%.0f GB".format(it) }
             "fps" -> r.fps.let { f -> if (f == null || !f.game) "none" else f.now?.let { if (it == 0) "idle" else "$it" } }

@@ -155,9 +155,13 @@ fun Modifier.helpKey(id: String?, title: String? = null, words: String? = null):
     val open = { host.show(HelpAsk(id, t, w, byTouch = false, returnTo = null, entry = page, look = look)) }
     // debug builds: `--es help <id>` opens it once it is drawn (two frames: the page's own entry focus first)
     HelpDebug.OpenWhenDrawn(id, open)
+    // iiSU fork: the rows are bare: the help button is said once, in the page's legend, while the focus is here
+    val roles = LocalFocusRole.current
+    var focused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (roles != null && focused) androidx.compose.runtime.DisposableEffect(roles) { roles.help++; onDispose { roles.help-- } }
     // dfix4 (O-QGB1): a Search result found in this sheet lands here ([HelpFocus]); review: on the first control that carries it
     this.focusIdFirst(HelpFocus.key(id))
-        .onFocusChanged { if (!it.hasFocus) armed[0] = false }
+        .onFocusChanged { focused = it.hasFocus; if (!it.hasFocus) armed[0] = false }
         .onKeyEvent { e ->
             if (e.key != Key.ButtonY || TypingNow.fields > 0) return@onKeyEvent false
             when (e.type) {
@@ -197,6 +201,8 @@ fun HelpMark(id: String, title: String?, words: String?, focused: Boolean, retur
     val tapNow by rememberUpdatedState(tap)
     HelpDebug.OpenWhenDrawn(id, tap)
     val badge = focused && !InputMode.lastWasTouch
+    // iiSU fork: with a controller the legend says it ([helpKey]); a finger keeps its "?"
+    if (LocalSettingsLook.current && !InputMode.lastWasTouch) return
     Box(modifier.padding(start = 8.dp).width(slotWidth()).height(MARK_DP.dp)
         .pointerInput(Unit) { detectTapGestures { tapNow() } }
         .semantics {

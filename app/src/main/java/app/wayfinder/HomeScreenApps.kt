@@ -99,6 +99,6 @@ internal object HomeScreenApps {
 /** The words for a home screen app's pages (GitHub #150). */
 internal object HomeScreenWords {
     // review fix: only what reads the home (perf, refresh, bottom screen, frame rate; combos; lights), not Opens on or the guide
-    const val PAGE = "A home screen app: Performance and screen, Wayfinder combos and lights count while no app is open on either screen."
+    const val PAGE = "A home screen app: Performance, combos and lights count while no app is open on either screen."
     fun perf(label: String) = "While $label is in front and no app is open. Usual: what the quick panel is set to."   // b3zb (gc_words 1.9)
 }

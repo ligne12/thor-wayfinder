@@ -115,7 +115,7 @@ internal fun ControllerListPage(myDisplayId: Int, onBack: () -> Unit, go: (Strin
             icon = Icons.Rounded.Tune, id = NavCards.EVERY.id, end = RowEnd.CHEVRON) { go(HubPage.EXTPADS) }
         if (ExtPadsCtl.holdBroken) Caption("AYN's system took over a controller: it now uses AYN's id, so an emulator may lose it after a reconnect.")
 
-        SectionHeader("Combos and Game controls")
+        SectionHeader("Buttons")
         // b3za (CMB-191): turned off from its card, the ring goes to the row under it (Combos)
         val entryHere = LocalEntryFocus.current
         AynHomeWarning(onDone = { entryHere?.request(NavCards.COMBOS.id) })
@@ -150,7 +150,7 @@ private fun ThorGamesSee(slots: List<GamesSeeRules.Slot>) {
     app.wayfinder.ui.GlassPanel(Modifier.fillMaxWidth(), radius = app.wayfinder.ui.Radii.Card) {
         androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            Text("What games see", color = g.textPrimary, style = MaterialTheme.typography.titleSmall)
+            Text("Seen by games", color = g.textPrimary, style = MaterialTheme.typography.titleSmall)
             GamesSeeStrip(slots)
         }
     }

@@ -135,9 +135,9 @@ val LocalPadLook = compositionLocalOf<PadLook?> { null }
 /** The look to draw with here (it reads state: recomposes when a face style or a controller changes). */
 @Composable fun currentLook(): PadLook = LocalPadLook.current ?: ButtonNames.thorLook
 
-/** The whole trigger: [modifier] + button, or button + press tag. */
+/** The whole trigger: [modifier] + button, or button + press tag. [tap]: a button tapped on its own says so (a list, where others are held). */
 @Composable
-fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadLook = currentLook()) {
+fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadLook = currentLook(), tap: Boolean = false) {
     val g = LocalGlass.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (t.modifier != null) {
@@ -145,18 +145,21 @@ fun TriggerGlyphs(t: Trigger, size: Dp = 30.dp, dim: Boolean = false, look: PadL
             Text("+", color = g.textTertiary, fontSize = (size.value * 0.55f).sp, fontWeight = FontWeight.SemiBold)
         }
         ButtonGlyph(t.button, size, dim, look)
-        if (t.press != Press.TAP) PressTag(t.press)   // 1.4: a combo's second button can be doubled / held too
+        if (t.press != Press.TAP || tap && t.modifier == null) PressTag(t.press)   // 1.4: a combo's second button can be doubled / held too
     }
 }
 
 @Composable
-private fun PressTag(p: Press) {
+internal fun PressTag(p: Press) = WordTag(when (p) { Press.DOUBLE_TAP -> "×2"; Press.TRIPLE_TAP -> "×3"; Press.HOLD -> "hold"; Press.TAP -> "tap" })
+
+@Composable
+internal fun WordTag(text: String) {
     val g = LocalGlass.current
-    val text = when (p) { Press.DOUBLE_TAP -> "×2"; Press.TRIPLE_TAP -> "×3"; Press.HOLD -> "hold"; Press.TAP -> "" }
     Box(
         // solid: readable on any row, selected or not (QA2 — accent on accent vanished)
-        Modifier.background(g.accent, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-    ) { Text(text, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge) }
+        // iiSU fork: the user's own colour as a value's pill has it (the accent is darkened for words on light), its ink by contrast
+        Modifier.background(g.pill, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+    ) { Text(text, color = inkOn(g.pill.toArgb()), style = MaterialTheme.typography.labelLarge) }
 }
 
 /** 1.3.1 — the AYN button (not a [ThorButton]: it never goes through combos), tapped or held. Build 18 (A15): on a controller
@@ -265,15 +268,11 @@ fun DrawScope.drawFaceMark(m: FaceMark, center: Offset, s: Float, color: Color) 
     }
 }
 
-/**
- * Build 18 (A8): a stick flick's arrow — a filled arrowhead (notched, the marks' style) just inside the rim of a stick badge
- * of side [s], pointing the way flick [b] goes (RS_UP / LS_UP up, …_RIGHT right…). Drawn pointing up, then turned.
- */
+/** A stick flick's arrow in a box of side [s]: a solid triangle pointing the way flick [b] goes (RS_UP up, LS_RIGHT right…). */
 fun flickArrowPath(b: ThorButton, s: Float): Path {
     val c = s / 2f
-    // (x, y) from the centre, × the side, y down: the tip on the rim, two wings, the notch between them
-    val up = listOf(0f to -0.47f, 0.2f to -0.24f, 0f to -0.31f, -0.2f to -0.24f)
-    val turned = up.map { (x, y) ->
+    // (x, y) from the centre, × the side, y down
+    val pts = listOf(0f to -0.34f, 0.5f to 0.26f, -0.5f to 0.26f).map { (x, y) ->
         val (tx, ty) = when {
             b.name.endsWith("_RIGHT") -> -y to x
             b.name.endsWith("_DOWN") -> -x to -y
@@ -282,11 +281,7 @@ fun flickArrowPath(b: ThorButton, s: Float): Path {
         }
         Offset(c + tx * s, c + ty * s)
     }
-    return Path().apply {
-        moveTo(turned[0].x, turned[0].y)
-        for (i in 1 until turned.size) lineTo(turned[i].x, turned[i].y)
-        close()
-    }
+    return Path().apply { moveTo(pts[0].x, pts[0].y); for (p in pts.drop(1)) lineTo(p.x, p.y); close() }
 }
 
 /** dev build 16 (WP5): [text] laid out for a canvas on one line (ellipsized past [maxWidth] px), PlayStation's marks
@@ -418,7 +413,9 @@ internal fun MarkBadge(mark: FaceMark, size: Dp, dim: Boolean = false, look: Pad
 
 /** A glyph's letters: the line box trimmed to them and centred, bold. Inside a line of text (a legend's inline badge) a
  *  plain Text took that line's height and sat low in its circle (seen on the Thor, dev build 16: the legend's A / Y). */
+@Composable
 private fun letterStyle(fontSize: TextUnit) = TextStyle(
+    fontFamily = MaterialTheme.typography.labelLarge.fontFamily,     // iiSU fork: iiSU's font, as every word beside it
     fontSize = fontSize, fontWeight = FontWeight.Bold, lineHeight = fontSize,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
@@ -455,40 +452,28 @@ fun ButtonGlyph(b: ThorButton, size: Dp = 30.dp, dim: Boolean = false, look: Pad
             }
         }
         b == ThorButton.L1 || b == ThorButton.R1 || b == ThorButton.L2 || b == ThorButton.R2 -> {
-            val shape = RoundedCornerShape(topStart = size * 0.45f, topEnd = size * 0.45f, bottomStart = 6.dp, bottomEnd = 6.dp)
+            val shape = RoundedCornerShape(size * 0.25f)     // iiSU fork: as iiSU's LB and RB
             // build 18 (A17): the word at 0.55 of the badge, never under 11 sp (0.42: Game controls' legend L1 / R1 at 7–9 px)
             Box(
-                Modifier.height(size).widthIn(min = size * 1.5f).background(chip, shape).border(1.dp, rim, shape).padding(horizontal = 6.dp),
+                Modifier.height(size).widthIn(min = size * SHOULDER_MIN).background(chip, shape).border(1.3.dp, rim, shape).padding(horizontal = SHOULDER_PAD.dp),
                 contentAlignment = Alignment.Center,
             ) { NameText(Vocab.name(b, look), color = ink, maxLines = 1, style = letterStyle(shoulderTextSp(size.value).sp)) }   // LB, ZL, SL…
         }
         b == ThorButton.L3 || b == ThorButton.R3 -> {
-            // A stick seen from above, PRESSED: outer ring + the cap filled (ink at 25 %) + its name on it — "L3" / "R3", an
-            // Xbox pad's "LS" / "RS". Build 18 (A8): a click and a flick read apart (the flick has an arrow, not a cap)
-            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(size)) {
-                    val s = this.size.minDimension
-                    drawCircle(chip, radius = s / 2f)
-                    drawCircle(rim, radius = s / 2f - 1f, style = Stroke(1.5f))
-                    drawCircle(ink.copy(alpha = 0.25f), radius = s * 0.30f)
-                    drawCircle(rim, radius = s * 0.30f, style = Stroke(2f))
-                }
-                NameText(Vocab.name(b, look), color = ink, maxLines = 1, style = letterStyle((size.value * 0.30f).sp))
+            // a stick's click: round, its name ("L3", an Xbox pad's "LS"); a flick has an arrow after its letter. iiSU fork: the name
+            // as big as the other badges', no drawn cap behind it
+            Box(Modifier.size(size).background(chip, CircleShape).border(1.3.dp, rim, CircleShape), contentAlignment = Alignment.Center) {
+                NameText(Vocab.name(b, look), color = ink, maxLines = 1, style = letterStyle((size.value * 0.46f).sp))
             }
         }
         b == ThorButton.AYN -> AynGlyph(false, size, look)          // build 18 (A15): "Mute" on a DualSense
         b.isDpad -> DpadGlyph(b, size, ink, chip, rim, o?.lit ?: g.accent)   // 1.5-beta4 (item 15): the pressed arm in the D-pad's colour
         b.isFlick -> {
-            // The stick seen from above (like L3/R3, but no cap) — build 18 (A8): an accent arrow on its rim points the way
-            // the flick goes, its stick's letter ("R") in the middle (the old "R ↑" read like the stick click's "R")
-            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(size)) {
-                    val s = this.size.minDimension
-                    drawCircle(chip, radius = s / 2f)
-                    drawCircle(rim, radius = s / 2f - 1f, style = Stroke(1.5f))
-                    drawPath(flickArrowPath(b, s), g.accent)
-                }
-                NameText(Vocab.name(b, look).take(1), color = ink, style = letterStyle((size.value * 0.36f).sp))
+            // its stick's letter and the way it goes (iiSU fork: a small solid arrow beside the letter, in its ink)
+            Row(Modifier.height(size).widthIn(min = size * FLICK_WIDTH).background(chip, CircleShape).border(1.3.dp, rim, CircleShape),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                NameText(Vocab.name(b, look).take(1), color = ink, style = letterStyle((size.value * 0.55f).sp))
+                Canvas(Modifier.padding(start = size * 0.07f).size(size * 0.26f)) { drawPath(flickArrowPath(b, this.size.minDimension), ink) }
             }
         }
         else -> SystemGlyph(b, size, look, ink, chip, rim)
@@ -664,7 +649,7 @@ fun rememberButtonInline(style: TextStyle, dim: Boolean = false, look: PadLook =
                 ThorButton.AYN -> aynGlyphWidth(aynGlyphText(look), size.value)
                 // device pass (P2-8): at this badge's size — a capsule's word keeps the 11 sp floor, its slot that width
                 ThorButton.HOME, ThorButton.BACK, ThorButton.SELECT, ThorButton.START -> sysGlyphWidth(systemGlyphKind(b, look), size.value)
-                else -> 1f
+                else -> if (b.isFlick) FLICK_WIDTH else 1f
             }
             "btn:${b.name}" to InlineTextContent(inlineSlot(box, wide, em)) { Centred { ButtonGlyph(b, size, dim, look) } }
         }

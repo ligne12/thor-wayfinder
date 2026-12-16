@@ -28,6 +28,8 @@ object RecentsTool {
             "shot" -> return try { shot(args[1].toInt(), java.io.File(args[2])) } catch (t: Throwable) { fail(chain(t)) }
             "open" -> return try { open(args[1].toInt(), args[2].toInt()) } catch (t: Throwable) { fail(chain(t)) }
             "cancel" -> return try { cancelGesture() } catch (t: Throwable) { fail(chain(t)) }
+            "mem" -> return try { mem(args[1].split(",").filter { it.isNotEmpty() }.toSet()) } catch (t: Throwable) { fail(chain(t)) }
+            "sweep" -> return try { sweep(args[1].split(",").filter { it.isNotEmpty() }.toSet()) } catch (t: Throwable) { fail(chain(t)) }
         }
         val keep = (args.getOrNull(0) ?: "")
             .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toHashSet()
@@ -123,7 +125,10 @@ object RecentsTool {
         if (!tmp.renameTo(java.io.File(dir, "tasks.txt"))) error("rename tasks.txt")
         val snapDir = java.io.File(SNAPSHOTS)
         var shots = 0
+        // the app just left has no picture yet (Android writes it once the app stops showing, which Recents prevents): taken now
+        val live = tasks.sortedByDescending { hidden(it, "lastActiveTime") }.take(2).map { it.taskId }.toSet()
         for (t in tasks) {
+            if (t.taskId in live && picture(t.taskId, java.io.File(dir, "${t.taskId}.jpg"))) { shots++; continue }
             val src = listOf("${t.taskId}_reduced.jpg", "${t.taskId}.jpg").map { java.io.File(snapDir, it) }.firstOrNull { it.canRead() } ?: continue
             val out = java.io.File(dir, "${t.taskId}.jpg")
             if (runCatching { src.copyTo(out, overwrite = true); out.setReadable(true, false) }.isSuccess) shots++
@@ -131,6 +136,45 @@ object RecentsTool {
         val ids = tasks.map { "${it.taskId}.jpg" }.toSet()
         dir.listFiles { f -> f.name.matches(Regex("\\d+\\.jpg")) && f.name !in ids }?.forEach { it.delete() }
         println("OK tasks=${lines.size} shots=$shots snapdir=${if (snapDir.isDirectory) "yes" else "no"}")
+        halt(0)
+    }
+
+    /** [taskId] as it is on the screen now, into [out]; false: not showing, or this Android has no such call. */
+    private fun picture(taskId: Int, out: java.io.File): Boolean = runCatching {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity_task") as IBinder
+        val atm = Class.forName("android.app.IActivityTaskManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        val take = atm.javaClass.methods.firstOrNull { it.name == "takeTaskSnapshot" } ?: return false
+        val shot = take.invoke(atm, *take.parameterTypes.map { if (it == Int::class.javaPrimitiveType) taskId else false }.toTypedArray()) ?: return false
+        val buffer = shot.javaClass.getMethod("getHardwareBuffer").invoke(shot) as? android.hardware.HardwareBuffer ?: return false
+        val space = shot.javaClass.getMethod("getColorSpace").invoke(shot) as? android.graphics.ColorSpace
+        val hard = android.graphics.Bitmap.wrapHardwareBuffer(buffer, space) ?: return false
+        val soft = hard.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return false
+        val small = android.graphics.Bitmap.createScaledBitmap(soft, soft.width / 2, soft.height / 2, true)
+        val tmp = java.io.File(out.path + ".tmp")
+        tmp.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        tmp.setReadable(true, false)
+        buffer.close()
+        tmp.renameTo(out)
+    }.onFailure { System.err.println("picture $taskId: " + chain(it)) }.getOrDefault(false)
+
+    /** `mem <pkgs>`: what each of these apps holds in memory, in MB, its native processes included (DroidDeck's games). */
+    private fun mem(pkgs: Set<String>) {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+            .invoke(null, "activity") as? IBinder ?: return fail("activity unavailable")
+        val am = Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        val uids = (am.javaClass.getMethod("getRunningAppProcesses").invoke(am) as? List<*>).orEmpty()
+            .filterIsInstance<ActivityManager.RunningAppProcessInfo>()
+            .flatMap { p -> p.pkgList.orEmpty().filter { it in pkgs }.map { it to p.uid } }.toMap()
+        val kb = HashMap<Int, Long>()
+        for (d in java.io.File("/proc").listFiles().orEmpty()) {
+            if (!d.name[0].isDigit()) continue
+            runCatching {
+                val uid = java.io.File(d, "status").useLines { l -> l.first { it.startsWith("Uid:") } }.split('\t')[1].toInt()
+                if (uid in uids.values) kb[uid] = (kb[uid] ?: 0L) +
+                    java.io.File(d, "smaps_rollup").useLines { l -> l.first { it.startsWith("Pss:") } }.filter { it.isDigit() }.toLong()
+            }   // a process that just ended
+        }
+        println("OK " + uids.filter { (kb[it.value] ?: 0L) > 0 }.map { "${it.key}=${kb[it.value]!! * 1024 / 1_000_000}" }.joinToString(" "))
         halt(0)
     }
 
@@ -177,6 +221,29 @@ object RecentsTool {
         val out = java.io.File(dir, "shot.jpg")
         src.copyTo(out, overwrite = true); out.setReadable(true, false)
         println("OK"); halt(0)
+    }
+
+    /**
+     * `sweep <pkgs>`: what closing a task leaves behind (its card gone, its processes cached — with the native ones they
+     * started: DroidDeck's Steam kept 1.9 GB and 4 threads of shader work). Android's own background kill, never a force-stop:
+     * that one also cuts an app's notifications and alarms until it is opened again. Prints those that still had a process:
+     * look again later ([RecentsSource.sweepAsync]).
+     */
+    private fun sweep(closed: Set<String>) {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+            .invoke(null, "activity") as? IBinder ?: return fail("activity unavailable")
+        val am = Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        val kill = am.javaClass.methods.firstOrNull { it.name == "killBackgroundProcesses" && it.parameterTypes.size == 2 }
+            ?: return fail("killBackgroundProcesses not found; " + sig(am, "kill"))
+        val running = (am.javaClass.getMethod("getRunningAppProcesses").invoke(am) as? List<*>).orEmpty()
+            .filterIsInstance<ActivityManager.RunningAppProcessInfo>()
+        val open = recentTasks().mapNotNull { t -> t.baseActivity?.packageName ?: t.topActivity?.packageName ?: t.baseIntent?.component?.packageName }.toSet()
+        val busy = running.filter { it.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE }.flatMap { it.pkgList.orEmpty().toList() }.toSet()
+        val alive = running.flatMap { it.pkgList.orEmpty().toList() }.toSet()
+        val killed = RecentsModel.sweepable(closed, open, busy) intersect alive
+        for (p in killed) kill.invoke(am, p, 0)
+        println("OK killed:[${killed.joinToString(" ")}] left:[${((closed - open) intersect alive).joinToString(" ")}]")
+        halt(0)
     }
 
     private fun sig(obj: Any, needle: String): String =

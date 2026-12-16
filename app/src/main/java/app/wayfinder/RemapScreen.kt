@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,21 +22,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Settings
+import app.wayfinder.ui.ROW_MIN
+import app.wayfinder.ui.FocusRole
+import app.wayfinder.ui.RowSlot
 import app.wayfinder.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import app.wayfinder.ui.Text
@@ -62,7 +70,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusDirection
@@ -76,7 +83,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -92,24 +98,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.OpenModal
 import app.wayfinder.ui.GlyphText
-import app.wayfinder.ui.LocalHeaderPreview
 import app.wayfinder.ui.LocalPadLook
-import app.wayfinder.ui.appendButton
 import app.wayfinder.ui.currentLook
-import app.wayfinder.ui.rememberButtonInline
-import app.wayfinder.ui.GlassPanel
-import app.wayfinder.ui.GlassScreen
 import app.wayfinder.ui.LocalGlass
 import app.wayfinder.ui.BackLayer
 import app.wayfinder.ui.GlassSheet
@@ -118,15 +116,12 @@ import app.wayfinder.ui.requestAfterLayout
 import app.wayfinder.ui.arrivalTo
 import app.wayfinder.ui.ReturnFocus
 import app.wayfinder.ui.GlassSegmentedControl
-import app.wayfinder.ui.BackPill
-import app.wayfinder.ui.BackPillDefaults
 import app.wayfinder.ui.ButtonSize
 import app.wayfinder.ui.Caption
 import app.wayfinder.ui.ConfirmButton
 import app.wayfinder.ui.EmptyState
 import app.wayfinder.ui.FieldLabel
 import app.wayfinder.ui.GlassButton
-import app.wayfinder.ui.GlassButtonDefaults
 import app.wayfinder.ui.GlassListRow
 import app.wayfinder.ui.GlassNotice
 import app.wayfinder.ui.GlassOption
@@ -138,8 +133,6 @@ import app.wayfinder.ui.Radii
 import app.wayfinder.ui.RowEnd
 import app.wayfinder.ui.SectionHeader
 import app.wayfinder.ui.Stepper
-import app.wayfinder.ui.keyHintWide
-import app.wayfinder.ui.modalDim
 import app.wayfinder.ui.modalSurface
 import app.wayfinder.ui.rememberConfirmState
 import app.wayfinder.ui.HelpAsk
@@ -147,14 +140,19 @@ import app.wayfinder.ui.HoldButton
 import app.wayfinder.ui.HeaderStyle
 import app.wayfinder.ui.LocalEntryFocus
 import app.wayfinder.ui.LocalHeaderStyle
+import app.wayfinder.ui.InputMode
+import app.wayfinder.ui.LocalFocusFoot
 import app.wayfinder.ui.LocalHelpHost
+import app.wayfinder.ui.LocalSettingsLook
+import app.wayfinder.ui.RowsColumn
+import app.wayfinder.ui.glassSurface
+import app.wayfinder.ui.tuck
 import app.wayfinder.ui.ResetHold
 import app.wayfinder.ui.helpKey
 import app.wayfinder.ui.rememberResetHold
 import app.wayfinder.ui.recess
 import app.wayfinder.ui.selectedFill
 import app.wayfinder.ui.scrollFade
-import app.wayfinder.ui.TIGHT_PAD_DP
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -174,8 +172,8 @@ import kotlinx.coroutines.withContext
  */
 
 /** 1.5-beta3 step G (phase 1, PanelSlot): [wide] = shown over the drawing on the top screen (rows of many choices), the
- *  others beside it ([PanelSlotRules.host]). The names are the debug log's (`popup=BIND`). */
-private enum class Popup(val wide: Boolean = false) { BIND, DPAD, GYRO, PADGYRO, CHANGES, PRESETS(true), CHORDS(true), APPS, PERF(true), MORE(true), PART, OWN }
+ *  others beside it ([PanelSlotRules.host]); iiSU fork: [list] = rows in the page's place. The names are the debug log's (`popup=BIND`). */
+private enum class Popup(val wide: Boolean = false, val list: Boolean = false) { BIND, DPAD, GYRO, PADGYRO, CHANGES, PRESETS(true, true), CHORDS(true, true), APPS, PERF(true, true), PART, OWN }
 
 /** 1.5-beta3 b3zb: the open popup as Game controls' keys see it ([GameKeys.Panel]: what X held resets, which sheet Y opens). */
 private fun Popup?.panel(): GameKeys.Panel = when (this) {
@@ -186,7 +184,6 @@ private fun Popup?.panel(): GameKeys.Panel = when (this) {
     Popup.PADGYRO -> GameKeys.Panel.MOTION
     Popup.PART -> GameKeys.Panel.PART
     Popup.CHANGES -> GameKeys.Panel.CHANGES
-    Popup.MORE -> GameKeys.Panel.SETTINGS
     Popup.PERF -> GameKeys.Panel.PERF
     Popup.PRESETS -> GameKeys.Panel.PRESETS
     Popup.CHORDS -> GameKeys.Panel.CHORDS
@@ -197,48 +194,22 @@ private fun Popup?.panel(): GameKeys.Panel = when (this) {
 /** Short words for tags and chips, in the Thor's names (dev build 16, WP5: [short] with a look — FaceStyles.kt). */
 internal fun RemapTarget.short(): String = short(ButtonNames.thorLook)
 
-/** dev build 16 (WP6): how much of the header fits — measured, not a fixed width (critique §5). Each step leaves out the
- *  least needed: the app icon, then Back's words (its arrow and glyph stay), then Performance (into Game settings, with
- *  narrower face pills) — the bottom screen; build 18 round 2 (MORE-12): last, Game settings' words (its gear stays, the
- *  words its description), as the bar's "App settings" does. */
-private enum class HeaderFit { FULL, NO_ICON, NO_BACK_WORDS, COMPACT, SETTINGS_ICON }
-
-/** Build 18 round 2 (MORE-12): the header button's name — the popup's title and every path to it say the same
- *  (NavCards' section; "More" was the Hub page's name too). */
-private val GAME_SETTINGS: String get() = NavCards.GC_PLAYER1.section!!
-
 /** Game controls on a screen of its own — dev build 17 (WP11): a controller's every-game editor (its page's "Edit its own
  *  controls"); a game's or an app's page is [GamePage], Game controls its first section. */
 @Composable
-fun RemapScreen(myDisplayId: Int, pkg: String, onBack: () -> Unit, inGame: Boolean = false,
-                onSwitchApp: (String) -> Unit = {}, onAllApps: () -> Unit = {},
-                /** dev build 16 (WP6): the controller that opened the page (the intent's pad=) — its tab, kept for the session */
-                openedBy: String? = null,
-                /** where Back goes when it isn't the game or Games ("Back to DualSense": a controller's every-game editor) */
-                backTo: String? = null) {
-    GlassScreen {
-        GameControls(myDisplayId, pkg, onBack, inGame, onSwitchApp, onAllApps, openedBy, backTo)
-    }
-}
+fun RemapScreen(myDisplayId: Int, pkg: String, onBack: () -> Unit) = SettingsFrame(onBack, bareX = false) { GameControls(myDisplayId, pkg, onBack) }
 
 /**
- * Game controls — dev build 17 (WP11): the page's body, apart from its screen: [RemapScreen] puts it on one, [GamePage] makes
- * it the first section of a game's page. [initialFocus]: the drawing takes the controller when the page opens (a game's
- * page opening on its app settings: no); [onPopupOpen]: a popup opens / closes (the page scrolls up and holds still);
- * [toApp]: a button to the app's settings below (null: none — a controller's every-game editor); [openPage]: a Hub page
- * from a popup (Performance's Stick lights; null in a game — it says where instead: K13). Build 18 (GC12, T18-02 / gd-D27):
- * [perfAsk] bumped = open Performance (the app settings' "Performance and screen" and in-game "Stick lights" rows); review
- * (GC12): [perfBack] gives the focus back to the row that asked when it closes (false: it's gone — the drawing). Device pass
- * (P1-3): [returnTo] = the row the page comes back to ([app.wayfinder.ui.ReturnFocus]) — one of the header's popup openers
- * ([GameTabRules.Opener]: Which game? › All apps › Back) has the focus, not the drawing.
+ * Game controls — dev build 17 (WP11): the page's body, apart from its screen: [RemapScreen] puts it on one (a controller's every-game
+ * editor), [GamePage] on a game's. iiSU fork: two pages under the header's capsule, as the quick panel's ([GamePages]): Buttons, the
+ * drawing with what the selected part and the controller do beside it, and Settings ([GameSettings]), everything else about the game.
+ * [start]: the page it opens on; [go]: a Hub page from a row (null: a controller's every-game editor); device pass (P1-3): [returnTo] =
+ * the row the page comes back to ([app.wayfinder.ui.ReturnFocus]), a row of Settings or what opened a panel ([GameTabRules.Opener]).
  */
 @Composable
 internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inGame: Boolean = false,
                           onSwitchApp: (String) -> Unit = {}, onAllApps: () -> Unit = {}, openedBy: String? = null,
-                          backTo: String? = null, initialFocus: Boolean = true, onPopupOpen: (Boolean) -> Unit = {},
-                          toApp: (() -> Unit)? = null, openPage: ((String) -> Unit)? = null, perfAsk: Int = 0,
-                          perfBack: (suspend () -> Boolean)? = null, returnTo: String? = null,
-                          toAppLights: Boolean = false, perfAtLights: Boolean = false) {
+                          start: Int = GamePages.BUTTONS, go: ((String) -> Unit)? = null, returnTo: String? = null) {
     val g = LocalGlass.current
     val ctx = LocalContext.current
     PadProfiles.init(ctx); ButtonNames.init(ctx)
@@ -377,9 +348,10 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     var kbPage by remember { mutableStateOf(0) }
     var listening by remember { mutableStateOf(false) }
     var mapFocused by remember { mutableStateOf(false) }
-    // dev build 16 (WP6): where the controller is — the tab row (L1 / R1 work there too), the header (no shortcut there)
-    var onTabs by remember { mutableStateOf(false) }
+    // iiSU fork: on the selected part's rows (X resets it there too), in the header (a page turned from there leaves the focus there)
+    var partFocused by remember { mutableStateOf(false) }
     var onHeader by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(start) }
     var live by remember { mutableStateOf<String?>(null) }
     // build 18 (GC10, gd-D16): a popup's "nothing changed to reset" (its Reset button is gone), in its header for 2.5 s
     var resetNote by remember { mutableStateOf<String?>(null) }
@@ -392,12 +364,6 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     val resetHold = rememberResetHold(GameKeys.RESET_HOLD_MS, GameKeys.RING_EMPTY_MS)
     // X (not the Reset button) started the hold: the line names X ("Keep holding X to reset A")
     var xHeld by remember { mutableStateOf(false) }
-    // dev build 16 review (THOR-2): Performance opened from More (the compact header, the bottom screen) — B / its Back go
-    // back to More, like Chords and Presets
-    var perfFromMore by remember { mutableStateOf(false) }
-    // 1.5-beta3 step G (phase 4, study W12): Changes opened from Game settings' "Changes · Put all back" row — B (and Put all
-    // back) go back to Game settings, one level, like Chords and Presets; its Reset all is held (b3zb: X, or the button)
-    var changesFromMore by remember { mutableStateOf(false) }
     // phase 3: which output a long / double press button's tabs edit (0 = its press, 1 = the 2nd
     // action); macro recording; a new chord's two buttons
     var slot by remember { mutableStateOf(0) }
@@ -413,29 +379,32 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     var recLastUp by remember { mutableStateOf(0L) }
     val mapFocus = remember { FocusRequester() }
     val popupFirst = remember { FocusRequester() }
-    // build 18 (GC2, G03): a popup closed gives the focus back to the header control that opened it — the title (Which
-    // game?), Performance, More, the changes count; null = the drawing (a part's popup: its part stays selected)
+    // build 18 (GC2, G03): a popup closed gives the focus back to the row that opened it; null = the drawing (a part's popup: its part
+    // stays selected). iiSU fork: the Settings page's rows by name, kept here (a panel covers their list)
     val titleFocus = remember { FocusRequester() }
-    val perfFocus = remember { FocusRequester() }
-    val moreFocus = remember { FocusRequester() }
+    val doesFocus = remember { FocusRequester() }
+    val gyroFocus = remember { FocusRequester() }
+    val chordsFocus = remember { FocusRequester() }
     val changesFocus = remember { FocusRequester() }
-    // b3zb (gc_words 3b): the status line's "Which controls ›" (its panel closed, the focus comes back to it)
     val whichFocus = remember { FocusRequester() }
-    // device pass (P1-3): the openers by id ([GameTabRules.Opener]) — back on the page from a popup's row that left it (Which
+    val rows = remember { HashMap<String, FocusRequester>() }
+    val row: (String) -> FocusRequester = remember { { rows.getOrPut(it) { FocusRequester() } } }
+    val settingsScroll = rememberScrollState()
+    val settingsFirst = row(GameSettingsRows.first(everyEditor, GameProfiles.isGame(baseKey)))
+    // device pass (P1-3): the openers by id ([GameTabRules.Opener]): back on the page from a popup's row that left it (Which
     // game? › All apps), its opener is the first to get the focus (the hand-back below), not the drawing
-    val openers = remember { mapOf(GameTabRules.Opener.TITLE to titleFocus, GameTabRules.Opener.PERF to perfFocus,
-        GameTabRules.Opener.MORE to moreFocus, GameTabRules.Opener.CHANGES to changesFocus) }
-    var opener by remember { mutableStateOf(if (initialFocus) GameTabRules.openerOf(returnTo)?.let { openers[it] } else null) }
+    val openers = remember { mapOf(GameTabRules.Opener.TITLE to titleFocus, GameTabRules.Opener.PERF to row(GameSettingsRows.PERF), GameTabRules.Opener.CHANGES to changesFocus) }
+    // the Gyro row selects the gyro only while its panel is open
+    val selBefore = remember { arrayOfNulls<ArtId>(1) }
+    var opener by remember { mutableStateOf(GameTabRules.openerOf(returnTo)?.let { openers[it] }) }
+    val landOn = remember { arrayOf(returnTo) }               // once: the next time the list is there, a panel closed or the page turned
     /** Device pass (P1-3): a popup's row leaves for another page (Which game? › All apps) — Back comes back to the popup's
      *  opener (the row is gone with the popup): its id is the row the Hub records. Called before the row's page opens.
      *  b18r3 (review): EVERY popup row that leaves the page calls it (Performance's "Colours and brightness ›" didn't — Back
-     *  then took the Hub's guess for a page no row opened, Nav.rowTo). [asked]: the popup's own header control, for a popup
-     *  no header control opened (Performance asked by the app settings' row below, [perfAsk]). */
+     *  then took the Hub's guess for a page no row opened, Nav.rowTo). [asked]: for a popup whose opener has no id. */
     fun leavingFromPopup(asked: GameTabRules.Opener? = null) {
         (openers.entries.firstOrNull { it.value === opener }?.key ?: asked)?.let { ReturnFocus.clicked = it.id }
     }
-    // review (GC12): the open Performance was asked by a row of the app settings below ([perfAsk]) — closed, back to it
-    val perfAsked = remember { booleanArrayOf(false) }
     // build 18 (GC2, G04): the D-pad direction whose editor went back to the D-pad popup — it opens on that direction
     var lastDir by remember { mutableStateOf<ThorButton?>(null) }
     // build 18 (GC3): "Change a button" picked a part — the drawing takes the focus (bumped from the capture's thread)
@@ -445,52 +414,30 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     OpenModal(popupFirst, open)
     // 1.5-beta3 step G (phase 1, PanelSlot): a touch on the drawing switched the side panel to another part: its first row gets the controller
     var panelAsk by remember { mutableIntStateOf(0) }
-    // dev build 16 (WP7): the drawing (or the popup's first control) once laid out — no fixed delay. dev build 17 (WP11): only
-    // when the page opens on it (a game's page may open on its app settings). Device pass (P1-3): not when it comes back to a
-    // popup's opener (the hand-back below gives it the focus, the drawing if it's gone)
-    LaunchedEffect(Unit) { if (initialFocus && opener == null) mapFocus.requestAfterLayout() }
-    // dev build 17 (WP11): a game's page — the controller is here (the page or a popup), a popup or the Share sheet was open on
-    // the last run, or the page opens on the drawing: the hand-back below is ours. Else (the controller in the app settings
-    // below) a controller leaving (the tab changes) never pulls the focus up from there
-    val hosted = toApp != null
     val gcFocus = remember { booleanArrayOf(false) }
-    val focusRuns = remember { booleanArrayOf(true, false, false) }          // first run · a popup was open · Share was open
-    // after a popup, a bind tab, a keyboard page — and dev build 16 (WP6): after a tab switch, the drawing has the controller.
-    // dev build 16 (WP7): not while the Share sheet is open (it has it); when it closes, the drawing again (its opener, More's
-    // Share row, closed with More)
-    LaunchedEffect(popup, bindPick, kbPage, padKey, sharing) {
-        val ours = !hosted || (if (focusRuns[0]) initialFocus else gcFocus[0] || popup != null || focusRuns[1] || focusRuns[2])
-        focusRuns[0] = false; focusRuns[1] = popup != null; focusRuns[2] = sharing
-        // review (GC12): Performance asked by an app settings row, now closed — back to that row ([perfBack]); else forgotten
-        val back = perfBack?.takeIf { perfAsked[0] && popup == null && !sharing }
-        if (popup != Popup.PERF) perfAsked[0] = false
-        if (!ours) return@LaunchedEffect
-        if (popup != null) popupFirst.requestAfterLayout()
-        else if (!sharing) {
-            // build 18 (GC2): back to what opened it — the drawing when that's gone (the changes count after removing all).
-            // Device pass (P1-3): the popup's focus left with it, so this request comes into the page from outside — the
-            // page's arrival rule (the drawing) stands aside for it ([arrivalTo]) and it lands on its first try; true only
-            // when the opener HOLDS the focus (A: requestAfterLayout), else the drawing
-            val o = opener; opener = null
-            if (back != null && back()) return@LaunchedEffect
-            // b18r3 (review): Performance isn't in a compact header (it is in Game settings) — back from Stick lights (the
-            // Hub's way back names Performance, Nav.rowTo) lands on Game settings, the way to it there
-            if (o == null || !(o.requestAfterLayout() || (o === perfFocus && moreFocus.requestAfterLayout()))) mapFocus.requestAfterLayout()
-        }
+    val runs = remember { booleanArrayOf(true, false) }          // first run · a popup or Share was open
+    // dev build 16 (WP7): the drawing (or the popup's first control) once laid out, no fixed delay; after a popup, a bind tab, a keyboard
+    // page. Not while the Share sheet is open (it has it). iiSU fork: a controller leaving moves nothing unless a panel was open
+    LaunchedEffect(popup, bindPick, kbPage, sharing) {
+        val first = runs[0]; val wasOpen = runs[1]
+        runs[0] = false; runs[1] = popup != null || sharing
+        if (popup != null) { popupFirst.requestAfterLayout(); return@LaunchedEffect }
+        selBefore[0]?.let { selId = it; selBefore[0] = null }
+        if (sharing || page == GamePages.SETTINGS || !first && !wasOpen) return@LaunchedEffect      // Settings lands by itself ([GameSettings])
+        // build 18 (GC2): back to what opened it, the drawing when that's gone (the changes count after removing all). Device pass (P1-3):
+        // the popup's focus left with it, so this request comes into the page from outside: the arrival rule stands aside ([arrivalTo])
+        val o = opener; opener = null
+        if (o != null && o.requestAfterLayout()) return@LaunchedEffect
+        mapFocus.requestAfterLayout()
     }
+    /** The capsule, L1 / R1. */
+    fun turn(to: Int) { if (to != page) { opener = null; popup = null; picking = false; page = to; if (!onHeader && to == GamePages.BUTTONS) pickFocus++ } }
     LaunchedEffect(pickFocus) { if (pickFocus > 0) mapFocus.requestAfterLayout() }
     LaunchedEffect(panelAsk) { if (panelAsk > 0 && popup != null) popupFirst.requestAfterLayout() }
     // 1.5-beta3 step G (phase 3): a part's level 2 opened or closed (B): its first row, or back on the row that opened it
     LaunchedEffect(partPage) { if (popup != null) popupFirst.requestAfterLayout() }
-    // build 18 (GC12, T18-02 / gd-D27): the app settings below asked for Performance (review GC12: back to the row that asked
-    // when it closes — [perfBack]); a count asked before this composition is never replayed
-    var perfSeen by remember { mutableIntStateOf(perfAsk) }
-    // 1.5-beta4 (b4l): asked by the in-game Stick lights row ([perfAtLights]), Performance opens on its Stick lights choice
+    // 1.5-beta4 (b4l): asked by the in-game Stick lights row, Performance opens on its Stick lights choice
     var perfLights by remember { mutableStateOf(false) }
-    LaunchedEffect(perfAsk) {
-        if (perfAsk > perfSeen) { perfSeen = perfAsk; opener = null; perfFromMore = false; perfAsked[0] = true; perfLights = perfAtLights; popup = Popup.PERF }
-    }
-    LaunchedEffect(open) { onPopupOpen(open) }
     LaunchedEffect(live) { if (live != null) { delay(2500); live = null } }
     // b3zb: a hold is for what was selected when it started (another part, panel or tab: let go, nothing reset)
     LaunchedEffect(selId, dirSel, popup, padKey) { resetHold.release(); xHeld = false; resetNote = null }
@@ -512,16 +459,17 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     }
     // dev build 16 (WP6): the shown controller changed under an open popup or a capture (it left; the helper restarted) —
     // closed, so no change ever goes to another controller than the one whose tab was open
+    val wasPad = remember { arrayOf(padKey) }
     LaunchedEffect(padKey) {
         popup = null; picking = false; listening = false; recording = false; chordListen = false
         resetHold.release(); slot = 0; dirSel = null; live = null
-        opener = null; perfAsked[0] = false                      // build 18 (GC2): after a tab switch, the drawing
+        if (wasPad[0] != padKey) { wasPad[0] = padKey; opener = null }       // build 18 (GC2): a controller changed under a popup: the drawing
         sharingKey = null                                        // dev build 16 review (WP6-3): the Share sheet too
     }
     if (BuildConfig.DEBUG) {
         // the S7 device tests read these (no UI dump: it kills accessibility overlays)
         // where the controller really is (behind a popup nothing may have it: the popup's own rows are "popup")
-        val at = when { mapFocused -> "drawing"; onTabs -> "tabs"; onHeader -> "header"; open -> "popup"; else -> "other" }
+        val at = when { mapFocused -> "drawing"; onHeader -> "header"; open -> "popup"; else -> "other" }
         LaunchedEffect(padKey, at) {
             Log.d("ThorGameControls", "tab=${padKey ?: "thor"} name=${tab.name} docked=${ExtPadsCtl.seatPad()?.name ?: "-"} focus=$at")
         }
@@ -622,7 +570,8 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     /** Step G review fix: the reset key does something here (the legend offers it only then): closed, the part has something
      *  to reset; open, the panel's own (a part's Reset, the D-pad's Reset all four with a direction changed, Changes' Reset
      *  all). b3zb: X held (was Y twice). */
-    fun xActs(): Boolean = GameKeys.holdOf(popup.panel(), true)?.let { canReset(it) } == true
+    val panelNow = if (popup == null && page == GamePages.SETTINGS) GameKeys.Panel.SETTINGS else popup.panel()
+    fun xActs(): Boolean = GameKeys.holdOf(panelNow, mapFocused || partFocused)?.let { canReset(it) } == true
     /** What hold [h] names in its line ("Keep holding X to reset A"). */
     fun holdWords(h: GameKeys.Hold): String = when (h) {
         GameKeys.Hold.PART -> dirSel?.spoken(look) ?: sel.title(look)
@@ -640,7 +589,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     fun putAllBack() {
         save(PadRemap())
         dropIfPlainHere()
-        popup = if (GameSettingsRules.changesBackToSettings(changesFromMore)) Popup.MORE else null
+        popup = null
     }
     /** 1.5-beta3 b3zb: what hold [h] resets when it reaches its end (the same writes as the old second press). */
     fun resetFor(h: GameKeys.Hold): () -> Unit = when (h) {
@@ -650,7 +599,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     }
     /** X pressed where it resets ([GameKeys.onX]): the ring starts (nothing to reset: the line says so). */
     fun pressX(h: GameKeys.Hold, capturing: Boolean) {
-        when (GameKeys.onX(popup.panel(), mapFocused, canReset(h), capturing)) {
+        when (GameKeys.onX(panelNow, mapFocused || partFocused, canReset(h), capturing)) {
             GameKeys.XAct.HOLD -> { xHeld = true; resetNote = null; resetHold.start(h, resetFor(h)) }
             GameKeys.XAct.NOTHING_TO_RESET -> when (h) {
                 GameKeys.Hold.PART -> sayNothingToReset()
@@ -684,8 +633,12 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
         dirSel = null; popup = p; bindPick = null; bindBack = null; slot = 0; partPage = null; partBack = null
         return true
     }
-    /** L1 / R1, the tab row: another controller's tab (the drawing gets the controller: the effect above). */
+    /** Another controller, from its row. */
     fun switchTo(k: String?) { if (fixedPad == null) tabWant = k }
+    /** [p] from the row [from]: the focus comes back to it. */
+    fun openFrom(from: FocusRequester, p: Popup) { opener = from; popup = p }
+    /** The selected part's panel from its rows; [at]: a step inside it. */
+    fun openPart(at: () -> Unit = {}) { if (openSel()) { opener = doesFocus; at() } }
 
     // "Find a control by pressing it" (map) and "Listen for a button" (popup): the next press
     // is captured (ButtonEngine swallows it, its release too). Home cancels listening.
@@ -780,11 +733,8 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
             else -> b
         }
     }
-    val hand = ButtonNames.handLook
-    // the Back pill: the same path as B — a popup open closes first (dev build 16, WP7)
+    // the header's X: the same path as B, a popup open closes first (dev build 16, WP7)
     val backPress = rememberBackPress(onBack)
-    // the header measured itself compact (the bottom screen): More then has Performance too (S8)
-    var headerCompact by remember { mutableStateOf(false) }
     val moreCtx = MoreCtx(baseKey, appPkg, appLabel, label, everyEditor, tab, padTab)
     /** 1.5-beta3 b3zb (gc_words 3b): a "Which controls ›" choice picked — the very writes the status chip's pills made (its
      *  own here, or what switching it off leaves), then back to the drawing. */
@@ -830,7 +780,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
         else GameKeys.firstShipped(listOf(GameKeys.panelSheet(popup.panel(), stickShown, bindPick, partPage)), HelpText::has)
     /** The sheet Y opens here when no focused control takes it (null: none has a sheet yet: Y does nothing). */
     fun helpHere(): String? = if (helpHost == null) null else GameKeys.firstShipped(
-        GameKeys.sheets(popup.panel(), partKind().takeIf { mapFocused }, stickShown, bindPick, partPage), HelpText::has)
+        GameKeys.sheets(panelNow, partKind().takeIf { mapFocused }, stickShown, bindPick, partPage), HelpText::has)
     fun onHelpKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
         val n = e.nativeKeyEvent
         if (ButtonEngine.menuButton(n) != ThorButton.Y || TypingNow.fields > 0) return false
@@ -875,7 +825,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
             // X does nothing else. (Y is help: it goes on to the focused control and the page's onKeyEvent below.)
             // X let go: whatever is open now (a Reset all that went back to Game settings), its hold ends here
             if (b == ThorButton.X && e.type == KeyEventType.KeyUp && xHeld) { xHeld = false; resetHold.release(); return@onPreviewKeyEvent true }
-            val xHold = if (b == ThorButton.X) GameKeys.holdOf(popup.panel(), mapFocused) else null
+            val xHold = if (b == ThorButton.X) GameKeys.holdOf(panelNow, mapFocused || partFocused) else null
             if (xHold != null) {
                 if (e.type == KeyEventType.KeyDown && n.repeatCount == 0) pressX(xHold, capturing)
                 return@onPreviewKeyEvent true
@@ -926,31 +876,20 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
                 // (b3zb: Y passes on to the focused control: it is help in every panel now, GameKeys.onY; it reset them)
                 else -> return@onPreviewKeyEvent false
             }
-            // dev build 16 (WP6, D9): L1 / R1 anywhere on the page (b3y T09); never a shortcut behind a pill. b3zb: X and Y are no
-            // shortcuts any more (X held resets, above; Y is help)
-            if (b == null || !GameTabRules.shortcut(b, mapFocused, onTabs, open, capturing, tabs.size)) {
-                // the drawing: what a press does here (L1 / R1 too while there is one tab); not the help key (b3zb)
-                if (mapFocused && b != null && b in PadRemap.BUTTONS && b != ThorButton.Y)
-                    live = "Pressed ${b.label(look)}: $label gets ${(remap.buttons[b] ?: RemapTarget.Button(b)).short(look)}"
-                return@onPreviewKeyEvent false
-            }
-            when (b) {
-                ThorButton.L1, ThorButton.R1 -> switchTo(GameTabRules.step(tabs.map { it.key }, padKey, if (b == ThorButton.R1) 1 else -1))
-                else -> {}
-            }
-            true
+            // iiSU fork: L1 / R1 turn the page, as the quick panel's. (b3zb: X and Y are no shortcuts: X held resets, above; Y is help)
+            if ((b == ThorButton.L1 || b == ThorButton.R1) && !capturing) { turn(if (b == ThorButton.L1) GamePages.BUTTONS else GamePages.SETTINGS); return@onPreviewKeyEvent true }
+            // the drawing: what a press does here; not the keys that act on it (b3zb)
+            if (mapFocused && b != null && b in PadRemap.BUTTONS && b != ThorButton.Y && b != ThorButton.A && b != ThorButton.B)
+                live = "Pressed ${b.label(look)}: $label gets ${(remap.buttons[b] ?: RemapTarget.Button(b)).short(look)}"
+            false
         }.onKeyEvent { e -> onHelpKey(e) }) {
-        // 1.5-beta3 step G (phase 1, PanelSlot, study G1): the page inside its margins is wide enough (the top screen) for the
-        // panel beside the drawing; an open popup shows there, or over the drawing for the wide ones (a button's Keyboard tab
-        // too: a keyboard needs the width), or as before over the whole page (the bottom screen, until its mini drawing)
-        val side = PanelSlotRules.sideFits((maxWidth - 40.dp).value)
-        // 1.5-beta4 (b4l): the bottom row's room (the page's 20 dp margins, the panel's 14 dp padding), to measure its buttons
-        val bottomRowW = maxWidth - 40.dp - 28.dp
-        val bottomTm = rememberTextMeasurer()
-        val bottomDensity = LocalDensity.current
-        // 1.5-beta3 step G (phase 5, study W1-B2 / G7, mockup 7b): the bottom screen opens a part's panel beside a mini drawing
-        val miniFits = PanelSlotRules.miniFits((maxWidth - 40.dp).value)
-        val host = PanelSlotRules.host(side, popup?.wide == true || (popup == Popup.BIND && ButtonPanelRules.wide(bindPick, macroUi.addingKey)), miniFits)
+        // 1.5-beta3 step G (phase 1, PanelSlot, study G1): the page inside its margins is wide enough (the top screen in a game) for a panel
+        // beside the drawing, else beside a mini drawing (phase 5, study W1-B2 / G7), or over both for the wide ones (a button's
+        // Keyboard tab too: a keyboard needs the width) and everything the Settings page opens
+        val room = (maxWidth - if (LocalRail.current != null) 58.dp else 40.dp).value
+        val side = PanelSlotRules.sideFits(room)
+        val host = if (page == GamePages.SETTINGS) PanelHost.WIDE
+            else PanelSlotRules.host(side, popup?.wide == true || (popup == Popup.BIND && ButtonPanelRules.wide(bindPick, macroUi.addingKey)), PanelSlotRules.miniFits(room))
         // 1.5-beta4 (O-Y-1, a device trace): the page moved to the other screen with a panel open (any panel: they share
         // the slot) lays the panel out in another slot (beside the drawing / beside the mini drawing): its focused row went
         // with the old one and nothing gave the focus back while it stayed open (Y and the D-pad reached the window, no row).
@@ -968,8 +907,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
         // study 5.1: while a press is captured a touch on the drawing selects nothing
         val capturingNow = picking || listening || recording || chordListen || stickPicking
         val focusManager = LocalFocusManager.current
-        // B closes one level, whichever host shows the popup: the D-pad direction's editor goes back to the D-pad, Chords /
-        // Presets to More (1.4: opened from More)
+        // B closes one level, whichever host shows the popup: the D-pad direction's editor goes back to the D-pad
         // 1.5-beta3 step G (phase 2): inside a button's panel too — a macro's "+ Key" back to its macro, a picker back to the panel
         val popupBack: () -> Unit = { when {
             popup == Popup.BIND && bindPick == BindPick.MACRO && macroUi.addingKey -> macroUi.addingKey = false
@@ -978,10 +916,6 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
             partPage != null -> { partBack = partPage; partPage = null; listening = false; recording = false }
             else -> popup = when {
                 popup == Popup.BIND && dirSel != null -> { lastDir = dirSel; Popup.DPAD }            // build 18 (GC2, G04)
-                popup == Popup.CHORDS || popup == Popup.PRESETS -> Popup.MORE
-                popup == Popup.PERF && perfFromMore -> Popup.MORE
-                // 1.5-beta3 step G (phase 4, W12): Changes opened from Game settings' row
-                popup == Popup.CHANGES && GameSettingsRules.changesBackToSettings(changesFromMore) -> Popup.MORE
                 else -> null }
         } }
         // the popups themselves, unchanged: one body for the three hosts
@@ -1000,7 +934,7 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
                         Popup.APPS -> AppsPanel(baseKey, appLabel, popupFirst, onPick = { popup = null; if (it != baseKey) onSwitchApp(it) },
                             onAll = { leavingFromPopup(); popup = null; onAllApps() }) { popup = null }
                         Popup.CHORDS -> ChordsPanel(remap, popupFirst, chordListen, chordPair, chordRefused, onListen = { chordListen = !chordListen },
-                            onDone = { chordPair = emptyList(); chordListen = false }, save = ::save) { popup = Popup.MORE }
+                            onDone = { chordPair = emptyList(); chordListen = false }, save = ::save) { popup = null }
                         Popup.DPAD -> DpadPopup(remap, popupFirst, ::save, focusDir = lastDir, note = resetNote,
                             resetHold = resetHold, onResetFour = ::resetFour, help = helpHere() != null, wholeStepped = dpadStepped,
                             beside = host == PanelHost.SIDE,
@@ -1027,492 +961,207 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
                         // 1.5-beta3 step G (phase 4, W12): Put all back first (was Game settings › Reset all), B one level
                         Popup.CHANGES -> ChangesPanel(remap, popupFirst, ::saveFromChanges, tab.name, padKey != null,
                             nothingOwn = padTab?.takeIf { nothingOwnHere }?.let { GameWords.nothingOwn("reset", it.source) },
-                            resetHold = resetHold, fromMore = changesFromMore, onPutAllBack = ::putAllBack) { popup = if (changesFromMore) Popup.MORE else null }
-                        Popup.PRESETS -> PresetsPanel(baseKey, remap, popupFirst, ::save, { setFace(FaceStyle.XBOX) }) { popup = Popup.MORE }
+                            resetHold = resetHold, onPutAllBack = ::putAllBack) { popup = null }
+                        Popup.PRESETS -> PresetsPanel(baseKey, remap, popupFirst, ::save, { setFace(FaceStyle.XBOX) }) { popup = null }
                         Popup.PERF -> PerfPanel(baseKey, label, appPkg, appLabel, popupFirst,
-                            openPage?.let { o -> { leavingFromPopup(GameTabRules.Opener.PERF); o(HubPage.lightsFor(baseKey)) } },
-                            fromMore = perfFromMore, atLights = perfLights && !perfFromMore) {
-                            popup = if (perfFromMore) Popup.MORE else null }
-                        // 1.5-beta3 step G (phase 4, W9): three groups (two columns over the drawing on the top screen); Put all
-                        // back moved to Changes (its row here opens it), Its other buttons to each part's own panel (W8)
-                        Popup.MORE -> MorePanel(remap, popupFirst, moreCtx, GameSettingsRules.twoColumns(host, side),
-                            onPerf = { perfFromMore = true; perfLights = false; popup = Popup.PERF }, onPresets = { popup = Popup.PRESETS },
-                            onShare = {
-                                popup = null
-                                if (shareKey == null || ProfileShare.export(ctx, shareKey) == null) Overlays.pill("Nothing to share yet: make a change first", CueOrigin.Window(myDisplayId))
-                                else sharingKey = shareKey
-                            }, onChanges = { changesFromMore = true; popup = Popup.CHANGES },
-                            onShift = { b -> save(remap.copy(shift = b, shifted = if (b == null) emptyMap() else remap.shifted - b)) },
-                            onChords = { popup = Popup.CHORDS },
-                            onRemove = { k ->
-                                PadControls.remove(k); popup = null
-                                Overlays.pill(GameWords.removed(tab.name, label), CueOrigin.Window(myDisplayId))
-                                if (everyEditor) onBack()                     // its page reads "Like the Thor's" again
-                            },
-                            onBringBack = { k -> if (PadControls.bringBack(k)) Overlays.pill(GameWords.broughtBack(tab.name, label), CueOrigin.Window(myDisplayId), done = true); popup = null }) { popup = null }
+                            go?.takeIf { !inGame }?.let { o -> { leavingFromPopup(GameTabRules.Opener.PERF); o(HubPage.lightsFor(baseKey)) } },
+                            atLights = perfLights) { popup = null }
                         null -> {}
                     }
         }
-        // step G review fix (mockup 7b, study W1-T "SIDE PANEL (preview)"): the side slot shows the selected part's real panel
-        // while the drawing has the controller, read only (PanelPreview: nothing in it can take the focus or a touch): its level
-        // 1 with nothing open, nothing listening, every callback idle; `preview` skips the panels' side effects (the touch
-        // picker's pageGone, the gyro's live reading)
-        val previewFirst = remember { FocusRequester() }
-        val previewHold = rememberResetHold(GameKeys.RESET_HOLD_MS, GameKeys.RING_EMPTY_MS)
-        val previewMacro = remember { MacroUi() }
-        val previewBody: @Composable (Popup?) -> Unit = { p ->
-            when (p) {
-                Popup.BIND -> BindPopup(sel, look, remap, null, null, 0, {}, false, previewFirst, slot = 0, onSlot = {}, recording = false,
-                    onRecord = {}, onPick = {}, back = {}, onListen = {}, setTarget = {}, save = {}, resetHold = previewHold, reset = {},
-                    close = {}, stickPad = tab.takeIf { it.key != null }, canReset = !nothingHere(), macroUi = previewMacro, preview = true)
-                Popup.DPAD -> DpadPopup(remap, previewFirst, {}, resetHold = previewHold, beside = side, onEdit = {}) {}
-                Popup.GYRO -> GyroPopup(remap.gyro, false, previewFirst, layerState != LayerState.OFF, onListen = {}, set = {},
-                    resetHold = previewHold, reset = {}, pkg = baseKey, canReset = !nothingHere(), close = {}, preview = true)
-                Popup.PART -> (sel.src as? ArtSrc.Part)?.let { pt ->
-                    PartPopup(pt.code, sel.title(look), look, remap, null, previewFirst, {}, onPage = {}, back = {}, close = {}) {
-                        ResetOrNote(false, !nothingHere(), null, {}, previewHold, previewFirst)
-                    }
-                }
-                Popup.PADGYRO -> padKey?.let { k -> PadGyroPopup(k, tab.name, baseKey, label, previewFirst, previewHold, {}, canReset = !nothingHere()) {} }
-                else -> {}
+        // whose controls this controller plays here: PadControls.tab, the very answer the engine sends (not on the built-in one's tab:
+        // docked, one line about the controller playing as it)
+        val layerOff = !everyEditor && layerState == LayerState.OFF && (padKey == null || borrowed)
+        val chip = padTab?.let { GameTabRules.chip(it, everyEditor, madeHere?.takeIf { m -> m.first == it.editKey }?.second, appLabel,
+            label, tab.away, !everyEditor && PadLayerCtl.need(appPkg) == false) }
+        val below = listOfNotNull(chip?.text ?: ExtPadsCtl.seatPad()?.takeIf { padKey == null }?.let { GameWords.seatLine(it.name, ExtPadsCtl.seatDocked) })
+        // build 18 (GC11, gd-D02): this game's face positions aren't the ones printed on the controller: the note says which one
+        // confirms (the drawing stays the physical controller; a pad of unknown print: none)
+        val printedXbox = if (tab.kind == ControllerKind.THOR) false else tab.kind.print?.xboxPositions
+        val faceNote = if (everyEditor || printedXbox == null || effective.xboxPositions == printedXbox) null
+            else GameWords.facePositions(if (effective.xboxPositions && facePs) FaceStyle.PLAYSTATION else effective, look)
+        // the line under the drawing: what is going on, else what a change here does (build 18, GC6)
+        val busyLine = holdLine ?: live ?: "Press the control you want".takeIf { picking }
+        val line = busyLine ?: when {
+            everyEditor -> "Only on ${tab.name}, in every game without its own"
+            layerOff && padKey == null -> "Game controls are off in $appLabel: these changes do nothing."
+            layerOff -> "Game controls are off in $appLabel: ${tab.name} plays its plain buttons."
+            layerState == LayerState.PENDING && padKey == null -> "The first change turns Game controls on for $appLabel."
+            layerState == LayerState.PENDING && borrowed -> "A change on the built-in controller turns Game controls on for $appLabel."
+            else -> faceNote
+        }
+        val legend = LocalLegend.current
+        val helps = helpHere() != null
+        val now = when {
+            capturingNow -> LegendNow(only = listOf(ThorButton.HOME to "Cancel"))
+            open -> LegendNow(x = "As usual".takeIf { xActs() }, help = helps, pages = when (popup) { Popup.BIND -> "Kind"; Popup.DPAD -> "Whole D-pad"; else -> null })
+            else -> LegendNow(a = "Change".takeIf { mapFocused }, x = "As usual".takeIf { xActs() }, help = helps, pages = "Page")
+        }
+        SideEffect { legend?.value = now }
+        // 1.5-beta3 step G (phase 5): a touch finds the part where this mode draws it (centred, or the mini drawing)
+        // the first change makes room for its words: the drawing steps back, it does not jump
+        val words by androidx.compose.animation.core.animateFloatAsState(if (remap.changes > 0) 1f else 0f, androidx.compose.animation.core.tween(280), label = "words")
+        val view = ArtLabels.view(art, words)
+        val drawing: @Composable (Modifier) -> Unit = { m ->
+            // the drawing gone while it had the focus (a panel over it, the other page) never says so
+            DisposableEffect(Unit) { onDispose { mapFocused = false } }
+            Box(m.glassSurface(g, RoundedCornerShape(Radii.Card)).padding(8.dp), contentAlignment = Alignment.Center) {
+                PadArtCanvas(art, (if (small) Modifier.fillMaxWidth().aspectRatio(art.frame.w / art.frame.h) else Modifier.fillMaxSize())
+                    .onFocusChanged { mapFocused = it.isFocused }
+                    // study 5.1: a touch while a press is captured selects nothing; one with a panel open beside it switches the panel to
+                    // the touched part
+                    .padArtInput(art, selId, mapFocus, enabled = !open, onSelect = { selId = it; selMoved = true },
+                        onOpen = { id ->
+                            val switch = PanelSlotRules.tap(capturingNow, open, host) == PanelSlotRules.Tap.SWITCH
+                            selBefore[0] = null
+                            if (openSel(id)) { if (switch) panelAsk++ } else if (switch) popup = null
+                        },
+                        taps = !capturingNow, onEdge = { _, _, _ -> capturingNow }, box = if (small) art.frame else view),
+                    remap = remap, sel = sel.id, focused = (mapFocused || partFocused) && !open, inspector = inspector.takeIf { !small }, gyro = gyroPill,
+                    borrowed = borrowed, faint = tabArt.faint, look = look, faceNote = null,
+                    // b3zb: X held with no panel open: the selected part's ring fills
+                    holdRing = { if (open) 0f else resetHold.ring(GameKeys.Hold.PART) }, mode = if (small) ArtMode.MINI else ArtMode.ON_BUTTON, view = view)
             }
         }
-        // dev build 16 (WP6, uinav 2/8): focus coming into the page from nowhere (the first press, after a touch) lands on the
-        // drawing — never on Back (an A then left the page). Device pass (P1-3): an arrival rule ([arrivalTo]) — a closed
-        // popup's request for its opener isn't sent to the drawing (it was: Compose asks this `enter` for it too)
-        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-        // 1.5-beta4 (O-Y-1): with a panel open the arrival is its first row (the drawing behind it can't take the focus:
-        // `behind`): a D-pad press with nothing focused (the panel's row gone with its old slot) went nowhere ("not taken")
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)
-            .focusProperties { enter = { arrivalTo(GameKeys.arrival(popup != null, popupFirst, mapFocus)) } }.focusGroup()) {
-            // ── header: Back, the game (the switcher, on every tab), face buttons, Performance, More ──
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val tm = rememberTextMeasurer()
-                val density = LocalDensity.current
-                val ty = MaterialTheme.typography
-                val gamey = app?.isGame != false || game != null || GameProfiles.forApp(appPkg).isNotEmpty() || GameProfiles.runningIn(appPkg) != null
-                val backText = GameTabRules.backLabel(inGame, gamey, appLabel, backTo)
-                // build 18 (GC9, gd-D04 / FTU-13): the title is the name alone — its ⌄ is an icon after it, never cut by the
-                // ellipsis (the typed "  ▾" was); the fit measures the name + the icon
-                val titleText = if (everyEditor) "Every game" else label
-                val titleIcon = if (everyEditor) 0.dp else 26.dp
-                val hasIcon = app?.icon != null && !everyEditor
-                // dev build 17 (WP8): the hand's Back button in the pill — a word on a sideways Joy-Con (a capsule, measured)
-                val backHint = Say.menu(ThorButton.B)
-                // build 18 (GC8, gd-D05): the face pills are one width on every tab — what the widest words any tab here can
-                // show need (both usuals, in each tab's names), so L1 / R1 never reflow the header
-                val faceNames = tabs.map { t -> (t.key?.let { ExtPadsCtl.padLook(it) } ?: ButtonNames.thorLook).names == FaceStyle.PLAYSTATION }
-                    .distinct().sorted()
-                val xHint = Say.menu(ThorButton.X)
-                // build 18 round 2 (MORE-12): the button is named as its popup and the paths ("More" was the Hub page's too)
-                val settingsText = "$GAME_SETTINGS  ›"
-                val compactFace = 168.dp
-                // b3zc W01: the scope line under the name, in one place (the fit measures its wide words, the header draws it)
-                val scopeText: (Boolean) -> String = { small -> when {
-                    everyEditor -> "Only on ${tab.name}, wherever a game has none of its own for it"
-                    // b3za: compact, the scope without the app's name (it is in the title's place): it was cut
-                    game != null -> if (small) "This game only" else "$appLabel · this game only"
-                    // b3zb (gc_words 1.1): the scope switch's words (Which game?'s row says the same); compact as b3za, no app name
-                    GameProfiles.runningIn(appPkg) != null -> if (small) "All its games · Just this game? Switch" else "${GameSettingsRules.allOf(appLabel)} · Just this game? Switch"
-                    inGame -> if (app?.isGame != false || GameProfiles.forApp(appPkg).isNotEmpty()) "Not this game? Switch" else "Not this app? Switch"
-                    // build 18 (GC4, G16); b3zb: names it. b3zc (review): compact as b3za's U11, no app name (it is the title)
-                    else -> if (small) "Only while it has the controller" else "Only while $appLabel has the controller"
-                } }
-                val wideScope = scopeText(false)
-                val (wideFace, fit) = remember(maxWidth, backText, backHint, titleText, wideScope, faceNames, xHint, hasIcon, everyEditor, density) {
-                    fun w(s: String, st: TextStyle): Dp = with(density) { tm.measure(tr(s), st, maxLines = 1).size.width.toDp() }
-                    val words = w(backText, ty.labelLarge) + 6.dp
-                    val hintStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    val hintW = if (keyHintWide(backHint)) w(backHint, hintStyle) + 18.dp else BackPillDefaults.HINT
-                    // the face block: the X hint, 6 dp, two equal segments (the widest word + the tight cell's padding), 6 dp
-                    // between them — the panel's 4 dp padding a side is the + 8 below
-                    val faceWord = faceNames.flatMap { GameTabRules.faceLabelsAll(it) }.maxOf { w(it, ty.labelMedium) }
-                    val xW = if (keyHintWide(xHint)) w(xHint, hintStyle) + 18.dp else BackPillDefaults.HINT
-                    val face = xW + 6.dp + (faceWord + (TIGHT_PAD_DP * 2).dp) * 2 + 6.dp
-                    // Back (paddings, arrow, glyph + its words) · the title (readable: up to 150 dp of it) · Performance over Game
-                    // settings · the face pills; 12 dp between
-                    val backW = BackPillDefaults.CHROME + hintW
-                    // b3zc W01: the title box is the name (+ its ⌄) or the scope line under it, the wider, up to
-                    // GameTabRules.TITLE_ROOM_MAX_DP: the header drops the icon, then Back's words, before it cuts either
-                    val nameW = w(titleText, ty.headlineSmall.copy(fontWeight = FontWeight.SemiBold)) + titleIcon
-                    val titleW = GameTabRules.titleRoomDp(nameW.value, w(wideScope, ty.bodySmall).value).dp
-                    // compact: the name and the scope may take 2 lines, so the name counts as before (up to 150 dp)
-                    val compactTitleW = minOf(nameW, 150.dp) + 24.dp
-                    val settingsW = w(settingsText, ty.labelLarge)
-                    val chromeW = GlassButtonDefaults.chromeWidth(ButtonSize.COMPACT)
-                    // b3zb (gc_words 3a): one Performance door, Game settings' row — the header has Game settings alone
-                    val need = backW + words + titleW + (settingsW + chromeW) + (face + 8.dp) + 36.dp
-                    // compact: no Back words, Game settings alone (Performance is inside it), the narrow face pills
-                    val compactNeed = backW + compactTitleW + (settingsW + chromeW) + (compactFace + 8.dp) + 36.dp
-                    // b3zc (U11): compact, the name shrinks to fit down to GameTabRules.COMPACT_TITLE_MIN_SP; where even that
-                    // doesn't fit beside Game settings' words ("Donkey Kong…" on the bottom screen), the gear gives it the room
-                    val titleMinW = w(titleText, ty.titleLarge.copy(fontSize = GameTabRules.COMPACT_TITLE_MIN_SP.sp, fontWeight = FontWeight.SemiBold)) + titleIcon + 24.dp
-                    val compactTitleRoom = maxWidth - (compactNeed - compactTitleW)
-                    face to when {
-                        hasIcon && need + 50.dp <= maxWidth -> HeaderFit.FULL
-                        need <= maxWidth -> HeaderFit.NO_ICON
-                        need - words <= maxWidth -> HeaderFit.NO_BACK_WORDS
-                        compactNeed <= maxWidth && GameTabRules.compactTitleFits(compactTitleRoom.value, titleMinW.value) -> HeaderFit.COMPACT
-                        else -> HeaderFit.SETTINGS_ICON
-                    }
-                }
-                val compact = fit >= HeaderFit.COMPACT
-                Row(Modifier.fillMaxWidth().onFocusChanged { onHeader = it.hasFocus }, verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BackPill(backPress, behind, label = if (fit <= HeaderFit.NO_ICON) backText else null, contentDescription = backText)
-                    if (fit == HeaderFit.FULL) app?.icon?.let { Image(it, null, Modifier.size(38.dp).clip(CircleShape)) }
-                    // the name switches to another app or game (wrong one picked, or a game's own profile) — on every tab, the
-                    // tab kept; a controller's every-game editor has nothing to switch (not focusable, H). dev build 17 (theme H):
-                    // there it isn't a control at all — plain text, no press feedback on a title that does nothing
-                    Box(Modifier.weight(1f)) {
-                        val title: @Composable () -> Unit = {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                // the page's name small, the app / game big: "Game controls · <name>" didn't fit
-                                Text(if (everyEditor) "${tab.name.uppercase()}: ITS OWN CONTROLS" else "GAME CONTROLS",
-                                    color = if (everyEditor) g.accent else g.textTertiary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                // build 18 (GC9, gd-D04): the name, then ⌄ — the ellipsis cuts the name, never the mark
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // b3za (Z4 g-header): compact (the bottom screen), a size smaller: "Donkey Ko…" was cut. b3zc
-                                    // (U11): and lowered to fit on its line, down to COMPACT_TITLE_MIN_SP, before any "…"
-                                    val compactTitle = MaterialTheme.typography.titleLarge
-                                    val titleSp = remember(titleText, compact) { mutableStateOf(compactTitle.fontSize.value) }
-                                    Text(titleText, Modifier.weight(1f, fill = false), color = g.textPrimary,
-                                        style = if (compact) compactTitle.copy(fontSize = titleSp.value.sp) else MaterialTheme.typography.headlineSmall,
-                                        // b3zc W01: compact (and the gear step), 2 lines before any "…"
-                                        fontWeight = FontWeight.SemiBold, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis,
-                                        onTextLayout = { r -> if (compact) {
-                                            val next = GameTabRules.compactTitleSp(titleSp.value, r.multiParagraph.intrinsics.maxIntrinsicWidth,
-                                                r.layoutInput.constraints.maxWidth.toFloat())
-                                            if (next < titleSp.value) titleSp.value = next
-                                        } })
-                                    if (!everyEditor) Icon(Icons.Rounded.ExpandMore, null, tint = g.accent, modifier = Modifier.padding(start = 4.dp).size(22.dp))
-                                }
-                                // the scope line (scopeText, above); b3zc W01: compact, 2 lines before any "…"
-                                // 1.5-beta4 (R11, 2026-12-03): in the secondary text colour (the accent read at 3.1 : 1 on Glass Dark's frost)
-                                Text(scopeText(compact), color = g.textSecondary, style = MaterialTheme.typography.bodySmall,
-                                    maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        if (everyEditor) title()
-                        else FocusableGlass(onClick = { opener = titleFocus; popup = Popup.APPS }, radius = Radii.Row,
-                            modifier = Modifier.focusProperties { canFocus = !open }.helpKey(GameKeys.Sheet.PAGE), focusRequester = titleFocus) { title() }
-                    }
-                    // face buttons for this game, on this tab. Build 18 (GC8, gd-D03 / FTU-12): "Usual (<its usual>)" and the other
-                    // style on every tab — the value is in the pill, so the caption under it went
-                    val faceW = if (compact) compactFace else wideFace
-                    val usualName = GameTabRules.faceUsualName(usual, facePs)
-                    // b3zb (gc_words 1.1): a small "Face buttons" over the pills where the header has room (not the compact one)
-                    GameFacePills(faceChoices, if (faceUsual) FaceChoice.AUTO else faceChoices[1],
-                        { c -> GameTabRules.faceLabel(c, usualName, facePs, compact) }, focusable = !open, width = faceW,
-                        caption = if (compact) null else GameTabRules.FACE_CAPTION) { c ->
-                        if (c == FaceChoice.AUTO) clearFace() else setFace(GameTabRules.padFace(c))
-                    }
-                    // Performance over Game settings (WP6: moved up here, the same on every tab); compact: Performance is in Game
-                    // settings; build 18 round 2 (MORE-12): where even its words don't fit, the gear alone, its words the description
-                    // b3zb: one Performance door — Game settings' Performance row (the compact
-                    // header already had it there alone); a way back that names Performance (Stick lights) lands on Game settings
-                    Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val gear = fit == HeaderFit.SETTINGS_ICON
-                        GlassButton(if (gear) "" else settingsText, { opener = moreFocus; popup = Popup.MORE }, behind.fillMaxWidth().helpKey(GameKeys.Sheet.SETTINGS),
-                            size = ButtonSize.COMPACT, icon = if (gear) Icons.Rounded.Settings else null, iconDescription = GAME_SETTINGS,
-                            focusRequester = moreFocus)
-                    }
-                }
-                SideEffect { headerCompact = compact }
-            }
-            Spacer(Modifier.height(8.dp))
-            // ── the controllers: underlined tabs, each with its kind and whose controls it plays (build 18, GC9: "Own" ·
-            // "Thor's" · "Plain"); L1 / R1 switch them (D9) from here or the drawing. Out of reach behind a popup ──
-            if (tabs.size > 1) {
-                val tabFocus = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
-                // review fix (2026-11-25): the focused stop by what it is (a tab's key or the chip), its number worked out at
-                // key time, so a controller connecting or leaving in front of it does not leave a stale number
-                var tabStop by remember { mutableStateOf<String?>(GameTabRules.NO_STOP) }
-                // 1.5-beta3 (2026-11-25, option C): the changes count at the row's end, one more stop for Left / Right
-                val chipHere = GameTabRules.changesInTabs(tabs.size) && remap.changes > 0
-                // review fix (2026-11-25): measured like the header; where the tabs would get too narrow (the bottom screen),
-                // "Controls for" goes first, then the chip says only its count
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val rowTm = rememberTextMeasurer()
-                val rowDensity = LocalDensity.current
-                val rowTy = MaterialTheme.typography
-                val l1Hint = "◀ " + ThorButton.L1.label(hand)
-                val r1Hint = ThorButton.R1.label(hand) + " ▶"
-                val tabsFit = remember(maxWidth, tabs.size, chipHere, remap.changes, l1Hint, r1Hint, rowDensity) {
-                    fun w(s: String, st: TextStyle): Float = with(rowDensity) { rowTm.measure(tr(s), st, maxLines = 1).size.width.toDp().value }
-                    val hintStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    val chrome = GlassButtonDefaults.chromeWidth(ButtonSize.COMPACT).value
-                    GameTabRules.tabsFit(maxWidth.value, tabs.size, w(l1Hint, hintStyle) + w(r1Hint, hintStyle) + 36f,
-                        w("Controls for", rowTy.labelLarge),
-                        if (chipHere) w(GameTabRules.changesChip(remap.changes), rowTy.labelLarge) + chrome else 0f,
-                        if (chipHere) w(GameTabRules.changesChip(remap.changes, short = true), rowTy.labelLarge) + chrome else 0f, 6f)
-                }
-                val shortChip = tabsFit == GameTabRules.TabsFit.SHORT_CHIP
-                Row(Modifier.fillMaxWidth().onFocusChanged { onTabs = it.hasFocus }
-                    // Left / Right step by index (Compose's own search skipped tabs sideways, build 14); nothing past the ends
+        // a part's panel beside the drawing (or the mini drawing): study 5.1, a focus group: it enters on its first row; Left with
+        // nothing further left in it goes back to the drawing (the panel closes, as B); the rest stays in it. The wide ones: over both
+        val panel: @Composable (Modifier) -> Unit = { m ->
+            BackLayer(onBack = popupBack) {
+                // Performance, Presets and Chords are lists of the page itself
+                val list = popup?.list == true
+                Box((if (list) m else m.modalSurface(g, RoundedCornerShape(Radii.Card)).pointerInput(Unit) { detectTapGestures { } })
                     .onKeyEvent { e ->
-                        val dir = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> return@onKeyEvent false }
-                        val tabAt = GameTabRules.stopIndex(tabStop, tabs.map { it.key })
-                        if (e.type == KeyEventType.KeyDown) GameTabRules.rowStep(tabAt, dir, tabs.size, chipHere)
-                            ?.let { i -> tabFocus.getOrNull(i) ?: changesFocus }?.let { runCatching { it.requestFocus() } }
+                        if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onKeyEvent false
+                        if (PanelSlotRules.exit(host, PanelSlotRules.Dir.LEFT) != PanelSlotRules.Exit.TO_DRAWING) return@onKeyEvent false
+                        if (!focusManager.moveFocus(FocusDirection.Left) && PanelSlotRules.leftCloses(e.nativeKeyEvent.repeatCount > 0)) { opener = null; popup = null }
                         true
-                    },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (tabsFit == GameTabRules.TabsFit.FULL)
-                        Text("Controls for", color = g.textSecondary, style = MaterialTheme.typography.labelLarge)
-                    KeyHint(l1Hint, wide = true)
-                    tabs.forEachIndexed { i, t ->
-                        key(t.key) {
-                            val tArt = rememberTabArt(t.key, parts = false)
-                            val mark = t.key?.let { k -> remember(v, baseKey, k) { PadControls.tab(ctx, baseKey, k).mark } }
-                            ControllerTabItem(t, tArt.art, t.key == padKey, mark, behind.weight(1f).helpKey(GameKeys.Sheet.TABS).onFocusChanged { if (it.isFocused) tabStop = t.key },
-                                tabFocus[i]) { switchTo(t.key) }
-                        }
                     }
-                    KeyHint(r1Hint, wide = true)
-                    // the same Changes (opener gc-open:changes: closed, the focus comes back here); the bottom line's count
-                    // goes (GameTabRules.changesInTabs)
-                    if (chipHere) GlassButton(GameTabRules.changesChip(remap.changes, short = shortChip),
-                        { opener = changesFocus; changesFromMore = false; popup = Popup.CHANGES },
-                        behind.onFocusChanged { if (it.isFocused) tabStop = GameTabRules.CHIP_STOP }
-                            .helpKey(GameKeys.Sheet.CHANGES).then(if (shortChip) Modifier.semantics { contentDescription = tr(GameTabRules.changesChipSays(remap.changes)) } else Modifier),
-                        size = ButtonSize.COMPACT, focusRequester = changesFocus)
+                    .then(arrival(popupFirst))
+                    .then(if (list) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 12.dp))) {
+                    // an editor's options stay side by side; its "?" is a touch's (the legend has Y)
+                    CompositionLocalProvider(LocalSettingsLook provides list,
+                        LocalHeaderStyle provides HeaderStyle(help = panelHelp.takeIf { InputMode.lastWasTouch })) { popupBody() }
                 }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-            // ── whose controls this controller plays here: PadControls.tab, the very answer the engine sends. Not on the Thor's
-            // tab (docked: one line about the controller playing as the Thor's) ──
-            // build 18 (GC6): the chip keeps the engine's answer (a borrowed controller really plays plain buttons until the
-            // app is set up); the notices below read [layerState]
-            val playsPlain = !everyEditor && PadLayerCtl.need(appPkg) == false
-            val layerOff = !everyEditor && layerState == LayerState.OFF
-            val chip = padTab?.let { GameTabRules.chip(it, everyEditor, madeHere?.takeIf { m -> m.first == it.editKey }?.second, appLabel,
-                label, tab.away, playsPlain) }
-            // b3zc W14: "Which controls ›" is shown: Up from the drawing's top edge goes to it (the search skipped it for the tabs)
-            val whichShown = chip?.pills?.isNotEmpty() == true
-            if (padTab != null && chip != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlyphText(chip.text, Modifier.weight(1f), color = g.textSecondary, style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // 1.5-beta3 b3zb (gc_words 3b): one "Which controls ›" in place of the pills; its panel lists every kind,
-                    // the pill's action on the one it leads to (pickControls: the same writes)
-                    if (chip.pills.isNotEmpty()) GlassButton(GameWords.WHICH_CONTROLS + "  ›", { opener = whichFocus; popup = Popup.OWN },
-                        behind.helpKey(GameKeys.Sheet.OWN), size = ButtonSize.COMPACT, focusRequester = whichFocus)
-                }
-                Spacer(Modifier.height(6.dp))
-            } else ExtPadsCtl.seatPad()?.let { d ->                   // dev build 18f: docked, or by its switch
-                GlyphText(GameWords.seatLine(d.name, ExtPadsCtl.seatDocked), Modifier.padding(horizontal = 6.dp), color = g.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-            }
-            // the input layer off for the app: the Thor's controls do nothing there — on the Thor's tab and a controller's using
-            // them (its own or plain buttons run in its reader whatever the layer); not in a controller's every-game editor
-            if (layerOff && (padKey == null || borrowed)) {
-                // dev build 17 (WP8): a danger notice with its button (out of reach behind a popup). WP9: "Game controls" (glossary)
-                GlassNotice(if (padKey == null) "Game controls are off in $appLabel, so these changes do nothing now."
-                    else "Game controls are off in $appLabel, so ${tab.name} plays its plain buttons.",
-                    NoticeKind.DANGER, Modifier.fillMaxWidth(), action = "Turn it on for $appLabel",
-                    onAction = { PadLayerCtl.setForApp(ctx, appPkg, true) }, actionModifier = behind.helpKey(GameKeys.Sheet.LAYER))
-                Spacer(Modifier.height(8.dp))
-            }
-            // build 18 (GC6, T18-01 / FTU-02): a game not set up yet in "Games you set up" — a calm line, no red, no button: the
-            // first change on the Thor's tab sets it up and starts Game controls (a controller's own change doesn't: its copy
-            // runs in its reader, so its tab says where the change that starts them is made)
-            if (layerState == LayerState.PENDING && (padKey == null || borrowed)) {
-                GlassNotice(if (padKey == null) "Your first change turns Game controls on for $appLabel."
-                    else "A change on the Thor's tab turns Game controls on for $appLabel.", NoticeKind.INFO, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-            }
-            // ── the controller, centred: the only thing to navigate ──
-            // 1.5-beta3 step G (phase 1, PanelSlot): on the top screen the drawing's pane, and beside it the side slot (W1-T):
-            // the open popup there (a part's, Changes, Which game?), else a live preview of the selected part; the wide popups
-            // cover both under the same header. The bottom screen as before (the drawing full width, the popup over the page)
-            GlassPanel(Modifier.fillMaxSize(), radius = Radii.Panel) {
-              Box(Modifier.fillMaxSize()) {
-                // a near-solid wash inside the panel: the wallpaper showing through made pills look focused
-                Column(Modifier.fillMaxSize().background(g.wash, RoundedCornerShape(Radii.Panel)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    // build 18 (GC11, gd-D02): this game's face positions aren't the ones printed on the controller — a note by its
-                    // face buttons says which one confirms (the drawing stays the physical controller; a pad of unknown print: none)
-                    val printedXbox = if (tab.kind == ControllerKind.THOR) false else tab.kind.print?.xboxPositions
-                    val faceNote = if (everyEditor || printedXbox == null || effective.xboxPositions == printedXbox) null
-                        else GameWords.facePositions(if (effective.xboxPositions && facePs) FaceStyle.PLAYSTATION else effective, look)
-                    // study 5.1: a touch while a press is captured selects nothing; a touch with the side panel open switches it
-                    // to the touched part; on the top screen Right off the drawing's right edge opens the selected part's panel
-                    // 1.5-beta3 step G (phase 5): a touch finds the part where this mode draws it (centred, or the mini drawing)
-                    val drawnIn = if (small) art.frame else ArtLabels.view(art)
-                    val drawingInput = Modifier
-                            .then(if (whichShown) Modifier.focusProperties { up = whichFocus } else Modifier)
-                            .onFocusChanged { mapFocused = it.isFocused }
-                            .padArtInput(art, selId, mapFocus, enabled = !open, onSelect = { selId = it; selMoved = true },
-                                onOpen = { id ->
-                                    val switch = PanelSlotRules.tap(capturingNow, open, host) == PanelSlotRules.Tap.SWITCH
-                                    if (openSel(id)) { if (switch) panelAsk++ } else if (switch) popup = null
-                                },
-                                taps = !capturingNow,
-                                onEdge = { dx, dy, repeat -> when (PanelSlotRules.edge(side, open, capturingNow, dx, dy, repeat)) {
-                                    PanelSlotRules.Edge.ON -> false; PanelSlotRules.Edge.HOLD -> true; PanelSlotRules.Edge.OPEN -> openSel() } },
-                                box = drawnIn)
-                    // 1.5-beta3 step G (phase 5, G6 / G7): each change written beside its part, the drawing centred; the mini
-                    // drawing (the selected part ringed, no words) beside the bottom screen's panel
-                    val drawing: @Composable (Modifier) -> Unit = { m ->
-                        PadArtCanvas(art, m,
-                            remap = remap, sel = sel.id, focused = mapFocused && !open, inspector = inspector.takeIf { !small }, gyro = gyroPill,
-                            // b3za (Z4 g123): the face note is the caption under the drawing now (it was tiny, outside it)
-                            borrowed = borrowed, faint = tabArt.faint, look = look, faceNote = null,
-                            // b3zb: X held on the drawing (no panel open): the selected part's ring fills
-                            holdRing = { if (open) 0f else resetHold.ring(GameKeys.Hold.PART) },
-                            mode = if (small) ArtMode.MINI else ArtMode.ON_BUTTON)
-                    }
-                    // a part's panel beside the drawing (the top screen) or the mini drawing (the bottom screen): study 5.1, a
-                    // focus group: it enters on its first row; Left with nothing further left in it goes back to the drawing (the
-                    // panel closes, as B); the rest stays in it
-                    val sidePanel: @Composable () -> Unit = {
-                        BackLayer(onBack = popupBack) {
-                            Box(Modifier.fillMaxSize().modalSurface(g, RoundedCornerShape(Radii.Modal))
-                                .onKeyEvent { e ->
-                                    if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onKeyEvent false
-                                    if (PanelSlotRules.exit(host, PanelSlotRules.Dir.LEFT) != PanelSlotRules.Exit.TO_DRAWING) return@onKeyEvent false
-                                    if (!focusManager.moveFocus(FocusDirection.Left) && PanelSlotRules.leftCloses(e.nativeKeyEvent.repeatCount > 0)) { opener = null; popup = null }
-                                    true
-                                }
-                                .focusProperties { enter = { arrivalTo(popupFirst) } }.focusGroup()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                // b3zb (T10): beside the drawing the panel's title has a line of its own; its "?" in the header
-                                CompositionLocalProvider(LocalHeaderStyle provides HeaderStyle(titleFirst = true, help = panelHelp)) { popupBody() }
-                            }
-                        }
-                    }
-                    if (side) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        drawing(drawingInput.weight(PanelSlotRules.DRAWING_WEIGHT).fillMaxHeight())
-                        Box(Modifier.weight(PanelSlotRules.PANEL_WEIGHT).fillMaxHeight()) {
-                            if (open && host == PanelHost.SIDE) sidePanel()
-                            else {
-                                // the selected part's panel, read only (review fix: the real panel; its title and hint cached for
-                                // TalkBack and the line under it); a touch on it opens it, as A (not while a press is captured)
-                                val a = Say.key(Vocab.menuPos(ThorButton.A, hand))
-                                val stick = sel.btn == ThorButton.L3 || sel.btn == ThorButton.R3
-                                val preview = remember(sel.id, inspector, look, a) {
-                                    PanelSlotRules.preview(sel.title(look), (sel.src is ArtSrc.Btn && !stick) || sel.src is ArtSrc.Part, inspector, a)
-                                }
-                                PanelPreview(preview, mapFocus, Modifier.fillMaxSize(), onOpen = { if (!capturingNow) openSel() }) {
-                                    // b3za (Z5-S5): no Close (B) in the preview's header: one B there left the page
-                                    androidx.compose.runtime.CompositionLocalProvider(LocalHeaderPreview provides true) {
-                                        previewBody(popupFor(selId))
-                                    }
-                                }
-                            }
-                        }
-                    } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // 1.5-beta3 step G (phase 5, study W1-B / W1-B2, mockup 7b): the bottom screen draws the drawing full width
-                        // as before; a part's panel opens beside it and the drawing becomes the mini drawing (at the top, its
-                        // shape kept); Game settings, Performance, Presets, Chords and a keyboard open in the wide slot under
-                        // the header (step G review fix; they were the pop-up over the page)
-                        drawing(if (small) drawingInput.weight(PanelSlotRules.MINI_WEIGHT).aspectRatio(art.frame.w / art.frame.h)
-                            else drawingInput.weight(1f).fillMaxHeight())
-                        if (small) Box(Modifier.weight(PanelSlotRules.MINI_PANEL_WEIGHT).fillMaxHeight()) { sidePanel() }
-                    }
-                    // b3za (Z4 g123): this game's face positions, a caption line under the drawing (bodySmall), not on it
-                    if (faceNote != null && !small) GlyphText(faceNote, Modifier.padding(top = 4.dp), color = g.textSecondary,
-                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // dev build 16 (WP6): what to press — the controller in hand's buttons, drawn (S4)
-                        val legendStyle = MaterialTheme.typography.bodySmall
-                        // build 18 (GC3): the Home that cancels, as the controller in hand's badge (any press is captured)
-                        // b3zb: while a reset is held, the line says to keep holding (the ring is on what it resets)
-                        if (holdLine != null || live != null || picking) HandGlyphText(holdLine ?: live ?: "Press the control you want · ${Say.key(ThorButton.HOME)} cancels",
-                            Modifier.weight(1f), color = g.accent, style = legendStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        else {
-                            val inline = rememberButtonInline(legendStyle, look = hand)
-                            // dev build 16 review (THOR-1): no "reset" offered where it would do nothing
-                            // 1.5-beta3 step G (phase 4): "put back", the word of every Put back (was "reset"). Review fix: the
-                            // panel's own keys while one is open beside it (PanelSlotRules.legend)
-                            val legend = PanelSlotRules.legend(open, popup == Popup.BIND && !recording, xActs(), helpHere() != null, tabs.size)
-                            val hints = buildAnnotatedString {
-                                legend.forEachIndexed { i, h ->
-                                    // b3zc W03: " · " (3 spaces a side lost "X reset · Y help" on the bottom screen)
-                                    if (i > 0) append(PanelSlotRules.HINT_JOIN)
-                                    // b3zb: "Hold X reset" (the hold's word before its badge)
-                                    PanelSlotRules.hintLead(h).takeIf { it.isNotEmpty() }?.let { append(tr(it)) }
-                                    when (h) {
-                                        PanelSlotRules.Hint.A_OPENS -> appendButton(Vocab.menuPos(ThorButton.A, hand), hand)
-                                        PanelSlotRules.Hint.B_BACK -> appendButton(Vocab.menuPos(ThorButton.B, hand), hand)
-                                        PanelSlotRules.Hint.X_RESET -> appendButton(Vocab.menuPos(ThorButton.X, hand), hand)
-                                        PanelSlotRules.Hint.Y_HELP -> appendButton(Vocab.menuPos(ThorButton.Y, hand), hand)
-                                        PanelSlotRules.Hint.L1R1_KIND, PanelSlotRules.Hint.L1R1_CONTROLLER -> { appendButton(ThorButton.L1, hand); appendButton(ThorButton.R1, hand) }
-                                    }
-                                    append(tr(PanelSlotRules.hintWords(h)))
-                                }
-                                // build 18 (GC11, gd-D20): the Thor's "back edge" sentence is a note on its drawing now
-                            }
-                            // b3zc W03: the bottom screen (no room for the side panel) may take 2 lines before any "…"
-                            Text(hints, Modifier.weight(1f), color = g.textSecondary, style = legendStyle, maxLines = PanelSlotRules.legendLines(side),
-                                overflow = TextOverflow.Ellipsis, inlineContent = inline)
-                        }
-                        // 1.4 (§10.5): change a button; the count when there is one (More is in the header since dev build 16)
-                        // 1.5-beta3 step G (phase 1): touched while the side panel is open beside the drawing, it closes first
-                        val changeText = if (picking) "Cancel" else "Change a button"
-                        GlassButton(changeText, { if (open) popup = null; picking = !picking }, behind.helpKey(GameKeys.Sheet.PAGE), size = ButtonSize.COMPACT)
-                        // dev build 17 (WP11, D11): a game's page — its app settings, below (the D-pad down goes there too).
-                        // 1.5-beta4 (b4l, 2026-12-04): its words on both screens (the bottom one showed the arrow alone,
-                        // and "App settings" didn't say the lights were there): GamePageRules.doorWords
-                        val doorText = if (toApp != null) GamePageRules.doorWords(toAppLights) else null
-                        // 1.5-beta3 (2026-11-25, option C): here only without a tabs row (the Thor alone); else at its end
-                        // b4l: where the door's words leave the hints too little room (the bottom screen), the count alone
-                        val changesHere = remap.changes > 0 && !GameTabRules.changesInTabs(tabs.size)
-                        val changesText = if (remap.changes == 1) "1 change  ›" else "${remap.changes} changes  ›"
-                        val shortChanges = changesHere && doorText != null && run {
-                            val ls = MaterialTheme.typography.labelLarge
-                            fun w(s: String): Float = with(bottomDensity) { bottomTm.measure(tr(s), ls, maxLines = 1).size.width.toDp().value }
-                            val chrome = GlassButtonDefaults.chromeWidth(ButtonSize.COMPACT).value
-                            // Change a button · the door (its 18 dp arrow + 6) · the 8 dp gaps; the row is inside the panel's 14 dp a side
-                            GamePageRules.shortChanges(bottomRowW.value, w(changeText) + chrome + w(doorText) + chrome + 24f + 8f * 3,
-                                w(changesText) + chrome)
-                        }
-                        if (changesHere) GlassButton(if (shortChanges) GameTabRules.changesChip(remap.changes, short = true) else changesText,
-                            { opener = changesFocus; changesFromMore = false; popup = Popup.CHANGES },
-                            behind.helpKey(GameKeys.Sheet.CHANGES).then(if (shortChanges) Modifier.semantics { contentDescription = tr(GameTabRules.changesChipSays(remap.changes)) } else Modifier),
-                            size = ButtonSize.COMPACT, focusRequester = changesFocus)
-                        if (toApp != null && doorText != null)
-                            GlassButton(doorText, { toApp() }, behind.helpKey(GameKeys.Sheet.PAGE), size = ButtonSize.COMPACT,
-                                icon = Icons.Rounded.ExpandMore, iconDescription = doorText)
-                    }
-                }
-                // 1.5-beta3 step G (phase 1): the wide slot (Game settings, Performance, Presets, Chords, a keyboard) over the
-                // drawing, under the same header; a touch on it never reaches the drawing under it
-                if (open && host == PanelHost.WIDE) BackLayer(onBack = popupBack) {
-                    Box(Modifier.fillMaxSize().background(g.wash, RoundedCornerShape(Radii.Panel))
-                        .modalSurface(g, RoundedCornerShape(Radii.Panel))
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .focusProperties { enter = { arrivalTo(popupFirst) } }.focusGroup()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        CompositionLocalProvider(LocalHeaderStyle provides HeaderStyle(help = panelHelp)) { popupBody() }
-                    }
-                }
-              }
             }
         }
-        // ── the popup, over the whole screen ── dev build 16 (WP7): a layer — B (on its release) closes it, deeper than the
-        // page (Game controls never finishes on a popup's B), and a list open in it closes first. 1.5-beta3 step G (phase 1):
-        // here only where the panel doesn't fit beside the drawing (the bottom screen); else the slot above shows it. Phase 5:
-        // on the bottom screen only the wide ones (a part's panel opens beside the mini drawing). Review fix: only a window too
-        // narrow for the mini drawing now (the bottom screen's wide ones take the wide slot)
-        if (open && host == PanelHost.MODAL) BackLayer(onBack = popupBack) {
-            // (step G review fix: a tap on the dim goes back one level, as B; it closed every level at once)
-            Box(Modifier.fillMaxSize().background(g.modalDim).pointerInput(Unit) { detectTapGestures { popupBack() } },
-                contentAlignment = Alignment.Center) {
-                // dev build 17 (WP8): the one popup surface (the sheets' too)
-                Box(Modifier.fillMaxWidth(0.86f).fillMaxHeight(0.93f)
-                    .modalSurface(g, RoundedCornerShape(Radii.Modal))
-                    .pointerInput(Unit) { detectTapGestures { } }       // taps inside don't close it
-                    .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    CompositionLocalProvider(LocalHeaderStyle provides HeaderStyle(help = panelHelp)) { popupBody() }
+        // what the selected part and this controller do
+        val usualName = GameTabRules.faceUsualName(usual, facePs)
+        val partRow = Modifier.onFocusChanged { partFocused = it.hasFocus }
+        val partRows: @Composable ColumnScope.() -> Unit = {
+            DisposableEffect(Unit) { onDispose { partFocused = false } }
+            if (layerOff) GlassSwitchRow("Game controls", false, { PadLayerCtl.setForApp(ctx, appPkg, true); pickFocus++ }, Modifier.fillMaxWidth(), help = GameKeys.Sheet.LAYER)
+            PartRows(partFacts(sel, remap, look, padGyro, ::openPart, { bindPick = it }, { partPage = it }), GameKeys.partSheet(partKind()), partRow, doesFocus, { openPart() }) { on ->
+                val b = sel.btn ?: return@PartRows
+                save(remap.copy(fire = if (on) remap.fire + (b to Fire.TURBO) else remap.fire - b))
+            }
+            val motion = art.ctls.firstOrNull { (it.src == ArtSrc.Gyro || it.src == ArtSrc.PadGyro) && popupFor(it.id) != null }
+            ControllerRows(tabs, padKey, tabs.map { t -> t.key?.let { PadControls.tab(ctx, baseKey, it).mark }.orEmpty() }, ::switchTo,
+                faceChoices.map { GameTabRules.faceLabel(it, usualName, facePs, compact = true) } to if (faceUsual) 0 else 1,
+                { i -> faceChoices[i].let { if (it == FaceChoice.AUTO) clearFace() else setFace(GameTabRules.padFace(it)) } },
+                listOfNotNull(
+                    OpenRow(GameWords.WHICH_CONTROLS, padTab?.mark.orEmpty(), GameRowIcons.OWN, whichFocus, GameKeys.Sheet.OWN) { openFrom(whichFocus, Popup.OWN) }.takeIf { chip?.pills?.isNotEmpty() == true },
+                    motion?.let { c -> OpenRow("Gyro", (if (c.src == ArtSrc.Gyro) remap.gyro.summary() else padGyro?.let(GameWords::motion) ?: "off").replaceFirstChar { it.uppercase() },
+                        GameRowIcons.GYRO, gyroFocus, if (c.src == ArtSrc.Gyro) GameKeys.Sheet.GYRO else GameKeys.Sheet.MOTION) { selBefore[0] = selId; selId = c.id; if (openSel(c.id)) opener = gyroFocus } },
+                    OpenRow("Chords", if (remap.chords.isEmpty()) "None" else "${remap.chords.size}", GameRowIcons.CHORDS, chordsFocus, GameKeys.Sheet.CHORDS) { openFrom(chordsFocus, Popup.CHORDS) },
+                    OpenRow("Changes", "${remap.changes}", GameRowIcons.CHANGES, changesFocus, GameKeys.Sheet.CHANGES) { openFrom(changesFocus, Popup.CHANGES) }.takeIf { remap.changes > 0 })) { picking = !picking }
+            for (t in below) Caption(t, Modifier.padding(start = 16.dp, end = 16.dp))
+        }
+        // dev build 16 (WP6, uinav 2/8): focus coming into the page from nowhere (the first press, after a touch) lands on the drawing (a
+        // panel open: its first row, 1.5-beta4 O-Y-1). Device pass (P1-3): an arrival rule ([arrivalTo]): a closed popup's request for its
+        // opener isn't sent there
+        val rail = LocalRail.current
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(SettingsDims.page(foot = 0.dp, top = SettingsDims.TOOLS_TOP))
+            .focusProperties {
+                enter = { arrivalTo(if (popup == null && page == GamePages.SETTINGS) settingsFirst else GameKeys.arrival(popup != null, popupFirst, mapFocus)) }
+                exit = { d -> if (d == FocusDirection.Left && rail != null) rail else FocusRequester.Default }
+            }.focusGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.onFocusChanged { onHeader = it.hasFocus }.tuck(TUCK)) {
+                GameHeader(page, ::turn, if (everyEditor) tab.name else label, titleFocus, if (everyEditor) null else { { openFrom(titleFocus, Popup.APPS) } }, behind, backPress)
+            }
+            if (!open && page == GamePages.SETTINGS) {
+                val key = remember { landOn[0].also { landOn[0] = null } }
+                val first = remember { opener ?: settingsFirst }
+                GameSettings(moreCtx, remap, inGame, go, settingsScroll, row, first, key, skip = { onHeader && first !== titleFocus },
+                    onPerf = { lights -> perfLights = lights; openFrom(row(if (lights) GameSettingsRows.LIGHTS else GameSettingsRows.PERF), Popup.PERF) },
+                    onPresets = { openFrom(row(GameSettingsRows.PRESETS), Popup.PRESETS) },
+                    onShare = {
+                        if (shareKey == null || ProfileShare.export(ctx, shareKey) == null) Overlays.pill("Nothing to share yet: make a change first", CueOrigin.Window(myDisplayId))
+                        else sharingKey = shareKey
+                    },
+                    onShift = { b -> save(remap.copy(shift = b, shifted = if (b == null) emptyMap() else remap.shifted - b)) },
+                    onRemove = { k ->
+                        PadControls.remove(k)
+                        Overlays.pill(GameWords.removed(tab.name, label), CueOrigin.Window(myDisplayId))
+                        if (everyEditor) onBack()                     // its page reads "Like the Thor's" again
+                    },
+                    onBringBack = { k -> if (PadControls.bringBack(k)) Overlays.pill(GameWords.broughtBack(tab.name, label), CueOrigin.Window(myDisplayId), done = true) })
+            } else CompositionLocalProvider(LocalFocusFoot provides 0.dp) {
+                Column(Modifier.weight(1f).padding(bottom = SettingsDims.FOOT)) {
+                    val scroll = rememberScrollState()
+                    val scrolls = Modifier.scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll)
+                    val region = Modifier.weight(1f).fillMaxWidth()
+                    SnapToTop(scroll)
+                    LaunchedEffect(selId, mapFocused) { if (mapFocused) scroll.animateScrollTo(0) }      // another part: its rows from the first
+                    val toRows = Modifier.focusProperties { if (room >= BESIDE_DP) right = doesFocus else down = doesFocus }
+                    when {
+                        open && (host == PanelHost.WIDE || host == PanelHost.MODAL) -> Box(region.padding(top = if (popup?.list == true) 0.dp else TUCK)) { panel(Modifier.fillMaxSize()) }
+                        // one place for the drawing, closed or with a panel: it keeps its focus and its touches
+                        open || room >= BESIDE_DP -> Row(region, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            drawing(Modifier.weight(if (small) PanelSlotRules.MINI_WEIGHT else if (open) OPEN_WEIGHT else DRAWING_WEIGHT).then(if (small) Modifier else Modifier.fillMaxHeight()).padding(top = TUCK).then(toRows))
+                            if (open) panel(Modifier.weight(if (small) PanelSlotRules.MINI_PANEL_WEIGHT else ROWS_WEIGHT).fillMaxHeight().padding(top = TUCK))
+                            else Column(Modifier.weight(ROWS_WEIGHT).fillMaxHeight().then(scrolls)) { RowsColumn(content = partRows) }
+                        }
+                        // the bottom screen: the drawing, its rows below
+                        else -> Column(region.then(scrolls), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            drawing(Modifier.padding(top = TUCK).fillMaxWidth().height(STACKED_DP.dp).then(toRows))
+                            RowsColumn(content = partRows)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(30.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
+                        if (line != null) HandGlyphText(line, color = if (busyLine != null) g.accent else if (layerOff) g.danger else g.textSecondary,
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
       }
     }
+}
+
+/** The focus coming into a panel from nowhere lands on [first]. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun arrival(first: FocusRequester): Modifier = Modifier.focusProperties { enter = { arrivalTo(first) } }.focusGroup()
+
+/** iiSU fork: the drawing beside the part's rows (its width and theirs), or over them where the page is narrower than [BESIDE_DP]. */
+private const val BESIDE_DP = 500f
+private const val DRAWING_WEIGHT = 850f
+private const val ROWS_WEIGHT = 509f
+/** The drawing's, a panel open at its side: the panel's choices need more than the rows do. */
+private const val OPEN_WEIGHT = 715f
+private const val STACKED_DP = 200
+/** The rows begin with a section's name, closer to the header than a card. */
+private val TUCK = 7.dp
+
+/** What the selected part's rows say ([PartRows]); [open]: its panel, then a step inside it ([pick], [page]). */
+private fun partFacts(sel: ArtCtl, r: PadRemap, look: PadLook, padGyro: ExtPadsCtl.Gyro?, open: (() -> Unit) -> Unit, pick: (BindPick) -> Unit, page: (PartPage) -> Unit): PartFacts {
+    val b = sel.btn
+    val side = when (b) { ThorButton.L3 -> 0; ThorButton.R3 -> 1; else -> null }
+    val title = if (side != null) PadRemap.STICK_NAMES[side] else sel.title(look)
+    val does = when (val s = sel.src) {
+        is ArtSrc.Btn -> if (side != null) PartPanelRules.stickNow(if (side == 0) r.jobL else r.jobR, r.asOtherName(side)).removePrefix("Now: ") else r.buttons[s.b]?.short(look)
+        ArtSrc.Dpad -> PadRemap.DIRS.count { r.changedAt(it) }.let { if (it > 0) "$it changed" else DpadWhole.LABELS[r.dpadMode] }
+        ArtSrc.Gyro -> r.gyro.summary()
+        ArtSrc.PadGyro -> padGyro?.let(GameWords::motion) ?: "off"
+        is ArtSrc.Part -> r.part(s.code)?.let { d -> r.partTarget(s.code)?.short(look) ?: PadRemap.partWord(d, look) }
+    } ?: "As usual"
+    val more = when {
+        side != null -> listOf(Triple("Feel", "", { open { page(PartPage.STICK_FEEL) } }), Triple("Click", r.buttons[b]?.short(look) ?: "As usual", { open { page(PartPage.CLICK) } }))
+        b == ThorButton.L2 || b == ThorButton.R2 -> listOf(Triple("Feel", if (r.digitalTriggers) "All or nothing" else "${r.trigStart} to ${r.trigFull} %", { open { pick(BindPick.TRIGGER_FEEL) } }))
+        else -> emptyList()
+    }
+    return PartFacts(if (b != null && side == null) "$title button" else title, does.replaceFirstChar { it.uppercase() },
+        b != null && side == null && Fire.TURBO in ShiftRules.fires(b == r.shift), b?.let { r.fire[it] } ?: Fire.NORMAL, more)
 }
 
 // ── the popup ─────────────────────────────────────────────────────────────
@@ -1536,11 +1185,11 @@ private fun BindPopup(
     /** 1.5-beta3 step G (phase 3): a stick's level 2 ([PartPage.CLICK], STICK_FEEL, DIRECTIONS) and the one B came back from */
     page: PartPage? = null, pageBack: PartPage? = null, onPartPage: (PartPage) -> Unit = {},
     /** phase 6 (study W2d): the Touch picker's crosshair is up, and its page's state ([onStick]) */
-    stickUp: Boolean = false, onStick: (Boolean) -> Unit = {}, preview: Boolean = false,
+    stickUp: Boolean = false, onStick: (Boolean) -> Unit = {},
 ) {
     val g = LocalGlass.current
     // D-7: nor the button's popup that asked for it (review: not the side slot's read-only preview, it asks for nothing)
-    if (!preview) DisposableEffect(Unit) { onDispose { TouchTaps.pageGone() } }
+    DisposableEffect(Unit) { onDispose { TouchTaps.pageGone() } }
     val src = dir ?: sel.btn ?: return
     // 1.3: a D-pad direction edits like a button ("D-pad down becomes"). dev build 16 (WP6): in the tab's names
     val title = dir?.spoken(look)?.replaceFirstChar { it.uppercase() } ?: sel.title(look)
@@ -1644,13 +1293,7 @@ private fun BindPopup(
             ListenRow("Press the new button", src, look, listening, Modifier.fillMaxWidth(),
                 if (firstAt == ButtonPanelRules.First.LISTEN) first else null, onListen)
             // G2: what it becomes, six pictures; the filled one is what it is now. A opens that kind's picker; L1 / R1 too
-            Row(rest, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel("Becomes", Modifier.weight(1f))
-                if (!listening) {
-                    KeyHint(ThorButton.L1.label(ButtonNames.handLook) + " ‹", wide = true)
-                    KeyHint("› " + ThorButton.R1.label(ButtonNames.handLook), wide = true)
-                }
-            }
+            FieldLabel("Becomes", rest)
             GlassSegmentedControl(ButtonPanelRules.KINDS.map { it.word }, ButtonPanelRules.KINDS.indexOf(ButtonPanelRules.kindOf(cur)),
                 rest.fillMaxWidth(), collapse = false, focusRequester = if (firstAt == ButtonPanelRules.First.STRIP) first else null,
                 pictures = picturesOf(ButtonPanelRules.KINDS.size) { i, s -> KindPicture(ButtonPanelRules.KINDS[i], s) }, oneLine = true) {
@@ -1979,10 +1622,10 @@ private fun ActionPicker(current: ThorAction?, first: FocusRequester, onPick: (T
 /** dev build 16 (WP6): [name] = the tab's controller ([pad]: a connected one — its own parts listed too, no Thor gyro). */
 /** Changes (study W12, mockup 7b's "Changes · Put all back"): Reset all first ([onPutAllBack]; b3zb: held, the button or X,
  *  the page's [resetHold]; a controller's tab with nothing of its own says so instead: [nothingOwn]), then one row per change
- *  (a second press removes it). [fromMore]: opened from Game settings, B goes back there ("Back"). */
+ *  (a second press removes it). */
 @Composable
 private fun ChangesPanel(remap: PadRemap, first: FocusRequester, save: (PadRemap) -> Unit, name: String, pad: Boolean,
-                         nothingOwn: String?, resetHold: ResetHold, fromMore: Boolean, onPutAllBack: () -> Unit, onClose: () -> Unit) {
+                         nothingOwn: String?, resetHold: ResetHold, onPutAllBack: () -> Unit, onClose: () -> Unit) {
     val look = currentLook()
     // D-pass INP-070: a removed row's place keeps the ring (the next change, or the one before when it was the last)
     // b3y (T11, R2 F3): the popup's [first] is the first change row's (it opened on Put all back, one Up above it now)
@@ -1995,7 +1638,7 @@ private fun ChangesPanel(remap: PadRemap, first: FocusRequester, save: (PadRemap
         // dev build 17 (WP8, critique F7): the popup opens on its first change — on Back only when it has none
         // build 18 (GC4, G15): a top popup — "Close". Phase 4: titled with its count ("3 changes"); "Back" when B goes back to
         // Game settings
-        ModalHeader(GameSettingsRules.changesTitle(remap.changes), onClose, closeLabel = if (fromMore) "Back" else "Close",
+        ModalHeader(GameSettingsRules.changesTitle(remap.changes), onClose,
             closeFocus = first.takeIf { remap.isEmpty })
         keep.begin()
         if (remap.isEmpty) EmptyState(GameWords.nothingChanged(name, pad))
@@ -2092,64 +1735,69 @@ private class ChangeFocus(private val first: FocusRequester) {
     }
 }
 
+/** iiSU fork: the presets as rows: what each is called, what it does. */
 @Composable
 private fun PresetsPanel(pkg: String, remap: PadRemap, first: FocusRequester, save: (PadRemap) -> Unit, xboxFace: () -> Unit, onClose: () -> Unit) {
     // dev build 16 (WP6): the buttons as the tab's controller calls them (RetroArch's "Hold Create + R1" on a DualSense)
     val words = GameWords.presets(currentLook())
     val others = remember { AppConfigStore.configured().filter { it != pkg && AppConfigStore.get(it).remap != null } }
-    // build 18 (GC10, gd-D11): the popup fades at an edge with more beyond
-    val scroll = rememberScrollState()
-    Column(Modifier.scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        // dev build 17 (WP8, critique F7): Back on the left; the popup opens on its first preset
-        ModalHeader("Presets", onClose, closeLabel = "Back")
-        // was "Swap A ↔ B and X ↔ Y" as four remaps: the same thing as the face-button switch,
-        // under a second name — now it IS that switch (naming pass 2026-09-25)
-        GlassButton(words.face, { xboxFace(); onClose() }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT, focusRequester = first)
-        GlassButton("Swap the sticks", { save(remap.withSwap(true)); onClose() }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-        // round 8 (INPUT_LAYER_PLAN §6k.3): emulator hotkeys — only what each emulator does BY DEFAULT on
-        // Android (researched with sources 2026-09-25: RetroArch's keyboard table; the others only open
-        // their menu with Back). Chords: Select held + a button; those two wait 60 ms before the game.
+    fun keep(r: PadRemap) { save(r); onClose() }
+    SubList("Presets") {
+        PresetRow(words.face.substringBefore(" ("), words.face.substringAfter("(").removeSuffix(")"), Icons.Rounded.SportsEsports, first) { xboxFace(); onClose() }
+        PresetRow("Swap the sticks", null, Icons.Rounded.SwapHoriz) { keep(remap.withSwap(true)) }
+        PresetRow("All-or-nothing triggers", "No half press", Icons.Rounded.Tune) { keep(remap.copy(digitalTriggers = true)) }
+        // round 8 (INPUT_LAYER_PLAN §6k.3): emulator hotkeys, only what each emulator does BY DEFAULT on Android (RetroArch's keyboard
+        // table; the others only open their menu with Back). Chords: Select held + a button; those two wait 60 ms before the game
         val app = GameProfiles.pkgOf(pkg)
-        if (app.startsWith("com.retroarch")) {
-            FieldLabel("RetroArch hotkeys: RetroArch's own default keys, nothing to set up in RetroArch")
-            GlassButton(words.retroArch, {
-                save(remap.copy(shift = ThorButton.SELECT, shifted = remap.shifted + EmuPresets.retroArch)); onClose()
-            }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-            Caption(words.retroArchNote)
-        } else if (EmuPresets.menuByBack.any { app.startsWith(it) }) {
-            FieldLabel("Emulator menu")
-            GlassButton(words.emuMenu, {
-                save(remap.copy(shift = ThorButton.SELECT, shifted = remap.shifted + (ThorButton.START to EmuPresets.menuTarget))); onClose()
-            }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-            Caption("This emulator has no default save, load or fast-forward keys: set them in its own settings, on any button.")
-        }
-        GlassButton("Triggers all-or-nothing", { save(remap.copy(digitalTriggers = true)); onClose() }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-        // 1.3: browsers and apps with a cursor (GitHub #9)
-        FieldLabel("Web browsing and apps with a cursor")
-        GlassButton(words.web, {
-            // B → Android Back: Firefox keeps the pad's B for the web's gamepad API, so B did nothing there (1.3 test)
-            // b19 (GitHub #96): both sticks get a job, so a merge from either ends ([PadRemap.withStickJob])
-            save(remap.withStickJob(0, StickJob(StickUse.MOUSE)).withStickJob(1, StickJob(StickUse.SCROLL)).copy(
-                buttons = remap.buttons + (ThorButton.A to RemapTarget.Mouse(0)) + (ThorButton.X to RemapTarget.Mouse(1)) +
-                    (ThorButton.B to RemapTarget.Action(ThorAction.BACK)))); onClose()
-        }, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-        Caption("The D-pad still moves between links. While Wayfinder Keyboard is open, the controller types and these changes pause.")
+        if (app.startsWith("com.retroarch")) PresetRow("RetroArch hotkeys", words.retroArch + ". " + words.retroArchNote, Icons.Rounded.Keyboard) {
+            keep(remap.copy(shift = ThorButton.SELECT, shifted = remap.shifted + EmuPresets.retroArch)) }
+        else if (EmuPresets.menuByBack.any { app.startsWith(it) }) PresetRow("Emulator menu", words.emuMenu.substringBefore(":") + ". Its save and load keys are in its own settings", Icons.Rounded.Menu) {
+            keep(remap.copy(shift = ThorButton.SELECT, shifted = remap.shifted + (ThorButton.START to EmuPresets.menuTarget))) }
+        // 1.3: browsers and apps with a cursor (GitHub #9). B → Android Back: Firefox keeps the pad's B for the web's gamepad API. b19
+        // (GitHub #96): both sticks get a job, so a merge from either ends ([PadRemap.withStickJob])
+        PresetRow("Web browsing", words.web, Icons.Rounded.Language) {
+            keep(remap.withStickJob(0, StickJob(StickUse.MOUSE)).withStickJob(1, StickJob(StickUse.SCROLL)).copy(
+                buttons = remap.buttons + (ThorButton.A to RemapTarget.Mouse(0)) + (ThorButton.X to RemapTarget.Mouse(1)) + (ThorButton.B to RemapTarget.Action(ThorAction.BACK)))) }
         if (others.isNotEmpty()) {
-            FieldLabel("Copy from another app")
+            SectionHeader("Copy from another app")
             val pm = LocalContext.current.packageManager
             others.forEach { o -> key(o) {
                 val name = remember(o) { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(o, 0)).toString() }.getOrDefault(o) }
-                val text = "$name  ·  ${(AppConfigStore.get(o).remap?.changes ?: 0).let { if (it == 1) "1 change" else "$it changes" }}"
-                val copy = { AppConfigStore.get(o).remap?.let { save(it) }; onClose() }
-                // dev build 17 (WP8): over changes of its own, it replaces them — two presses
-                if (remap.isEmpty) GlassButton(text, copy, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
-                else ConfirmButton(text, "Press again to replace your ${remap.changes} changes", copy, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
+                val n = AppConfigStore.get(o).remap?.changes ?: 0
+                // dev build 17 (WP8): over changes of its own, it replaces them: two presses
+                val ask = rememberConfirmState(o)
+                PresetRow(name, if (ask.asked) "Press again to replace the changes here" else if (n == 1) "1 change" else "$n changes", Icons.Rounded.ContentCopy) {
+                    val copy = { AppConfigStore.get(o).remap?.let(::keep); Unit }
+                    if (remap.isEmpty) copy() else ask.press(copy)
+                }
             } }
-        } else EmptyState("Copy from another app: none has changes yet.")
+        }
     }
 }
 
+@Composable
+private fun PresetRow(name: String, does: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: FocusRequester? = null, onClick: () -> Unit) {
+    val g = LocalGlass.current
+    FocusableGlass(onClick, Modifier.fillMaxWidth(), radius = Radii.Card, slot = remember { RowSlot() }, focusRequester = focus, role = FocusRole.PICK) {
+        Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = g.icon, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = g.textPrimary, style = MaterialTheme.typography.bodyLarge)
+                if (does != null) GlyphText(does, color = g.textSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
 
+/** iiSU fork: a list that takes the page's place ([name] over its card), B back: no panel around it. */
+@Composable
+private fun SubList(name: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    SnapToTop(scroll)
+    Column(Modifier.fillMaxSize().scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll)) {
+        RowsColumn(modifier.fillMaxWidth()) { SectionHeader(name); content() }
+    }
+}
 
 // ── the gyro popup (plan §6f, 3) ─────────────────────────────────────────────
 
@@ -2178,7 +1826,7 @@ private fun GyroPopup(gyro: GyroSettings, listening: Boolean, first: FocusReques
     // live preview: the engine reads the gyro for these settings while the popup is open (sends nothing)
     var liveX by remember { mutableStateOf(0f) }; var liveY by remember { mutableStateOf(0f) }; var liveOn by remember { mutableStateOf(false) }
     var calib by remember { mutableStateOf<String?>(null) }
-    if (!preview) DisposableEffect(gyro) {
+    DisposableEffect(gyro) {
         GyroEngine.onLive = { x, y, on -> liveX = x; liveY = y; liveOn = on }
         GyroEngine.setPreview(gyro)
         onDispose { GyroEngine.setPreview(null); GyroEngine.onLive = null }
@@ -2190,7 +1838,7 @@ private fun GyroPopup(gyro: GyroSettings, listening: Boolean, first: FocusReques
             leading = { Spacer(Modifier.width(0.dp)) }) { ResetOrNote(listening, canReset, note, reset, resetHold, first) }
         else ModalHeader(NavCards.GC_GYRO.title, close, closeVisible = !listening, status = "Now: ${gyro.summary()}", leading = {
             Box(Modifier.size(32.dp).border(2.5.dp, g.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ScreenRotation, null, tint = g.accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ScreenRotation, null, tint = g.icon, modifier = Modifier.size(18.dp))
             }
         }) {
             ResetOrNote(listening, canReset, note, reset, resetHold, first)          // build 18 (GC10, gd-D16)
@@ -2798,22 +2446,12 @@ private fun AppRow(pkg: String, current: Boolean, title: String? = null, changes
 @Composable
 private fun ChordsPanel(remap: PadRemap, first: FocusRequester, listening: Boolean, pair: List<ThorButton>, refused: ThorButton?,
                         onListen: () -> Unit, onDone: () -> Unit, save: (PadRemap) -> Unit, onClose: () -> Unit) {
-    val g = LocalGlass.current
     val look = currentLook()
     fun add(t: RemapTarget) {
         val a = pair[0]; val b = pair[1]
         save(remap.copy(chords = remap.chords.filterNot { it.has(a) && it.has(b) } + Chord(a, b, t))); onDone()
     }
-    // build 18 (GC10, gd-D11): it scrolls (six chords and a new one's buttons don't fit), and fades at an edge with more beyond
-    val scroll = rememberScrollState()
-    Column(Modifier.scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ModalHeader("Chords: two buttons pressed together", onClose, closeLabel = "Back")
-        // build 18 (GC4): 20 words at most (PageWordsTest)
-        Caption("Press two buttons together for something else (${Say.btn(ThorButton.L3, look)} + ${Say.btn(ThorButton.R3, look)} → " +
-            "${Say.btn(ThorButton.SELECT, look)}). Those two then reach the game ${ExtEngine.CHORD_MS} ms late.")
-        // dev build 17 (WP8, critique F7): the popup opens on its first chord (or "+ New chord"), not on Back
-        Column(Modifier.focusRequester(first), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SubList("Chords", Modifier.focusRequester(first)) {
         // 1.5-beta2 (Q11): one with the shift button (made before it became the shift) says it isn't played
         remap.chords.forEach { c -> ChangeRow("${c.a.label(look)} + ${c.b.label(look)}   →   ${c.target.short(look)}" +
             (if (ShiftRules.chordOff(c, remap.shift)) "   ·   " + ShiftRules.chordOffWords(remap.shift!!.spoken(look)) else "")) { save(remap.copy(chords = remap.chords - c)) } }
@@ -2834,19 +2472,14 @@ private fun ChordsPanel(remap: PadRemap, first: FocusRequester, listening: Boole
             FieldLabel("Or a Wayfinder action")
             Box(Modifier.fillMaxWidth().height(150.dp)) { ActionPicker(null, remember { FocusRequester() }) { add(RemapTarget.Action(it)) } }
             GlassButton("Cancel", { onDone() }, size = ButtonSize.COMPACT)
-        } else if (remap.chords.size < PadRemap.MAX_CHORDS) {
-            FocusableGlass(onClick = onListen, radius = Radii.Row, modifier = Modifier.fillMaxWidth(), selected = listening) {
-                Row(Modifier.fillMaxWidth().then(if (listening) Modifier.background(g.accent, RoundedCornerShape(Radii.Row)) else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-                    HandGlyphText(if (listening) "Press the two buttons…  ${pair.joinToString(" + ") { it.label(look) }}   ·   ${Say.key(ThorButton.HOME)} cancels"
-                        else "+ New chord: press two buttons", color = if (listening) g.onAccent else g.textPrimary,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                }
-            }
-        } else Text("${PadRemap.MAX_CHORDS} chords at most: remove one to add another.", color = g.textSecondary, style = MaterialTheme.typography.labelMedium)
+        } else if (remap.chords.size < PadRemap.MAX_CHORDS) GlassListRow(if (listening) "Press the two buttons" else "Add a chord", value = pair.joinToString(" + ") { it.label(look) }.ifEmpty { null },
+            icon = Icons.Rounded.Add, onClick = onListen)
+        else Caption("${PadRemap.MAX_CHORDS} chords at most: remove one to add another.")
         // 1.5-beta2 (Q11): the shift button was pressed for the new chord: refused, why
         if (refused != null && pair.size < 2) Caption(ShiftRules.refusedLine(refused.spoken(look)))
-        }
+        // build 18 (GC4): 20 words at most
+        Caption("Two buttons pressed together do something else (${Say.btn(ThorButton.L3, look)} + ${Say.btn(ThorButton.R3, look)} → ${Say.btn(ThorButton.SELECT, look)}). " +
+            "Those two then reach the game ${ExtEngine.CHORD_MS} ms late.", Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -2861,44 +2494,6 @@ private fun HandGlyphText(text: String, modifier: Modifier = Modifier, color: Co
     CompositionLocalProvider(LocalPadLook provides ButtonNames.handLook) {
         GlyphText(text, modifier, color = color, style = style, maxLines = maxLines, overflow = overflow, onTextLayout = onTextLayout)
     }
-
-/** The side slot's live preview (step G review fix; mockup 7b, study W1-T): the selected part's real panel ([body], its
- *  level 1), read only, then the hint line ("A or ▶: change it"). Nothing in it can take the focus: it is a group that never
- *  lets the focus in (every way in, a D-pad move or a request, lands on the drawing: [previewEnter]); no touch reaches its
- *  rows (a layer over them takes it: [onOpen], as A); TalkBack hears it as one thing, its title and hint. */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable
-private fun PanelPreview(p: PanelSlotRules.Preview, drawing: FocusRequester, modifier: Modifier, onOpen: () -> Unit,
-                         body: @Composable () -> Unit) {
-    val g = LocalGlass.current
-    Column(modifier.modalSurface(g, RoundedCornerShape(Radii.Modal))
-        .clearAndSetSemantics { contentDescription = tr(p.title) + ". " + tr(p.hint); onClick { onOpen(); true } }
-        .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().focusProperties { enter = { previewEnter(drawing) } }.focusGroup()) {
-            // 1.5-beta3 step M (polish): the whole panel, drawn smaller when it is taller than the room (it was cut at the
-            // bottom: How it fires' names), never under PanelSlotRules.PREVIEW_MIN_SCALE
-            Box(Modifier.fitDown()) { body() }
-            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onOpen() } })
-        }
-        HandGlyphText(p.hint, color = g.accent, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Step M (polish): [PanelPreview]'s body at its own height, scaled down to the room it has ([PanelSlotRules.previewScale]),
- *  from the top, centred; measured with up to 1 / PREVIEW_MIN_SCALE of the room (its rows that scroll stop there). */
-private fun Modifier.fitDown(): Modifier = layout { m, c ->
-    if (!c.hasBoundedHeight) { val p = m.measure(c); return@layout layout(p.width, p.height) { p.place(0, 0) } }
-    val room = c.maxHeight
-    val p = m.measure(c.copy(minHeight = 0, maxHeight = (room / PanelSlotRules.PREVIEW_MIN_SCALE).toInt()))
-    val s = PanelSlotRules.previewScale(p.height, room)
-    layout(p.width, minOf(room, p.height).coerceAtLeast(c.minHeight)) {
-        p.placeWithLayer(0, 0) { scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }
-    }
-}
-
-/** The preview's way in: always the drawing (nothing inside may hold the focus; not [arrivalTo]: no request inside it is
- *  ever ours to let through). */
-private fun previewEnter(drawing: FocusRequester): FocusRequester = drawing
 
 /** Build 18 (GC10, gd-D16): a popup header's Reset only when there is something to reset — else, after an X, the line
  *  saying there was nothing ([note]). Nothing while it listens. Review (GC10): Reset holding the focus when it goes (it reset
@@ -2952,7 +2547,7 @@ private fun ChangeRow(text: String, focus: FocusRequester? = null, onRemove: () 
     // review WP8-3: the rows are drawn in plain loops — one removed, the next takes its place: a pending confirmation is
     // the change's (its text), never handed on
     val ask = rememberConfirmState(text)
-    FocusableGlass(onClick = { ask.press(onRemove) }, radius = Radii.Chip,
+    FocusableGlass(onClick = { ask.press(onRemove) }, radius = Radii.Chip, slot = remember { RowSlot() },
         modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphText(text, Modifier.weight(1f), color = g.textPrimary, style = MaterialTheme.typography.labelLarge)
@@ -2972,7 +2567,7 @@ private fun ChangeRow(text: String, focus: FocusRequester? = null, onRemove: () 
  */
 @Composable
 private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: String, first: FocusRequester, openLights: (() -> Unit)?,
-                      fromMore: Boolean = false, atLights: Boolean = false, onClose: () -> Unit) {
+                      atLights: Boolean = false, onClose: () -> Unit) {
     val v = AppConfigStore.version.intValue
     val cfg = remember(v, key) { Profiles.get(key) }
     // 1.5-beta4 (b4l): opened by a Stick lights row, the popup's first focus is that choice (scrolled into view), not Performance
@@ -2994,45 +2589,26 @@ private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: Stri
     val usualHz = (appCfg?.hz ?: mine.hz)?.let { "$it Hz" }
     val usualSecond = when (appCfg?.second) { SecondScreenPolicy.KEEP_ON -> "keep on"; SecondScreenPolicy.BLANK -> "off"; else -> "no change" }   // b3zb (1.9)
     val usualFps = if (appCfg?.fps ?: AppSettings.fpsCounter) "shown" else "hidden"
-    // build 18 (GC10, gd-D11): the popup fades at an edge with more beyond
-    val scroll = rememberScrollState()
-    Column(Modifier.scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // build 18 (GC4, G15): "Back" only when B goes back to More (the bottom screen's compact header opens it there)
-        // build 18 (GC10, FTU-21): named as the button that opens it ("Performance ›") and NavCards.GC_LIGHTS' section
-        ModalHeader("Performance · $label", onClose, closeLabel = if (fromMore) "Back" else "Close")
-        // build 18 (GC4, gd-D12): an app's "Usual" is what the quick panel is set to
-        // GitHub #150: a home screen app's own values count only with no app open on either screen
-        val homeApp = remember(appPkg) { !isGame && appPkg in homeApps(ctx) }
-        // b3zb (gc_words 1.9): no "="
-        Caption(if (isGame) "Only while this game runs. Usual: what its app uses, or your own setting."
-            else if (homeApp) HomeScreenWords.perf(label)
-            else "While $label is on a screen. Usual: what the quick panel is set to.")
+    // GitHub #150: a home screen app's own values count only with no app open on either screen
+    val homeApp = remember(appPkg) { !isGame && appPkg in homeApps(ctx) }
+    // dev build 17 (WP8, critique F7): it opens on its first choice
+    SubList("Performance", if (lightsFirst) Modifier else Modifier.focusRequester(first)) {
         // QA2: ClusterTune / Pulse installed → what they manage isn't offered here (compatibility first)
         val tuner = Tuners.installed(androidx.compose.ui.platform.LocalContext.current)
-        if (tuner != null) Caption(Tuners.note(tuner))
-        // dev build 17 (WP8, critique F7): the popup opens on its first choice, not on Back
-        Column(if (lightsFirst) Modifier else Modifier.focusRequester(first), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // build 18 (GC4, G18 / gd-D12): plain labels; each row's first cell is "Usual (<value>)" — the value in one place
         if (tuner == null) {
-        FieldLabel("Performance")
-        PerfRow(listOf(Say.usual(usualPerf)) + PerfMode.ayn.map { it.label }, if (cfg.perf == null) 0 else PerfMode.ayn.indexOf(cfg.perf).let { if (it < 0) -1 else it + 1 }) { i ->
+        PerfRow("Power", GameKeys.Sheet.PERF, listOf(Say.usual(usualPerf)) + PerfMode.ayn.map { it.label }, if (cfg.perf == null) 0 else PerfMode.ayn.indexOf(cfg.perf).let { if (it < 0) -1 else it + 1 }) { i ->
             set { it.copy(perf = if (i == 0) null else PerfMode.ayn[i - 1]) } }
         }
         if (!Tuners.ownsFanAndHz(ctx)) {   // iiSU fork: Pulse alone or with ClusterTune
-        FieldLabel("Fan")
-        PerfRow(listOf(Say.usual(usualFan)) + FanMode.values().map { it.label }, (cfg.fan?.ordinal ?: -1) + 1, Modifier.helpKey(GameKeys.Sheet.FAN)) { i ->
+        PerfRow("Fan", GameKeys.Sheet.FAN, listOf(Say.usual(usualFan)) + FanMode.values().map { it.label }, (cfg.fan?.ordinal ?: -1) + 1) { i ->
             set { it.copy(fan = if (i == 0) null else FanMode.values()[i - 1]) } }
-        FieldLabel("Refresh rate")
-        PerfRow(listOf(Say.usual(usualHz), "60 Hz", "120 Hz"), when (cfg.hz) { 60 -> 1; 120 -> 2; else -> 0 }, Modifier.helpKey(GameKeys.Sheet.HZ)) { i ->
+        PerfRow("Refresh rate", GameKeys.Sheet.HZ, listOf(Say.usual(usualHz), "60 Hz", "120 Hz"), when (cfg.hz) { 60 -> 1; 120 -> 2; else -> 0 }) { i ->
             set { it.copy(hz = when (i) { 1 -> 60; 2 -> 120; else -> null }) } }
         }
         // 1.3 (GitHub #25, #22): the bottom screen and the frame-rate counter, per game too
-        // build 18 (GC12, gd-D25): the title names it — the label doesn't repeat it
-        FieldLabel("Bottom screen while $label is on top")                // b3zb (gc_words 1.9): names it
-        PerfRow(listOf(Say.usual(usualSecond), "Keep on", "Off"), cfg.second.ordinal, Modifier.helpKey(GameKeys.Sheet.BOTTOM)) { i ->
+        PerfRow("Bottom screen", GameKeys.Sheet.BOTTOM, listOf(Say.usual(usualSecond), "Keep on", "Off"), cfg.second.ordinal, line = "While $label is on top") { i ->
             set { it.copy(second = SecondScreenPolicy.values()[i]) }; ForegroundAppService.reapplyPolicy() }
-        FieldLabel("Frame-rate counter")
-        PerfRow(listOf(Say.usual(usualFps), "Shown", "Hidden"), when (cfg.fps) { true -> 1; false -> 2; null -> 0 }, Modifier.helpKey(GameKeys.Sheet.FPS)) { i ->
+        PerfRow("Frame rate", GameKeys.Sheet.FPS, listOf(Say.usual(usualFps), "Shown", "Hidden"), when (cfg.fps) { true -> 1; false -> 2; null -> 0 }) { i ->
             set { it.copy(fps = when (i) { 1 -> true; 2 -> false; else -> null }) }; ForegroundAppService.reapplyFps() }
         // dev build 17 (WP11, rule 7): Stick lights is the lights' full editor (colours, brightness) — the way there out of a
         // game. Review WP11-INGAME-LIGHTS-PATH: their mode is picked here again, as in build 16 (spec WP11H P4 / §11-3: Game
@@ -3042,32 +2618,29 @@ private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: Stri
             val modes = listOf(app.wayfinder.lights.LightMode.OFF, app.wayfinder.lights.LightMode.STATIC, app.wayfinder.lights.LightMode.BREATHING,
                 app.wayfinder.lights.LightMode.SPECTRUM, app.wayfinder.lights.LightMode.SCREEN, app.wayfinder.lights.LightMode.AYN)
             val base = cfg.lights ?: usualLights
-            // build 18 (GC12, gd-D27 / T18-05): a game's own lights ("— this game"; its page has "— all of <app>" too)
-            FieldLabel(if (isGame) "${NavCards.GC_LIGHTS.title}: this game" else NavCards.GC_LIGHTS.title)
-            PerfRow(listOf(Say.usual(usualLights.mode.label)) + modes.map { if (it == app.wayfinder.lights.LightMode.SCREEN) "Screen" else it.label },
-                cfg.lights?.let { l -> modes.indexOf(l.mode).let { if (it < 0) -1 else it + 1 } } ?: 0,
-                Modifier.helpKey(NavCards.GC_LIGHTS.id).then(if (lightsFirst) Modifier.focusRequester(first) else Modifier)) { i ->
+            PerfRow(NavCards.GC_LIGHTS.title, NavCards.GC_LIGHTS.id, listOf(Say.usual(usualLights.mode.label)) + modes.map { if (it == app.wayfinder.lights.LightMode.SCREEN) "Screen" else it.label },
+                cfg.lights?.let { l -> modes.indexOf(l.mode).let { if (it < 0) -1 else it + 1 } } ?: 0, if (lightsFirst) first else null) { i ->
                 set { it.copy(lights = if (i == 0) null else base.copy(mode = modes[i - 1])) } }
-            if (openLights != null) GlassButton("Colours and brightness  ›", openLights, Modifier.fillMaxWidth(), size = ButtonSize.COMPACT)
+            if (openLights != null) GlassListRow("Colours and brightness", end = RowEnd.CHEVRON, onClick = openLights)
             // in a game: where they are — a game's own through its app's tile, then its title's list (no tile of its own)
-            else Caption("Colours and brightness: ${Say.path(NavCards.GC_LIGHTS, name = appLabel, inWayfinder = true)}" +
+            else note("Colours and brightness: ${Say.path(NavCards.GC_LIGHTS, name = appLabel, inWayfinder = true)}" +
                 (if (isGame) ", with $label picked in “$appLabel”." else "."))
         }
-        }
-        Caption("Two apps open: the higher performance, fan and refresh rate win.")          // b3zb (1.9): it is the max
+        if (tuner != null) note(Tuners.note(tuner))
+        note(if (isGame) "Only while this game runs. Usual: what its app uses, or your own setting."
+            else if (homeApp) HomeScreenWords.perf(label) else "While $label is on a screen. Usual: what the quick panel is set to.")
+        note("Two apps open: the higher performance, fan and refresh rate win.")          // b3zb (1.9): it is the max
     }
 }
 
-/** Build 18 (GC4, G18 / gd-D12): one Performance row — one rhythm on the popup: smaller cells only for a row whose options
- *  can't have 120 dp each (it was by count: Fan and Stick lights small, the others not). */
+/** A line under a list's cards. */
 @Composable
-private fun PerfRow(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    // b3zb (slice 4): [modifier] carries the row's help key (its section of the Performance sheet)
-    BoxWithConstraints(Modifier.fillMaxWidth().then(modifier)) {
-        GlassSegmentedControl(options, selected, Modifier.fillMaxWidth(), collapse = false, tight = 120.dp * options.size > maxWidth,
-            onSelect = onSelect)
-    }
-}
+private fun note(text: String) = Caption(text, Modifier.padding(horizontal = 16.dp))
+
+/** One Performance setting: "Usual (<value>)" first. */
+@Composable
+private fun PerfRow(name: String, help: String, options: List<String>, selected: Int, focus: FocusRequester? = null, line: String = "", onSelect: (Int) -> Unit) =
+    SettingCard(name, line, help = help) { GlassSegmentedControl(options, selected, Modifier.fillMaxWidth(), focusRequester = focus, onSelect = onSelect) }
 
 /** Round 8 — a stick's shape, in steps (controller-friendly). "Every game" = the all-games value
  *  from the Thor's Test page (dev build 17: its page's "Test it"). */
@@ -3151,233 +2724,12 @@ private fun ControlsRouter(fixedPad: String?, @Suppress("UNUSED_PARAMETER") v: I
     fun of(p: ExtPadsCtl.Pad) = TabPad(p.key, p.name, p.kind, p.number, p.node.removePrefix("hidraw").toIntOrNull() ?: 999, p.away, p.key == docked)
     if (fixedPad != null) return listOf(ExtPadsCtl.pads.values.firstOrNull { it.key == fixedPad }?.let(::of)
         ?: TabPad(fixedPad, padNameOf(fixedPad), ControllerKind.ofKey(fixedPad)))
-    return listOf(TabPad(null, "The Thor", ControllerKind.THOR)) + ExtPadsCtl.byPlayer().map(::of)
+    return listOf(TabPad(null, "Built-in", ControllerKind.THOR)) + ExtPadsCtl.byPlayer().map(::of)
 }
-
-/** dev build 16 (WP6): what More needs about the page and its tab. [compact]: the header left Performance out (here
- *  then); [parts]: the drawing's parts only a connected controller has (SL / SR, its Home going to the game);
- *  1.5-beta3 step G (phase 3, study W8): a part opens its own panel now (Popup.PART); these rows stay a second way in. */
-private class MoreCtx(val baseKey: String, val appPkg: String, val appLabel: String, val label: String, val everyEditor: Boolean,
-                      val tab: TabPad, val padTab: PadTab?)
 
 /** A controller's own part's name ([PadRemap.pads] codes) in [look]'s names. */
 private fun partName(code: Int, look: PadLook): String = PadRemap.BY_CODE[code]?.let { if (it.isDpad) it.spoken(look) else it.label(look) }
     ?: when (code) { PadRemap.HOME_CODE -> Vocab.name(ThorButton.HOME, look); 0x132 -> "SL"; 0x135 -> "SR"; else -> "?" }
-
-/** "Game settings ›" (build 18 round 2, MORE-12: was "More ›"; the compact header's gear): the less frequent things, off
- *  the drawing (the owner chose the "after" mockup, 2026-09-26). 1.5-beta3 step G (phase 4, study W9, mockup 7b): three groups
- *  under plain headers, "<game> (this game)" (Performance, Player 1), "All of <app>" (Game controls in this app, When it
- *  moves) and "These controls" (the shift button, Chords, Presets, Share, Changes · Put all back, and on a controller's tab
- *  Remove / Bring back); [twoColumns] on the top screen (the first two groups left, these controls right), else one column
- *  in that order. Put all back is in Changes (its row opens it: [onChanges]); a controller's other buttons each have their
- *  own panel on the drawing (W8). A controller's every-game editor has no game or app groups (its page owns them). */
-@Composable
-private fun MorePanel(remap: PadRemap, first: FocusRequester, m: MoreCtx, twoColumns: Boolean, onPerf: () -> Unit, onPresets: () -> Unit,
-                      onShare: () -> Unit, onChanges: () -> Unit, onShift: (ThorButton?) -> Unit, onChords: () -> Unit,
-                      onRemove: (String) -> Unit, onBringBack: (String) -> Unit, onClose: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val look = currentLook()
-    val v = AppConfigStore.version.intValue + PadProfiles.version.intValue + ExtPadsCtl.version.intValue
-    val t = m.padTab
-    // a controller's tab with nothing of its own: nothing to share or put back (it uses the Thor's, or its plain buttons)
-    val nothingOwn = t != null && t.editKey == null
-    // build 18 (GC10, gd-D11): the popup fades at an edge with more beyond
-    val scroll = rememberScrollState()
-    // b3y (T12, R2 F5): side by side, Right from Performance goes to the Shift button's chips (the right column starts with
-    // a label: they were out of the Right search's reach, so Right did nothing)
-    val shiftReq = remember { FocusRequester() }
-    // b3zc W13: on the Thor, Right from Performance still did nothing (the right column was reached only from the cards' last
-    // cell): the row itself takes Right to the right column's first row, as a choice's `down` does (GlassSegmentedControl)
-    val toShift = if (GameSettingsRules.rightToShift(twoColumns, m.everyEditor)) Modifier.focusProperties { right = shiftReq }
-        .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight && runCatching { shiftReq.requestFocus() }.isSuccess }
-        else Modifier
-    // ── this game, then all of its app (a controller's every-game editor has none: its page owns that) ──
-    val gameAndApp: @Composable () -> Unit = {
-        // build 18 (GC10, gd-D14): the section names say the scope — a game's own (its name, "(this game)": mockup 7b), then
-        // all of its app; an app's settings under its name alone
-        val isGame = GameProfiles.isGame(m.baseKey)
-        SectionHeader(GameSettingsRules.thisGame(if (isGame) m.label else m.appLabel, isGame))
-        // build 18 (GC10, FTU-21): named as the header's button and the popup's title. Phase 4 (mockup 7b, study Q11): on every
-        // screen, with its value (it was the compact header's only); the header's Performance › stays (one of its three doors)
-        val perfValue = remember(v, m.baseKey) {
-            val own = Profiles.get(m.baseKey).perf
-            val usual = (if (isGame) AppConfigStore.get(m.appPkg).perf else null) ?: PerfProfiles.usual(ctx).perf
-            GameSettingsRules.perfValue(own?.label, usual?.label, Tuners.installed(ctx) != null)
-        }
-        GlassListRow("Performance", toShift.helpKey(GameKeys.Sheet.PERF), value = perfValue, end = RowEnd.CHEVRON, onClick = onPerf)
-        // player 1 while this game (or app) has the controller — a game profile's own, else its app's, else the usual order
-        // (dev build 16, WP6: moved here from the controller tab's card)
-        val own1 = if (isGame) GameProfiles.get(m.baseKey)?.extFirst else AppConfigStore.get(m.baseKey).extFirst
-        if (ExtPadsCtl.pads.isNotEmpty() || own1 != null) {
-            // dev build 17: the registry's name. Build 18 (GC12, gd-D25): the section above names the game
-            FieldLabel(NavCards.GC_PLAYER1.title)
-            val usualConnected = ExtPadsCtl.orderFor(ctx, if (isGame) m.appPkg else null)
-            // phase 4 (study B5, mockup 7b): each choice with the controller that would be player 1, its P1 badge
-            val pad = connectedFamily()
-            val families = listOf(if (usualConnected) pad else PicFamily.THOR, pad, PicFamily.THOR)
-            GlassSegmentedControl(GameSettingsRules.playerOne(usualConnected), GameSettingsRules.playerOneIndex(own1),
-                Modifier.fillMaxWidth().helpKey(NavCards.GC_PLAYER1.id), collapse = false, pictures = picturesOf(3) { i, s -> PlayerOnePicture(families[i], s) }) { i ->
-                val v1 = GameSettingsRules.playerOneOf(i)
-                if (isGame) GameProfiles.get(m.baseKey)?.let { GameProfiles.set(m.baseKey, it.copy(extFirst = v1)) }
-                else AppConfigStore.update(m.baseKey) { it.copy(extFirst = v1) }
-            }
-            // dev build 15 (C5): a running game keeps its controllers — the order changes at its next start
-            // b3zb (gc_words 1.8): shorter, and true for an app too
-            Caption("Usual: from ${Say.path(NavCards.ORDER)}. It changes the next time it starts.")
-        }
-        // dev build 17 (theme G, D10): a controller without motion of its own, the Thor's gyro on for this game — it stays the
-        // Thor's (what the Thor's gyro follows: the game's controls, else its app's)
-        if (m.padTab != null && !m.tab.kind.gyro && PadControls.thorConfigFor(m.baseKey).remap?.gyro?.isOn == true)
-            Caption(GameWords.thorMotionStays(m.tab.name))
-        // build 18 (GC10, gd-D14): a game's page — what follows is all of its app's
-        if (isGame) SectionHeader(GameSettingsRules.allOf(m.appLabel))
-        // 1.4 (GitHub #60): the input layer for this app — Off gives it the Thor's own controller. dev build 16 (WP4): keyed
-        // on the app, never "*"
-        // dev build 17 (WP11): its name is the registry's — the paths to it say the same (its caption names the app)
-        FieldLabel(NavCards.GC_APP_LAYER.title)
-        val layer = AppConfigStore.get(m.appPkg).layer
-        // dev build 17 (WP9): an inherited value is "Usual (<value>)" — what the setting for every app gives this one
-        val usualLayer = when (PadLayerCtl.mode) {
-            PadLayerCtl.Mode.EVERYWHERE -> true; PadLayerCtl.Mode.NOWHERE -> false; PadLayerCtl.Mode.SET_UP -> PadLayerCtl.isSetUp(m.appPkg) }
-        GlassSegmentedControl(listOf(Say.usual(if (usualLayer) "on" else "off"), "On", "Off"), when (layer) { null -> 0; true -> 1; false -> 2 }, Modifier.fillMaxWidth().helpKey(NavCards.GC_APP_LAYER.id),
-            collapse = false) { i -> PadLayerCtl.setForApp(ctx, m.appPkg, when (i) { 1 -> true; 2 -> false; else -> null }) }
-        Caption(when (layer) {
-            false -> "Off: ${m.appLabel} reads the Thor's buttons directly, for a game that ignores Game controls. Nothing here works then."
-            true -> "On for ${m.appLabel}, whatever the setting for other apps."
-            null -> "Usual: ${PadLayerCtl.mode.label.lowercase()} (${Say.path(NavCards.LAYER)})."
-        })
-        // 1.4: per game — the controller goes with it when it's moved (hold Back), or stays
-        // build 18 (GC12, gd-D25): the section names it. b3zb (gc_words 1.8 and 3d): the registry's name, paired with
-        // the app settings' "When the app moves" (each line names the other's place)
-        FieldLabel(NavCards.GC_MOVE.title)
-        val follow = AppConfigStore.get(m.appPkg).followMove
-        // review WP9-2: what it inherits, as the service decides it — Always top / bottom: it stays, whatever the
-        // (kept, hidden) "Follows a game you move" switch says
-        val lockedPut = AppSettings.focusLockEnabled && !AppSettings.focusSticky
-        val usualFollow = !lockedPut && AppSettings.focusFollowsMove
-        // phase 4 (study B3, mockup 7b): each choice as the mini Thor, the game moved up and the controller gone with it or not
-        // b3zc W13: the names on one line at one size that fits ("Usual (goes with" was cut under its picture)
-        GlassSegmentedControl(listOf(Say.usual(if (usualFollow) "goes with it" else "stays"), "Goes with it", "Stays"),
-            when (follow) { null -> 0; true -> 1; false -> 2 }, Modifier.fillMaxWidth().helpKey(NavCards.GC_MOVE.id), collapse = false, oneLine = true,
-            pictures = picturesOf(3) { i, s -> MovePicture(GameSettingsRules.moveFollows(i, usualFollow), s) }) { i ->
-            AppConfigStore.update(m.appPkg) { it.copy(followMove = when (i) { 1 -> true; 2 -> false; else -> null }) } }
-        Caption(when {
-            lockedPut -> "The controller is set to Always top / bottom (${Say.path(NavCards.WHICH_SCREEN)}): it stays."
-            follow == null -> "Usual: " + (if (AppSettings.focusFollowsMove) "it goes with it" else "it stays") + " (${Say.path(NavCards.WHICH_SCREEN)})."
-            follow -> "Move or swap ${m.appLabel} (hold Back): the controller goes to its new screen."
-            else -> "The controller stays on its screen when ${m.appLabel} moves."
-        })
-        Caption("Whether ${m.appLabel} keeps running or reopens there: ${Say.path(NavCards.APP_MOVE, from = NavPages.GAME)}.")
-    }
-    // ── these controls ──
-    val theseControls: @Composable () -> Unit = {
-        SectionHeader(NavCards.GC_BRING_BACK.section!!.substringAfterLast(Nav.SEP))   // (the pills send here by that name: B5's Bring back)
-        // hold-to-shift (§6l): opt-in, off by default (2026-09-26). Phase 4 (mockup 7b): first, its choices as badges
-        FieldLabel(GameSettingsRules.SHIFT_LABEL)
-        val opts = listOf<ThorButton?>(null) + PadRemap.SHIFTS
-        GlassSegmentedControl(opts.map { it?.spoken(look) ?: "Off" }, opts.indexOf(remap.shift).coerceAtLeast(0), Modifier.fillMaxWidth().helpKey(GameKeys.Sheet.SHIFT),
-            collapse = false, focusRequester = shiftReq, pictures = picturesOf(opts.size) { i, s -> ShiftPicture(opts[i], look, s) }) { onShift(opts[it]) }
-        // 1.5-beta2 (Q11): alone, its own job when it has one (b19: Wayfinder plays it), else its tap, late (review: the
-        // whole line from ShiftRules, 20 words at most)
-        Caption(if (remap.shift == null) "Off: every button works as usual." else ShiftRules.caption(remap.shift, remap, look))
-        // build 18 (GC10, gd-D13): rows that open a popup — the name, its value, the chevron at the right edge (centred buttons
-        // with "›" mid-label and the description in parentheses read as something else)
-        GlassListRow("Chords", Modifier.helpKey(GameKeys.Sheet.CHORDS), value = GameSettingsRules.chordsValue(remap.chords.size), end = RowEnd.CHEVRON, onClick = onChords)
-        GlassListRow("Presets", Modifier.helpKey(GameKeys.Sheet.PRESETS), value = GameSettingsRules.PRESETS_VALUE, end = RowEnd.CHEVRON, onClick = onPresets)
-        if (!m.everyEditor) {
-            if (nothingOwn) Caption(GameWords.nothingOwn("share", t!!.source))
-            else GlassListRow("Share these controls", Modifier.helpKey(GameKeys.Sheet.SHARE), end = RowEnd.CHEVRON, onClick = onShare)
-        }
-        // phase 4 (study W12, mockup 7b): Put all back lives in Changes (first there, two presses); this row opens it
-        GlassListRow(GameSettingsRules.CHANGES_ROW, value = GameSettingsRules.changesValue(remap.changes), modifier = Modifier.helpKey(GameKeys.Sheet.CHANGES),
-            end = RowEnd.CHEVRON, onClick = onChanges)
-        // a controller's own controls at this page's level: Remove (two presses; kept for Bring back) — D7's other half, the
-        // chip's "Use the Thor's again" only switches them off
-        if (t != null) {
-            val pageKey = PadProfiles.key(m.baseKey, t.pad)
-            if (PadProfiles.has(pageKey)) ConfirmButton("Remove its own controls for ${m.label}", "Press again to remove them", { onRemove(pageKey) },
-                Modifier.fillMaxWidth().helpKey(NavCards.GC_BRING_BACK.id), size = ButtonSize.COMPACT)
-            // critique B5: what a change or Remove replaced here is kept — never a silent store. dev build 16 review (WP4-1):
-            // several kept: each press brings the next earlier one (what was there goes last in the line)
-            val kept = PadControls.keptCount(pageKey)
-            // b3zb (gc_words 1.8): a row with its value, as on the controller's page (the "=" went)
-            if (kept > 0) GlassListRow("${NavCards.GC_BRING_BACK.title} its earlier controls", Modifier.helpKey(NavCards.GC_BRING_BACK.id),
-                value = if (kept > 1) "$kept kept · each press goes one back" else "1 kept") { onBringBack(pageKey) }
-        }
-    }
-    Column(Modifier.scrollFade(top = scroll.canScrollBackward, bottom = scroll.canScrollForward).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // build 18 (GC4, G15 + MORE-12): a top popup — "Close"; titled as the paths and the header's button name it (NavCards'
-        // section "Game settings")
-        ModalHeader(GAME_SETTINGS, onClose)
-        // dev build 17 (WP8, critique F7): the popup opens on its first control, not on Back
-        if (twoColumns && !m.everyEditor) Row(Modifier.focusRequester(first), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { gameAndApp() }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { theseControls() }
-        } else Column(Modifier.focusRequester(first), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!m.everyEditor) gameAndApp()
-            theseControls()
-        }
-    }
-}
-
-/** dev build 15 (WP2): Game controls' face buttons for this game — positions only, through the one [FaceStyleControl]; X
- *  switches them (on the drawing). Behind an open popup it's out of the controller's reach. Build 18 (GC8): every tab's
- *  "Usual (<its usual>)" | the other style ([GameTabRules.faceOptions]) — [labelOf] names them, [width] narrower in a compact
- *  header, else one width on every tab. */
-@Composable
-private fun GameFacePills(choices: List<FaceChoice>, selected: FaceChoice, labelOf: (FaceChoice) -> String, focusable: Boolean,
-                          width: Dp = 200.dp, caption: String? = null, onPick: (FaceChoice) -> Unit) {
-    // b3zb (gc_words 1.1): nothing said what the pills are — a small caption over them where there is room ([caption])
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    if (caption != null) Text(caption, Modifier.padding(start = 6.dp), color = LocalGlass.current.textTertiary,
-        style = MaterialTheme.typography.labelSmall, maxLines = 1)
-    // build 18 (GC8, gd-D03): [width] = the hint and the pills (+ the panel's 4 dp padding a side); the X / □ shortcut sits 6 dp
-    // left of the group — it was glued to the last segment and read as one of its words
-    // b3zb (2026-11-29): no X badge any more (X is reset now: the pills alone switch the face buttons); Y: their sheet
-    Row(Modifier.width(width + 8.dp).helpKey(GameKeys.Sheet.FACE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GlassPanel(Modifier.weight(1f), radius = Radii.Row) {
-            Box(Modifier.padding(4.dp)) {
-                FaceStyleControl(choices, selected, labelOf, Modifier.fillMaxWidth(), itemsFocusable = focusable, compact = true, onPick = onPick)
-            }
-        }
-    }
-    }
-}
-
-/** dev build 16 (WP6): one controller's tab — a small drawing of its kind, its name, whose controls it plays ([mark]: build 18,
- *  GC9 — "Own" · "Thor's" · "Plain" on a hairline capsule, never ● ○ –), the underline as the old popup tabs had. */
-@Composable
-private fun ControllerTabItem(t: TabPad, art: PadArt, active: Boolean, mark: String?, modifier: Modifier, focus: FocusRequester, onClick: () -> Unit) {
-    val g = LocalGlass.current
-    // build 18 (GC9, gd-D07): its icon ([PadArt.iconPath]: the Thor's clamshell, a pad's body)
-    val icon = remember(art.iconPath) { androidx.compose.ui.graphics.vector.PathParser().parsePathString(art.iconPath).toPath() }
-    FocusableGlass(onClick = onClick, radius = Radii.Chip, modifier = modifier, focusRequester = focus) {
-        Column(Modifier.fillMaxWidth().padding(top = 7.dp, start = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val ink = if (active) g.accent else g.textSecondary
-                Canvas(Modifier.size(20.dp, 14.dp)) {
-                    val p = icon
-                    val b = p.getBounds()
-                    if (b.width <= 0f || b.height <= 0f) return@Canvas
-                    val k = minOf(size.width / b.width, size.height / b.height)
-                    withTransform({
-                        translate((size.width - b.width * k) / 2 - b.left * k, (size.height - b.height * k) / 2 - b.top * k)
-                        scale(k, k, Offset.Zero)
-                    }) { drawPath(p, ink, style = Stroke(1.5.dp.toPx() / k)) }
-                }
-                Text(t.name + if (t.away) " · away" else "", color = ink, style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false))
-                mark?.let {
-                    Text(it, color = g.textSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        modifier = Modifier.border(1.dp, g.textTertiary.copy(alpha = .5f), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp))
-                }
-            }
-            Box(Modifier.padding(top = 5.dp).width(56.dp).height(4.dp)
-                .background(if (active) g.accent else Color.Transparent, RoundedCornerShape(Radii.Hairline)))
-        }
-    }
-}
 
 /** dev build 16 (WP6, critique M4, D10): a controller's motion aim in this game — its page's (Usual), or its own here
  *  (ExtPadsCtl.gyroFor / setGyroFor: the controller's, like its face — never part of its controls). A controller's
@@ -3400,7 +2752,7 @@ private fun PadGyroPopup(pad: String, name: String, base: String, label: String,
             subtitle = "Turn and tilt $name to aim. ${MotionWords.SET_DOWN}",          // b3zb: 20 words
             leading = {
                 Box(Modifier.size(32.dp).border(2.5.dp, g.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ScreenRotation, null, tint = g.accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ScreenRotation, null, tint = g.icon, modifier = Modifier.size(18.dp))
                 }
             }) { ResetOrNote(false, canReset, note, reset, resetHold, first) }        // build 18 (GC10, gd-D16)
         Box(Modifier.focusRequester(first)) {

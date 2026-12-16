@@ -1,9 +1,14 @@
 package app.wayfinder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecentsModelTest {
+    /** The app writes numbers the device's way: the same one on every build machine. */
+    @org.junit.Before fun numbers() = java.util.Locale.setDefault(java.util.Locale.US)
+
     @Test fun parse_keepsStandardAndUnknownTasks() {
         val t = RecentsModel.parse(listOf(
             "1201\tcom.android.chrome\t4\t971314107\t1",
@@ -38,11 +43,28 @@ class RecentsModelTest {
         assertEquals(-1, RecentsModel.initial(emptyList(), "a"))
     }
 
-    @Test fun ramText_usedOfTotal_inGigabytes() {
-        // the Thor Max: MemTotal 15621188 kB, MemAvailable 10075500 kB
-        assertEquals("RAM 5.7 / 16.0 GB", RecentsModel.ramText(total = 15_996_096_512L, available = 10_317_312_000L))
-        assertEquals("RAM 0.0 / 8.0 GB", RecentsModel.ramText(total = 8_000_000_000L, available = 8_000_000_000L))
-        assertEquals("RAM 0.0 / 0.0 GB", RecentsModel.ramText(total = 0L, available = 5L))   // never negative
+    // the Thor Max: what Android can take back at once is free (the panel said 3 GB where the multitask said 7.6)
+    private val meminfo = "MemTotal:       15621188 kB\nMemFree:          763480 kB\nMemAvailable:   11477604 kB\nCached:          6647932 kB"
+
+    @Test fun ram_isWhatAndroidCannotTakeBack() {
+        val r = RecentsModel.ram(meminfo)!!
+        assertEquals(4.24f, r.used, 0.01f); assertEquals(16.0f, r.total, 0.01f)
+        assertEquals("4.2 of 16 GB", r.text()); assertEquals(0.265f, r.share, 0.001f)
+        assertEquals(null, RecentsModel.ram("")); assertEquals(null, RecentsModel.ram("MemTotal: 5 kB"))
+        assertEquals(0f, RecentsModel.ram("MemTotal: 100 kB\nMemAvailable: 900 kB")!!.used, 0f)   // never negative
+    }
+
+    @Test fun memory_readsTheToolsAnswer_andSaysItShort() {
+        assertEquals(mapOf("a.b" to 2741, "c.d" to 88), RecentsModel.memory("OK a.b=2741 c.d=88 bad e.f=x"))
+        assertEquals(emptyMap<String, Int>(), RecentsModel.memory("ERR no"))
+        assertEquals("2.7 GB", RecentsModel.sizeText(2741)); assertEquals("88 MB", RecentsModel.sizeText(88)); assertEquals("1.0 GB", RecentsModel.sizeText(1000))
+    }
+
+    @Test fun cleared_saysWhatWasGained() {
+        assertEquals("DroidDeck closed · 2.9 GB freed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = 2.94f))
+        assertEquals("3 apps closed · 0.4 GB freed", RecentsModel.cleared(listOf("A", "B", "C"), freedGb = 0.41f))
+        assertEquals("DroidDeck closed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = 0.04f))   // too little to say
+        assertEquals("DroidDeck closed", RecentsModel.cleared(listOf("DroidDeck"), freedGb = -1f))
     }
 
     @Test fun clearKeep_keepsLockedOtherScreenAndAlways() {
@@ -55,5 +77,40 @@ class RecentsModelTest {
         // the app tracked there and the one its window shows (tracking can lag): a game's unsaved run must survive
         assertEquals(setOf("tracked.a", "shown.b", "home.c"),
             RecentsModel.clearKeep(emptySet(), listOf("tracked.a", "shown.b"), setOf("home.c")))
+    }
+
+    @Test fun listed_readsTheToolsAnswer() {
+        val out = "OK removed=2 kept=1 | removed:[com.droiddeck.launcher com.android.settings] kept:[com.iisulauncher]"
+        assertEquals(setOf("com.droiddeck.launcher", "com.android.settings"), RecentsModel.listed(out, "removed"))
+        assertEquals(setOf("com.iisulauncher"), RecentsModel.listed(out, "kept"))
+        assertEquals(emptySet<String>(), RecentsModel.listed("OK killed:[] left:[]", "left"))
+        assertEquals(setOf("app.a"), RecentsModel.listed("OK removed:[? app.a a;reboot]", "removed"))   // only names reach the shell
+        assertEquals(emptySet<String>(), RecentsModel.listed("ERR activity_task unavailable", "removed"))
+        assertEquals(emptySet<String>(), RecentsModel.listed(null, "removed"))
+    }
+
+    @Test fun sweepable_onlyWhatIsClosedAndAtRest() {
+        val closed = setOf("steam.deck", "music.app", "game.again", "gone.app")
+        // at work (DroidDeck ending its Steam session, music playing): not yet; opened again meanwhile: never
+        assertEquals(setOf("gone.app"), RecentsModel.sweepable(closed, open = setOf("game.again"), busy = setOf("steam.deck", "music.app", "other.app")))
+        assertEquals(setOf("steam.deck", "gone.app"), RecentsModel.sweepable(closed, open = setOf("game.again"), busy = setOf("music.app")))
+        assertEquals(emptySet<String>(), RecentsModel.sweepable(emptySet(), emptySet(), setOf("x.y")))
+    }
+
+    @Test fun runsElsewhere_notAnAppThatOnlyShowsItsPanelThere() {
+        val tasks = listOf(t(1, "steam.deck", 5, d = 0), t(2, "both.app", 6, d = 0), t(3, "both.app", 7, d = 4), t(4, "game.below", 8, d = 4))
+        // DroidDeck's game on the top screen puts its panel on the bottom one: "Clear all" on top kept it
+        assertEquals(listOf("both.app", "game.below"), RecentsModel.runsElsewhere(listOf("steam.deck", "both.app", "game.below"), tasks, here = 0))
+        // no task listed for it (list not read, or lagging): no proof, kept
+        assertEquals(listOf("un.known"), RecentsModel.runsElsewhere(listOf("un.known"), tasks, here = 0))
+        assertEquals(listOf("steam.deck"), RecentsModel.runsElsewhere(listOf("steam.deck"), emptyList(), here = 0))
+    }
+
+    @Test fun `a D-pad press heard twice moves one card`() {
+        assertFalse(RecentsModel.samePress(null, arrow = true, now = 1000))
+        assertTrue(RecentsModel.samePress(true to 1000L, arrow = false, now = 1030))      // the window's, then the controller's own
+        assertTrue(RecentsModel.samePress(false to 1000L, arrow = true, now = 1030))
+        assertFalse(RecentsModel.samePress(true to 1000L, arrow = true, now = 1030))      // two presses of one kind
+        assertFalse(RecentsModel.samePress(true to 1000L, arrow = false, now = 1200))     // a new press
     }
 }

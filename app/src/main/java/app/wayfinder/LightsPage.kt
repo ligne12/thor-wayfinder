@@ -39,6 +39,7 @@ import app.wayfinder.lights.LightSettings
 import app.wayfinder.lights.StickLights
 import app.wayfinder.ui.FocusableGlass
 import app.wayfinder.ui.GlassSegmentedControl
+import app.wayfinder.ui.RowsColumn
 import app.wayfinder.ui.SectionHeader
 import app.wayfinder.ui.Caption
 import app.wayfinder.ui.GlassNotice
@@ -147,12 +148,12 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
                     save(if (sameColour) p.copy(left = c, right = c) else if (editSide == 0) p.copy(left = c) else p.copy(right = c))
                 }
                 val picks = ColourPicks(sameColour, { on -> sameColour = on; if (on) save(p.copy(right = p.left)) }, editSide, { editSide = it })
-                Column(Modifier.fillMaxWidth().helpScope("lights:effect"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Effect", help = "lights:effect")
+                RowsColumn(Modifier.fillMaxWidth().helpScope("lights:effect")) {
                     // dev build 17 (WP8): the segmented look — fill + check; the D-pad enters on the current effect. Build 18 (B19):
                     // one row of 7 where there's room (4 a row left a hole)
-                    GlassSegmentedControl(LightMode.values().map { it.label }, LightMode.values().indexOf(p.mode), Modifier.fillMaxWidth(),
-                        collapse = false, tight = wide, columns = if (wide) LightMode.values().size else 4) { save(p.copy(mode = LightMode.values()[it])) }
+                    SettingCard("Effect", "", help = "lights:effect") {
+                        GlassSegmentedControl(LightMode.values().map { it.label }, LightMode.values().indexOf(p.mode), Modifier.fillMaxWidth()) { save(p.copy(mode = LightMode.values()[it])) }
+                    }
                     // build 18 (GitHub #82): Spectrum's two rings in step, or opposite colours (as before). 1.5-beta3 (R1): its
                     // own name ("Same colour on both sticks" was the colour pick's too, below)
                     if (p.mode == LightMode.SPECTRUM) SettingCard("Rings in step",
@@ -178,11 +179,13 @@ fun LightsPage(myDisplayId: Int, pkg: String?, onBack: () -> Unit) {
 private fun LowBatteryCard() {
     val on = LightSettings.lowOn
     val pct = LightSettings.lowLevel
-    Column(Modifier.fillMaxWidth().helpScope(NavCards.LIGHTS_LOW.id), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    RowsColumn(Modifier.fillMaxWidth().helpScope(NavCards.LIGHTS_LOW.id)) {
         SectionHeader(LowBatteryWords.HEADER, help = NavCards.LIGHTS_LOW.id)
         SettingCard(NavCards.LIGHTS_LOW, LowBatteryWords.line(on, pct), checked = on, onChecked = { LightSettings.chooseLowOn(it) })
-        if (on) GlassSegmentedControl(LightAlert.LOW_CHOICES.map { LowBatteryWords.choice(it) }, LightAlert.LOW_CHOICES.indexOf(pct),
-            Modifier.fillMaxWidth(), collapse = false, label = LowBatteryWords.LEVEL) { LightSettings.chooseLowLevel(LightAlert.LOW_CHOICES[it]) }
+        if (on) SettingCard(LowBatteryWords.LEVEL, "", help = NavCards.LIGHTS_LOW.id) {
+            GlassSegmentedControl(LightAlert.LOW_CHOICES.map { LowBatteryWords.choice(it) }, LightAlert.LOW_CHOICES.indexOf(pct),
+                Modifier.fillMaxWidth()) { LightSettings.chooseLowLevel(LightAlert.LOW_CHOICES[it]) }
+        }
     }
 }
 

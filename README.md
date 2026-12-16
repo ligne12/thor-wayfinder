@@ -11,32 +11,47 @@
 
 <p align="center">
 <a href="docs/media/iisu-look.mp4"><img src="docs/media/iisu-look-poster.jpg" alt="Wayfinder in iiSU's look — the video" width="100%"></a><br>
-<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (81 s, filmed on my Thor)</sub>
+<sub><a href="docs/media/iisu-look.mp4">▶ Watch the video</a> (98 s, filmed on my Thor)</sub>
 </p>
 
 **Why.** On my Thor, iiSU is the launcher on both screens. Wayfinder's panels (glass, aurora, blur) sat on top
 of it and looked like another device. This fork dresses every Wayfinder surface in iiSU's own settings look, and
-follows iiSU's appearance settings, read from iiSU itself: light or dark, colours, selection gradient, font.
+follows iiSU's appearance settings, read from iiSU itself: light or dark, colours, selection gradient, font, haptics, page motion.
 Switch iiSU to dark and Wayfinder follows, live. With iiSU's Theme Style on System, the Dark theme tile switches all
 three: Android, iiSU and Wayfinder.
 
 **What changed** (everything else is the original Wayfinder):
 
-- **Control center** (AYN button): iiSU's sections on its menu card — Screens, Levels (brightness and volume rows
-  whose chevron opens the top and bottom screens in place), Shortcuts as iiSU tiles — under a round
-  Arrange / Wayfinder / Close header.
+- **Control center** (AYN button): pages of widgets and shortcuts under one capsule (L1 / R1), each row as high as what it
+  holds: the readouts on one line, iiSU's tiles, a row of shortcuts about the same thing titled by it (Capture, Controls,
+  Apps, System), brightness and volume as two gauges to slide on, whose chevron (or X) opens each screen's own, performance as
+  iiSU's settings rows; its keys in iiSU's legend.
 - **Notification center** (new): Android's shade is replaced by a sheet that slides down from the top of the top
-  screen — Android's switches as one row of tiles, notifications as cards in two columns.
-- **Volume bar** (new): Wayfinder's own bar over the game instead of Android's, with held-key repeat and Silent; a touch
-  outside closes it.
-- **Hold a tile** (new; control center, notification center — a finger held, or A held): its options, as on iOS — Wi-Fi
+  screen — the time and the battery, Android's switches as tiles, notifications as cards in two columns, then what
+  only runs in the background, folded in one line. A card cleared by mistake comes back with Undo (Y).
+- **Volume bar** (new): one of the same gauges, standing at the screen's edge over the game instead of Android's bar, with
+  held-key repeat; it says where the sound goes, a touch never jumps the level, and "…" opens the ringer and each screen's
+  volume.
+- **Hold a tile** (new; control center, notification center — a finger held, X, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.
-- **Multitask** (new): a carousel over Android's Recents, driven with the controller — the screen each app is on,
-  lock, screenshot, Clear all, memory in use — that closes without a flash of Android's layout.
-- **The whole app in iiSU's settings look**: the Hub, its pages and sheets, the keyboard and the deck, the cues and
+- **Multitask** (new): a carousel over Android's Recents, driven with the controller — each app as it was left, its name,
+  its screen and the memory it holds; keep it open, move it, screenshot, Clear all — that closes without a flash of
+  Android's layout.
+- **The app as iiSU's settings**, over the whole screen: a rail of its parts with the search at its top, the page beside it, each
+  row with its picture and its value at its end — a blue pill that a press changes, a field that opens its list in place,
+  a switch, a slider — and what the buttons do in one legend (on the bottom screen, a list, then each page). The same look on its sheets, the keyboard and the deck, the cues and
   the FPS counter (on iiSU's menu card, in its font), iiSU's slider everywhere, and a sober focus — iiSU's
   focused-row tint — instead of a halo.
+- **Combos by button**: the Combos page and its sheet on the bottom screen have a card for each button they start with, every
+  row with all its keys as they are printed on the Thor. A press on one changes it, on either screen; X removes it.
+- **Game controls in two pages**, under the control center's capsule (L1 / R1): Buttons, the controller drawn with what the
+  selected part does in rows beside it, and Settings, everything else about the game in one list.
+- **Plain names**: a setting is named by what it is, in a few words ("Controller screen", "Double tap to wake", "Auto off"),
+  as iiSU's are.
+- **Light on a game**: a stick's every report and a look at the app in front twice a second are gone (at rest over a game,
+  about half the wake-ups), and Wayfinder has itself compiled once after each install.
+- **iiSU's selection gradient** on everything that is on or chosen, and its haptics, at the strength set in iiSU.
 - **Removed**: aurora, dots, glass, see-through and blur, with their Appearance settings: the look comes from iiSU now.
 
 **Needs** iiSU on the Thor: its settings and its fonts are read on the device, through the Thor's system service
@@ -44,8 +59,10 @@ like the rest of Wayfinder, and never copied into this repository.
 
 <table>
 <tr><td width="50%" align="center"><img src="docs/media/iisu-control-center-light.jpg" alt="Control center, light"><br><sub><b>Control center</b> (AYN button), iiSU light</sub></td><td width="50%" align="center"><img src="docs/media/iisu-control-center-dark.jpg" alt="Control center, dark"><br><sub><b>Control center</b>, iiSU dark</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar over a game"><br><sub><b>Volume bar</b>, over the game</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
-<tr><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The Hub"><br><sub><b>The Hub</b>, in iiSU's settings look</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-shortcuts.jpg" alt="Shortcuts"><br><sub><b>Shortcuts</b>, by what they are about</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos-sheet.jpg" alt="Combos on the bottom screen"><br><sub><b>Combos</b>, on the bottom screen: a press changes one</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-hub.jpg" alt="The app"><br><sub><b>The app</b>, as iiSU's settings</sub></td><td width="50%" align="center"><img src="docs/media/iisu-combos.jpg" alt="Combos page"><br><sub><b>Combos</b>, in the app</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-volume.jpg" alt="Volume bar"><br><sub><b>Volume bar</b>, over whatever you play</sub></td><td width="50%" align="center"><img src="docs/media/iisu-notifications.jpg" alt="Notification center"><br><sub><b>Notification center</b>, pulled down from the top</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/media/iisu-game-controls.jpg" alt="Game controls"><br><sub><b>Game controls</b> (Home + X), over the game</sub></td><td width="50%" align="center"><img src="docs/media/iisu-multitask.jpg" alt="Multitask"><br><sub><b>Multitask</b>, with the controller</sub></td></tr>
 </table>
 
 ## The original Wayfinder
@@ -193,11 +210,11 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
 <details>
 <summary><b>Game controls (Home + X)</b></summary>
 
-- Remap per app, and per game inside emulators: "Which game?" switcher, "Change a button" by pressing it; a part's
-  settings open beside the drawing
+- Remap per app, and per game inside emulators: the game's name switches to another one, "Find a button" by pressing it;
+  a part's settings open beside the drawing
 - Automatic game detection (RetroArch, other emulators, GameNative, Cocoon)
 - A button can become a button, the D-pad, keys, the mouse, Android Back, nothing, a macro or a Wayfinder action
-- Several buttons at once, Rapid, Stays on, a second job when held or pressed twice
+- Several buttons at once, Turbo, Stays on, a second job when held or pressed twice
 - A button that touches a spot on the screen; a stick that presses buttons; Flick stick
 - Macros: record, edit, up to 20 steps
 - Chords: two buttons pressed together

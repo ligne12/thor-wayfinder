@@ -1066,7 +1066,7 @@ class ForegroundAppService : AccessibilityService() {
     /** The app that really has the controller (its top window), null for Wayfinder itself. */
     private fun controllerApp(): String? {
         val d = controllerDisplay()
-        val top = appOnDisplay(d)
+        val top = calmTop.get(d, android.os.SystemClock.uptimeMillis()) { appOnDisplay(d) }
         tickTop = d to top                       // GitHub #150: what was read, and where (the tick's fill)
         wayfinderOnTop = top == packageName
         // #150: the screen it read, not buttonHost.currentApp() (that one now has the home's combos): the tick as before
@@ -1939,7 +1939,7 @@ class ForegroundAppService : AccessibilityService() {
                 // 1.4 (GitHub #68): a real tap on it, never the accessibility click (it froze Recents)
                 if (d == null || card == null || !tapRecentsCard(d, card)) recentsGesture(0.50f, 0.48f, 0.50f, 0.48f, 40)
             }
-            ThorButton.Y, ThorButton.X -> if (recentsCovered()) RecentsScreen.closeSelected()
+            ThorButton.Y, ThorButton.X -> if (recentsCovered()) { if (b == ThorButton.X) RecentsScreen.keepSelected() else RecentsScreen.closeSelected() }
                 else recentsGesture(0.50f, 0.50f, 0.50f, 0.04f, 160)   // swipe it away
             ThorButton.L1 -> recentsBrowse(-1)
             ThorButton.R1 -> recentsBrowse(1)
@@ -2738,7 +2738,8 @@ class ForegroundAppService : AccessibilityService() {
     fun reapplyTopAppPolicy() = handler.post { policyTopApp = null; onTopAppMaybeChanged() }
 
     private fun checkIdle() {
-        onTopAppMaybeChanged()  // backstop for events missed mid-swap
+        // backstop for events missed mid-swap. iiSU fork: at once after a window event, else every 10 s (it was every 2 s)
+        if (topMoved || ++backstops >= 5) { topMoved = false; backstops = 0; onTopAppMaybeChanged() }
         if (!bothDarkState.policyMayAct()) return   // 1.5-beta3 (D-17): Both dark is the user's; the idle timer leaves it alone
         val second = secondDisplayId() ?: return
         val b = blanker ?: return
@@ -3211,6 +3212,7 @@ class ForegroundAppService : AccessibilityService() {
             ?: run { Thread.sleep(400); run() }
         if (out?.contains("OK") == true) {
             Log.i(TAG, "Clear background apps: $out")
+            RecentsSource.sweepAsync(this, RecentsModel.listed(out, "removed"))   // iiSU fork: their processes too
         } else {
             // No privileged backend: best-effort background-process kill (weak; a
             // no-op against other apps on Android 14+, but harmless).
@@ -3362,6 +3364,9 @@ class ForegroundAppService : AccessibilityService() {
         // fix round 12-03f: the first battery check after AppSettings.init (it loads Features): lowWatch reads the sticky
         // reading at once, and before it Features.lights was still its default (on), so Stick lights off got a red flash
         lowWatch()
+        DirectAtFullWatch.start(this)                  // iiSU fork: Direct power once full on the charger
+        OwnCode.compileOnce(this) { hubOn != null || QuickPanelWindow.isOpen || NotificationCenter.isOpen || RecentsScreen.shownOn != null ||
+            ThorKeyboardService.isOpen() || inputDeck?.isShowing == true || swapInProgress }
         ControlsStore.init(this)
         buttonEngine = ButtonEngine(buttonHost)  // settings available even if the UI was never opened
         AppConfigStore.init(this)
@@ -3516,6 +3521,7 @@ class ForegroundAppService : AccessibilityService() {
             // killed its linked volume, and its lights — review 2026-09-25)
             LinkedVolume.stop()
             WifiScanGuard.stop()                                         // 1.5-beta4 review: no root look, no moved thread, no Restart once off
+            DirectAtFullWatch.stop(this)                                 // iiSU fork: only here (a newer instance may own it)
             // 1.5-beta4 (D#154): the low battery alert ends first (only here: a newer instance may be running it)
             LightSettings.onLowChanged = null
             app.wayfinder.lights.StickLights.alertOff()
@@ -3597,7 +3603,13 @@ class ForegroundAppService : AccessibilityService() {
 
     // ── foreground tracking (per-display) ────────────────────────────────
 
+    /** iiSU fork: the tick's read of the app in front ([CalmRead]); every window event moves it. */
+    private val calmTop = CalmRead<String?>()
+    private var topMoved = true
+    private var backstops = 0
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        calmTop.moved(android.os.SystemClock.uptimeMillis()); topMoved = true
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             if (event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
                 handler.removeCallbacks(reconcileGone); handler.postDelayed(reconcileGone, 400)
@@ -5523,7 +5535,7 @@ class ForegroundAppService : AccessibilityService() {
             if (!PadTest.active) return false
             val ctl = controllerDisplay(); val screen = PadTest.screen()
             val holds = PadTestRules.holds(PadTest.inFront, ctl, screen)
-            if (!holds) Log.w(TAG, "Test it: press not held (in front ${PadTest.inFront}, page on $screen, controller on $ctl, model $focusModel)")
+            if (!holds) Log.w(TAG, "Controller test: press not held (in front ${PadTest.inFront}, page on $screen, controller on $ctl, model $focusModel)")
             return holds
         }
         override fun testPress(b: ThorButton, down: Boolean, src: Int) = PadTest.onHeld(b, down, src)
@@ -5692,8 +5704,7 @@ class ForegroundAppService : AccessibilityService() {
     private fun vibrateShort() {
         try {
             @Suppress("DEPRECATION")
-            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            vibrator.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
+            app.wayfinder.ui.Haptics.play(this, app.wayfinder.ui.Haptics.Feel.CONFIRM)   // iiSU fork: a click at iiSU's level, not a 50 ms buzz
         } catch (e: Exception) {
             Log.w(TAG, "Vibrate failed: ${e.message}")
         }
