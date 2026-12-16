@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import app.wayfinder.ui.Text
@@ -57,6 +58,7 @@ import app.wayfinder.ui.ModalHeader
 import app.wayfinder.ui.NoticeKind
 import app.wayfinder.ui.PageHeader
 import app.wayfinder.ui.Radii
+import app.wayfinder.ui.RowSlot
 import app.wayfinder.ui.SectionHeader
 import app.wayfinder.ui.modalDim
 import app.wayfinder.ui.modalSurface
@@ -221,8 +223,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
             // build 18 (C3, CTL-13 / VD-10): ≤ 20 words, Home and Back in the hand's names (a game's own buttons: the caption
             // under "Your combos")
             PageHeader(if (pkg == null) NavPages.title(HubPage.CONTROLS) else "${NavPages.title(HubPage.CONTROLS)} · $appLabel", back,
-                subtitle = if (pkg == null) "Your combos for Wayfinder's actions: combos on ${Say.btn(ThorButton.HOME, look)} or " +
-                    "${Say.btn(ThorButton.BACK, look)} never reach the game."
+                subtitle = if (pkg == null) "Combos on ${Say.btn(ThorButton.HOME, look)} or ${Say.btn(ThorButton.BACK, look)} never reach the game."
                     else "Changes here only apply while $appLabel has the controller. Highlighted = specific to this app.",
                 backModifier = Modifier.focusProperties { canFocus = listFocusable }) {
                 resetNote?.let { Text(it, color = g.positive, style = MaterialTheme.typography.labelLarge) }      // build 18 (A23): the token
@@ -242,7 +243,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
             else LazyColumn(
                 Modifier.scrollFade(top = listState.canScrollBackward, bottom = listState.canScrollForward),
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                // iiSU fork: no gap of its own: combos that follow each other are one card ([RowSlot.inList])
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 28.dp),
             ) {
                 // 1.3.1 — the AYN button first: its tap and hold (they were only under Quick panel), then the combos
@@ -260,7 +261,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                         }
                     }
                     if (AppSettings.aynButtonOurs) item(key = "ayn") {
-                        Column(Modifier.helpScope("combos:ayn", aynHead), verticalArrangement = Arrangement.spacedBy(8.dp)) {   // 1.5-beta3 step H0: its section's help button
+                        app.wayfinder.ui.RowsColumn(Modifier.padding(top = 8.dp).helpScope("combos:ayn", aynHead)) {   // 1.5-beta3 step H0: its section's help button
                             AynButtonChoices(canFocus = listFocusable)
                             // 1.5-beta3 step M (F5, GitHub D#114 / #76): AYN held holds the game back (off by default)
                             app.wayfinder.ui.GlassSwitchRow(NavCards.AYN_GATE.title, AppSettings.aynGate, { AppSettings.setAynGateOn(it) },
@@ -269,7 +270,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                         }
                     }
                     item(key = "combos-h") {
-                        Column(Modifier.fillMaxWidth().padding(top = 10.dp).helpScope("combos:homeback", homeBackHead), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        app.wayfinder.ui.RowsColumn(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp).helpScope("combos:homeback", homeBackHead), gap = 8.dp) {
                             Column(Modifier.padding(start = 4.dp)) {
                                 // 1.5-beta3 (R2): "Your combos" is the bottom screen's sheet (glossary) — this list says its buttons
                                 SectionHeader("${Say.btn(ThorButton.HOME, look)} and ${Say.btn(ThorButton.BACK, look)} combos", help = "combos:homeback")
@@ -279,7 +280,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                                     ?: "A game's own buttons: ${Nav.place(HubPage.APPS)}, then the game."))
                             }
                             // full width: a small button at the end of the header was skipped by the D-pad (QA2)
-                            FocusableGlass(onClick = { adding = true }, radius = Radii.Card, focusRequester = addFocus,
+                            FocusableGlass(onClick = { adding = true }, radius = Radii.Card, slot = remember { RowSlot() }, focusRequester = addFocus,
                                 focusId = COMBO_ADD,                    // b18l: a removed combo's last landing ([comboAfterEdit])
                                 modifier = Modifier.fillMaxWidth().helpScope("combos:add").focusProperties { canFocus = listFocusable }) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +292,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                             }
                             // 1.5-beta3 step M (F4, GitHub D#123): the order of the rows, the list while you hold a button and Your combos
                             if (shownActions.size + ControlsStore.opens().size >= 2)
-                                FocusableGlass(onClick = { arranging = true }, radius = Radii.Card, focusId = COMBO_ARRANGE,
+                                FocusableGlass(onClick = { arranging = true }, radius = Radii.Card, slot = remember { RowSlot() }, focusId = COMBO_ARRANGE,
                                     modifier = Modifier.fillMaxWidth().focusProperties { canFocus = listFocusable }) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text("Change the order", color = g.accent, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -303,9 +304,9 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                 }
                 // 1.5-beta3 H0 review: an app's page, its section's header and "?" (touch reaches its sheet too)
                 if (pkg != null) item(key = "app-h") {
-                    Column(Modifier.padding(start = 4.dp)) { SectionHeader(appHead, help = "combos:app") }
+                    Column(Modifier.padding(start = 4.dp, bottom = 8.dp)) { SectionHeader(appHead, help = "combos:app") }
                 }
-                items(shownActions, key = { it.name }) { action ->
+                itemsIndexed(shownActions, key = { _, it -> it.name }) { i, action ->
                     val trigger = if (pkg == null) ControlsStore.triggerFor(action) else ControlsStore.effectiveTriggerFor(pkg, action)
                     val appSpecific = pkg != null && AppConfigStore.get(pkg).let { c ->
                         c.buttons.any { it.action == action } ||
@@ -316,6 +317,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                         FocusableGlass(
                             onClick = { editing = if (editing == action) null else action },
                             modifier = Modifier.fillMaxWidth().focusProperties { canFocus = listFocusable }, radius = Radii.Card,
+                            slot = rememberPlace(i, shownActions.size),
                             focusRequester = rowFocus.getOrPut(action) { FocusRequester() },
                             focusId = "combo:${action.name}",                   // build 18 (C3, B3): Search's action results
                         ) {
@@ -338,16 +340,18 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                 // round 8 — combos that open an app, an app pair or a Wayfinder page (all apps only)
                 if (pkg == null) {
                     item(key = "open-h") {
-                        Column(Modifier.padding(top = 10.dp, start = 4.dp)) {
+                        Column(Modifier.padding(top = 18.dp, start = 4.dp, bottom = 8.dp)) {
                             SectionHeader("Open with a combo", help = "combos:open")
                             Caption("An app opens on the screen you choose; a pair opens both apps, one on each screen.")
                         }
                     }
-                    items(ControlsStore.opens(), key = { "open:" + it.trigger }) { b ->     // dev build 16: not its names
+                    val opened = ControlsStore.opens()
+                    itemsIndexed(opened, key = { _, it -> "open:" + it.trigger }) { i, b ->     // dev build 16: not its names
                         val rowKey = "open:" + b.trigger
                         FocusableGlass(
                             onClick = { openFrom = rowKey; openEdit = b.arg!! to b.trigger },
                             modifier = Modifier.fillMaxWidth().helpScope("combos:open").focusProperties { canFocus = listFocusable }, radius = Radii.Card,
+                            slot = rememberPlace(i, opened.size),
                             focusRequester = openRowFocus.getOrPut(rowKey) { FocusRequester() },
                             focusId = rowKey,                   // b3z review (T03): Back from its sheet's "See also" page
                         ) {
@@ -360,7 +364,7 @@ fun ControlsScreen(myDisplayId: Int, pkg: String? = null, onBack: () -> Unit, go
                         }
                     }
                     item(key = "open-add") {
-                        Row(Modifier.helpScope("combos:open"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.padding(top = 8.dp).helpScope("combos:open"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             for ((kind, text) in listOf("app" to "+ An app", "pair" to "+ An app pair", "page" to "+ A Wayfinder page")) {
                                 FocusableGlass(onClick = { openFrom = kind; picking = kind }, radius = Radii.Row,
                                     focusRequester = openFocus.getValue(kind), focusId = ComboReturn.OPEN_ADD + kind,
@@ -595,14 +599,9 @@ private fun PickRow(title: String, line: String, now: Trigger?, selected: Boolea
 
 @Composable
 internal fun TriggerChip(trigger: Trigger?, highlight: Boolean = true) {   // 1.5-beta3 step M: ComboArrange's rows too
-    val g = LocalGlass.current
-    GlassPanel(radius = Radii.Control) {
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            if (trigger == null) Text("Not set", color = g.textTertiary, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp))
-            else app.wayfinder.ui.TriggerGlyphs(trigger, 26.dp, dim = !highlight)
-        }
-    }
+    // iiSU fork: the keys on the row itself, no card in a card
+    if (trigger == null) Text("Not set", color = LocalGlass.current.textTertiary, style = MaterialTheme.typography.labelLarge)
+    else app.wayfinder.ui.TriggerGlyphs(trigger, 26.dp, dim = !highlight)
 }
 
 /** Save [t] for [action] into [pkg]'s overrides (or globally when pkg is null). */
@@ -971,3 +970,8 @@ object ComboReturn {
         }
     }
 }
+
+/** iiSU fork: row [i] of [of] that follow each other in a list: its slice of their one card. */
+@Composable
+private fun rememberPlace(i: Int, of: Int): RowSlot =
+    remember(i == 0, i == of - 1) { RowSlot(app.wayfinder.ui.RowGroups.Place(first = i == 0, last = i == of - 1)) }

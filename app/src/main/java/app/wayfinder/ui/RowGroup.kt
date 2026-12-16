@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measured
@@ -34,9 +35,10 @@ import androidx.compose.ui.unit.dp
  * [RowsColumn] joins them, and anywhere else (a popup, a grid) each stays a card of its own.
  */
 
-/** A row's place in its card, set by the [RowsColumn] it sits in directly; elsewhere it keeps its own card. */
-class RowSlot : ParentDataModifier {
-    internal var place by mutableStateOf<RowGroups.Place?>(null)
+/** A row's place in its card, set by the [RowsColumn] it sits in directly; elsewhere it keeps its own card. [inList]: a list that
+ *  scrolls lays its rows out one by one, so it says each one's place and the row draws its own slice of the card. */
+class RowSlot(internal val inList: RowGroups.Place? = null) : ParentDataModifier {
+    internal var place by mutableStateOf(inList)
     // a width asked of a Row (weight) stays: there it is no row of a list
     override fun Density.modifyParentData(parentData: Any?): Any = parentData ?: this@RowSlot
 
@@ -55,7 +57,12 @@ internal fun Modifier.rowSurface(g: GlassColors, slot: RowSlot, radius: Dp): Mod
     val place = slot.place
     val own = if (place == null) card(g, RoundedCornerShape(radius), size) else null
     val line = 1.dp.toPx()
+    // a slice: the card goes on past the row where another follows, and only the row's height of it shows
+    val more = 2 * radius.toPx(); val around = 12.dp.toPx()
+    val over = if (slot.inList?.first == false) more else 0f; val under = if (slot.inList?.last == false) more else 0f
+    val slice = if (slot.inList != null) card(g, RoundedCornerShape(radius), Size(size.width, over + size.height + under), flat = true) else null
     onDrawBehind {
+        if (slice != null) clipRect(-around, if (over > 0f) 0f else -around, size.width + around, size.height + if (under > 0f) 0f else around) { translate(0f, -over) { slice() } }
         if (own != null) own()
         else if (place?.first == false) drawRect(g.line, Offset.Zero, Size(size.width, line))
     }

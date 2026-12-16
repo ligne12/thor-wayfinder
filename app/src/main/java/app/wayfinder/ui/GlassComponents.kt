@@ -152,13 +152,14 @@ private fun androidx.compose.ui.unit.Density.cardGlow(g: GlassColors): List<Pair
         .map { (w, a) -> Color.White.copy(alpha = a) to w.toPx() }
 
 /** iiSU fork: [glassSurface]'s card drawn [size] big, for what draws a card behind several elements ([RowsColumn]). */
-internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape: Shape, size: androidx.compose.ui.geometry.Size):
+internal fun androidx.compose.ui.draw.CacheDrawScope.card(g: GlassColors, shape: Shape, size: androidx.compose.ui.geometry.Size, flat: Boolean = false):
         androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit {
     val o = shape.createOutline(size, layoutDirection, this)
     val path = androidx.compose.ui.graphics.Path().apply { addOutline(o) }
     val shadow = cardShadow(g)
     val glow = if (g.plain) emptyList() else cardGlow(g)
-    val fill = if (g.plain) g.panelFill else cardFall(g, size.height)
+    // [flat]: no fall of light (a card drawn a slice at a time)
+    val fill = if (g.plain) g.panelFill else if (flat) androidx.compose.ui.graphics.SolidColor(g.surfaceModal) else cardFall(g, size.height)
     val edge = if (g.plain) g.rimTop else if (g.dark) null else Color.White   // on dark the glow is the line
     val width = 2 * (if (g.plain) 1.dp else 1.5.dp).toPx()     // its inner half shows
     return {

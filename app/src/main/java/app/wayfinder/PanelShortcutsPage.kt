@@ -212,7 +212,8 @@ private val DOUBLE_WAIT = "a single tap waits ${AynTaps.DOUBLE_MS / 1000.0} s to
 private fun AynSlotRow(hold: Boolean, title: String, line: String, id: String, modifier: Modifier, double: Boolean = false, onClick: () -> Unit) {
     val g = LocalGlass.current
     // 1.5-beta3 step H0: each a ROW of HelpText under its own id (ayn:tap, ayn:hold, ayn:double): its "?" and the help button
-    FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth().then(modifier).helpKey(id, title, line), radius = Radii.Card, focusId = id) { focused ->
+    FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth().then(modifier).helpKey(id, title, line), radius = Radii.Card, focusId = id,
+        slot = remember { app.wayfinder.ui.RowSlot() }) { focused ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -220,9 +221,7 @@ private fun AynSlotRow(hold: Boolean, title: String, line: String, id: String, m
                 Text(line, color = g.textTertiary, style = MaterialTheme.typography.bodySmall)
             }
             HelpMark(id, title, line, focused = focused, returnId = id)
-            GlassPanel(radius = Radii.Control) {
-                Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { AynGlyph(hold, 26.dp, double = double) }
-            }
+            AynGlyph(hold, 26.dp, double = double)
         }
     }
 }
