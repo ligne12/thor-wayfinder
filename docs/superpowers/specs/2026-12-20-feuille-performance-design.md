@@ -37,10 +37,10 @@ gestionnaire par jeu.
 
 - **A. Arrêter l'appli et remettre les fréquences d'origine (choisie par Thomas).** Pause = ClusterTune : on lit son
   profil (`state.get`), on applique « stock » par son API, puis `am force-stop` ; Pulse : `am force-stop`, puis Wayfinder
-  réapplique le mode AYN en cours (le service d'AYN remet ses limites). Android garde l'appli arrêtée (même après un
+  vérifie qu'aucun maximum plus bas ne reste (voir « Vérifié sur la Thor »). Android garde l'appli arrêtée (même après un
   redémarrage) tant qu'on ne la relance pas. Reprise = diffusion explicite de `BOOT_COMPLETED` à son récepteur de
-  démarrage (par le service système, comme les autres commandes root de Wayfinder), puis pour ClusterTune son profil
-  d'avant est réappliqué. Revers : ouvrir soi-même l'appli en pause la relance ; Wayfinder le voit (état mixte).
+  démarrage (par le service système, comme les autres commandes root de Wayfinder), plus le démarrage du service de
+  ClusterTune, puis pour ClusterTune son profil d'avant est réappliqué. Revers : ouvrir soi-même l'appli en pause la relance ; Wayfinder le voit (état mixte).
 - B. Désactiver leurs services (`pm disable`) : tient même si on ouvre l'appli, mais l'appli peut planter et l'état reste
   inscrit dans Android.
 - C. Suspendre l'appli (`pm suspend`) : très lisible, mais on ne peut plus l'ouvrir et ses notifications sont masquées.
@@ -57,11 +57,18 @@ gestionnaire par jeu.
   question comme aujourd'hui ; refus ou pas de réponse : la ligne « ClusterTune doesn't answer », qui ouvre ClusterTune.
 - En-tête : la température du processeur, prise où le panneau la prend déjà.
 
-## À vérifier sur la Thor avant de coder la reprise
+## Vérifié sur la Thor (2026-12-20, avec l'accord de Thomas)
 
-1. Après `force-stop` de Pulse, `BOOT_COMPLETED` explicite relance bien son service ; idem ClusterTune.
-2. Après la pause de Pulse, le mode AYN réappliqué remet bien les limites d'origine (lecture des `scaling_max_freq`).
-Si l'un échoue : on s'arrête et on en reparle.
+1. `am force-stop` (par le service système de Wayfinder) : l'appli passe `stopped=true`, son service par jeu s'arrête.
+2. Pulse : `BOOT_COMPLETED` explicite à `.boot.BootCompletedReceiver` (`-f 32`) relance son service
+   (`.appwatch.ForegroundAppMonitorService`). ClusterTune : la même diffusion relance son processus mais pas son service ;
+   `am start-foreground-service` de `.apps.AppDetectionService` le relance. Ces noms sont internes aux applis : après une
+   reprise, Wayfinder vérifie qu'un service de l'appli tourne, sinon il ouvre l'appli (son lanceur) et le dit.
+3. Les modes AYN ne règlent que les **minimums** (Standard : 902 / 1651 MHz, Medium : 1229 / 2054 MHz), jamais les
+   maximums, et repasser de Medium à Standard remet le ventilateur sur Quiet. Décision : à la pause de Pulse, Wayfinder ne
+   touche pas aux modes AYN ; il compare les maximums en vigueur (`Tuners.cpuLimitsNow`) à ceux du matériel et le dit dans
+   la pastille s'il en reste un plus bas. Le service système de Wayfinder ne peut pas écrire les fréquences (refusé), ce qui
+   va avec la règle du projet.
 
 ## Laissé au constructeur
 
