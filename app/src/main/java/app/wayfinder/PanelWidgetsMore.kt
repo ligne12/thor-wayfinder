@@ -332,11 +332,12 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     val perf = runCatching { Settings.System.getInt(cr, "performance_mode", 0) }.getOrDefault(0)
     val fan = runCatching { Settings.System.getInt(cr, "fan_mode", FanMode.SMART.value) }.getOrDefault(FanMode.SMART.value)
     val hz120 = runCatching { Settings.System.getFloat(cr, "peak_refresh_rate", 60f) }.getOrDefault(60f) > PerfWords.HZ_SPLIT
-    val tuner = remember(tick) { Tuners.installed(ctx) }
-    val pulse = remember(tick) { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
+    val switched = TunerSwitch.version   // a switch ended (from here or the sheet): read again
+    val tuner = remember(tick, switched) { Tuners.installed(ctx) }
+    val pulse = remember(tick, switched) { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
     // iiSU fork (Performance sheet): who manages among the tuners installed and Wayfinder; null: no tuner installed
     val present = remember { Tuners.present(ctx) }
-    val manager = remember(tick) { ManagerRules.current(Tuners.all(ctx), present) }
+    val manager = remember(tick, switched) { ManagerRules.current(Tuners.all(ctx), present) }
     var sheet by remember { mutableStateOf(false) }
     val roomForFan = remember { !Tuners.ownsFanAndHz(ctx) }
     // root writes land a moment later: read again, as the tiles do (AYN may also move the fan after a performance change)
@@ -387,7 +388,7 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
             if (manager != null) PerfRow(Icons.Rounded.Speed, "Managed by", manager, high, opens = true,
                 line = ManagerRules.tapLine(manager, TunerSwitch.previous(ctx), present), onLongClick = { if (!arranging) sheet = true }) {
                 if (!arranging) ManagerRules.onTap(manager, TunerSwitch.previous(ctx), present)?.let { t ->
-                    TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0) { w -> pill(w); tick++; env.refresh(0) }
+                    TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0)
                 } ?: run { sheet = true }
             }
             else PerfRow(Icons.Rounded.Speed, "Performance", levels.firstOrNull { it.value == perf }?.label ?: "…", high) {

@@ -45,14 +45,11 @@ internal fun PerfSheet(env: WidgetEnv, close: () -> Unit) {
     val g = LocalGlass.current
     var tick by remember { mutableIntStateOf(0) }
     val present = remember { Tuners.present(ctx) }
-    val active = remember(tick) { Tuners.all(ctx) }
+    val active = remember(tick, TunerSwitch.version) { Tuners.all(ctx) }
     val current = ManagerRules.current(active, present)
     if (current == null) { LaunchedEffect(Unit) { close() }; return }
     fun pill(s: String) = Overlays.pill(s, Overlays.panelOrigin())
-    fun again() { tick++; env.refresh(0) }
-    val switch: (String) -> Unit = { t ->
-        if (t != current && !TunerSwitch.busy) TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0) { w -> pill(w); again() }
-    }
+    val switch: (String) -> Unit = { t -> if (t != current && !TunerSwitch.busy) TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0) }
     val nowCurrent by rememberUpdatedState(current)
     val nowSwitch by rememberUpdatedState(switch)
     // L1 / R1 change the manager while the sheet shows (the panel's pages wait behind it)
@@ -62,6 +59,8 @@ internal fun PerfSheet(env: WidgetEnv, close: () -> Unit) {
         onDispose { PanelKeys.shoulder = pages }
     }
     LaunchedEffect(current) { if (current == "ClusterTune") ClusterTune.loadForSheet(ctx) }
+    // ClusterTune's own list (its first answer opens it) stays shut under this sheet: its profiles are here
+    LaunchedEffect(ClusterTune.listOpen) { if (ClusterTune.listOpen) { ClusterTune.listOpen = false; ClusterTune.loadForSheet(ctx) } }
     val ctAnswers = ClusterTune.gate !in setOf(Gate.DENIED, Gate.NOT_SET_UP, Gate.OLD, Gate.ABSENT)
     val cr = ctx.contentResolver
     val perf = remember(tick) { runCatching { android.provider.Settings.System.getInt(cr, "performance_mode", 0) }.getOrDefault(0) }
@@ -101,8 +100,10 @@ internal fun PerfSheet(env: WidgetEnv, close: () -> Unit) {
                 when {
                     !ctAnswers -> RowsColumn { PerfRow(Icons.Rounded.ErrorOutline, "ClusterTune doesn't answer", "", 56.dp, opens = true,
                         line = "Open it and allow Wayfinder to switch its profiles") { openApp(ctx, "ClusterTune"); close() } }
-                    ps == null || ClusterTune.gate != Gate.READY -> RowsColumn { PerfRow(Icons.Rounded.Speed, "Show profiles", "", 56.dp, opens = true,
+                    !ClusterTune.asked(ctx) -> RowsColumn { PerfRow(Icons.Rounded.Speed, "Show profiles", "", 56.dp, opens = true,
                         line = "ClusterTune asks once to allow Wayfinder") { ClusterTune.press(ctx, ::pill) } }
+                    ps == null || ClusterTune.gate != Gate.READY -> Text("Reading ClusterTune's profiles…", color = g.textSecondary,
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 8.dp))
                     else -> {
                         val applied = ClusterTuneRules.applied(ps, ClusterTune.state)
                         for (pair in ps.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

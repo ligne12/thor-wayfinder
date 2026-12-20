@@ -82,6 +82,23 @@ class ManagerRulesTest {
         assertTrue(ManagerRules.serviceRuns("1\n"))
     }
 
+    /** The new manager applies its own limits: a limit is blamed on a paused tuner only when Wayfinder takes over. */
+    @Test fun limitsAreCheckedOnlyWhenWayfinderTakesOver() {
+        assertTrue(ManagerRules.checkLimitsAfter("Wayfinder"))
+        assertFalse(ManagerRules.checkLimitsAfter("ClusterTune"))
+        assertFalse(ManagerRules.checkLimitsAfter("Pulse"))
+    }
+
+    /** ClusterTune's profile kept for its return: an unread state keeps it, Stock clears it, a profile replaces it. */
+    @Test fun theKeptProfileFollowsWhatWasRead() {
+        assertEquals("gaming", ManagerRules.keptProfile(old = "gaming", read = null, stock = "virtual_stock"))
+        assertNull(ManagerRules.keptProfile(old = "gaming", read = "virtual_stock", stock = "virtual_stock"))
+        assertEquals("quiet", ManagerRules.keptProfile(old = "gaming", read = "quiet", stock = "virtual_stock"))
+    }
+
+    @Test fun aPauseThatFailedIsSaid() =
+        assertEquals("Couldn't pause ClusterTune: Wayfinder's system service didn't answer", ManagerRules.notPausedWords(listOf("ClusterTune")))
+
     @Test fun resumeCommandsAreExplicitAndSafe() {
         for ((name, cmds) in ManagerRules.RESUME) {
             val pkg = ManagerRules.PKG.getValue(name)

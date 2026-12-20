@@ -473,7 +473,8 @@ fun FocusableGlass(
                     if (roles != null && role != null) roles.set(own, role)
                 } else { gate.armed = false; hold[0]?.cancel(); roles?.clear(own) }
             }
-            .optionsKey(long)
+            // only with a long press of its own: a caller's optionsKey in [modifier] keeps the legend's X (ControlsScreen)
+            .then(if (onLongClick != null) Modifier.optionsKey(long) else Modifier)
             // (R3/L3/Start's synthesized "center" fallback is dropped earlier, per window, by PadFallbackFilter — so only a
             // real select reaches here.) dev build 16 (WP7): on its release, a press seen here only — both halves taken
             .onKeyEvent { e ->
