@@ -35,8 +35,8 @@ import app.wayfinder.ui.RowsColumn
 import app.wayfinder.ui.menuSheet
 
 /**
- * iiSU fork (2026-12-20, DESIGN.md "Performance sheet", mockups t5): the "Managed by" row held. Who manages (one at a time,
- * [ManagerRules], [TunerSwitch]) and what the one managing offers here: Pulse only its app, ClusterTune its profiles (its API,
+ * iiSU fork (2026-12-20, DESIGN.md "Performance sheet", mockups t5, t6 A): the "Managed by" row held. Who manages (each tuner
+ * switched on its own, Wayfinder when both pause: [ManagerRules], [TunerSwitch]) and what the one managing offers here: Pulse only its app, ClusterTune its profiles (its API,
  * [ClusterTune]), Wayfinder AYN's performance and fan. L1 / R1 change the manager while it shows.
  */
 @Composable
@@ -83,52 +83,49 @@ internal fun PerfSheet(env: WidgetEnv, close: () -> Unit) {
                     else -> null
                 }
                 IisuToggleTile(null, name, on, Modifier.weight(1f), height = 64.dp,
-                    value = ManagerRules.tileLine(on, name != "ClusterTune" || ctAnswers, detail)) { switch(name) }
+                    value = ManagerRules.tileLine(on, name != "ClusterTune" || ctAnswers, detail)) {
+                    // a tuner's tile switches it alone, Wayfinder's pauses both ([ManagerRules.toggle])
+                    ManagerRules.current(ManagerRules.toggle(active, name), present)?.let(switch)
+                }
             }
         }
-        Text(if (choices.size > 2) ManagerRules.NOTE_TWO else ManagerRules.NOTE_ONE, color = g.textSecondary,
+        Text(if (choices.size > 2) ManagerRules.NOTE_BOTH else ManagerRules.NOTE_ONE, color = g.textSecondary,
             style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
-        when (current) {
-            "Pulse" -> {
-                IisuSectionTitle("Profiles", above = 12.dp)
-                RowsColumn { PerfRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open Pulse", "", 56.dp, opens = true,
-                    line = "Profiles, AutoTDP and the fan are set there") { openApp(ctx, "Pulse"); close() } }
-            }
-            "ClusterTune" -> {
-                IisuSectionTitle("Profiles", above = 12.dp)
-                val ps = ClusterTune.profiles?.list
-                when {
-                    !ctAnswers -> RowsColumn { PerfRow(Icons.Rounded.ErrorOutline, "ClusterTune doesn't answer", "", 56.dp, opens = true,
-                        line = "Open it and allow Wayfinder to switch its profiles") { openApp(ctx, "ClusterTune"); close() } }
-                    !ClusterTune.asked(ctx) -> RowsColumn { PerfRow(Icons.Rounded.Speed, "Show profiles", "", 56.dp, opens = true,
-                        line = "ClusterTune asks once to allow Wayfinder") { ClusterTune.press(ctx, ::pill) } }
-                    ps == null || ClusterTune.gate != Gate.READY -> Text("Reading ClusterTune's profiles…", color = g.textSecondary,
-                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 8.dp))
-                    else -> {
-                        val applied = ClusterTuneRules.applied(ps, ClusterTune.state)
-                        for (pair in ps.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (p in pair) IisuToggleTile(null, p.name, p.id == applied, Modifier.weight(1f), height = 56.dp) { ClusterTune.apply(ctx, p.id, ::pill) }
-                            if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-                RowsColumn(Modifier.padding(top = 4.dp)) { PerfRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open ClusterTune", "", 52.dp, opens = true) { openApp(ctx, "ClusterTune"); close() } }
-            }
-            ManagerRules.WAYFINDER -> {
-                IisuSectionTitle("AYN modes", above = 12.dp)
-                val levels = PerfMode.ayn
-                RowsColumn {
-                    PerfRow(Icons.Rounded.Speed, "Performance", PerfMode.ofAyn(perf)?.label ?: "…", 52.dp) {
-                        QuickSettings.setPerformance(ctx, levels[(levels.indexOfFirst { it.value == perf } + 1) % levels.size].value)
-                        env.refresh(PerfWords.REREAD_MS); ForegroundAppService.later(PerfWords.FAN_REREAD_MS) { tick++ }
-                    }
-                    PerfRow(Icons.Rounded.Air, "Fan", FanMode.values().firstOrNull { it.value == fan }?.label ?: FanMode.CUSTOM.label, 52.dp) {
-                        QuickSettings.setFan(ctx, PerfWidgetRules.nextFan(fan)); ForegroundAppService.later(PerfWords.REREAD_MS) { tick++ }
+        if (active.isNotEmpty()) IisuSectionTitle("Profiles", above = 12.dp)
+        if ("ClusterTune" in active) {
+            val ps = ClusterTune.profiles?.list
+            when {
+                !ctAnswers -> RowsColumn { PerfRow(Icons.Rounded.ErrorOutline, "ClusterTune doesn't answer", "", 56.dp, opens = true,
+                    line = "Open it and allow Wayfinder to switch its profiles") { openApp(ctx, "ClusterTune"); close() } }
+                !ClusterTune.asked(ctx) -> RowsColumn { PerfRow(Icons.Rounded.Speed, "Show profiles", "", 56.dp, opens = true,
+                    line = "ClusterTune asks once to allow Wayfinder") { ClusterTune.press(ctx, ::pill) } }
+                ps == null || ClusterTune.gate != Gate.READY -> Text("Reading ClusterTune's profiles…", color = g.textSecondary,
+                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 8.dp))
+                else -> {
+                    val applied = ClusterTuneRules.applied(ps, ClusterTune.state)
+                    for (pair in ps.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (p in pair) IisuToggleTile(null, p.name, p.id == applied, Modifier.weight(1f), height = 56.dp) { ClusterTune.apply(ctx, p.id, ::pill) }
+                        if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            else -> Text("Both run now: choose one above.", color = g.textSecondary, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 12.dp))
+        }
+        if (active.isNotEmpty()) RowsColumn(Modifier.padding(top = 4.dp)) {
+            if ("ClusterTune" in active) PerfRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open ClusterTune", "", 52.dp, opens = true) { openApp(ctx, "ClusterTune"); close() }
+            if ("Pulse" in active) PerfRow(Icons.AutoMirrored.Rounded.OpenInNew, "Open Pulse", "", 56.dp, opens = true,
+                line = "Profiles, AutoTDP and the fan are set there") { openApp(ctx, "Pulse"); close() }
+        } else {
+            IisuSectionTitle("AYN modes", above = 12.dp)
+            val levels = PerfMode.ayn
+            RowsColumn {
+                PerfRow(Icons.Rounded.Speed, "Performance", PerfMode.ofAyn(perf)?.label ?: "…", 52.dp) {
+                    QuickSettings.setPerformance(ctx, levels[(levels.indexOfFirst { it.value == perf } + 1) % levels.size].value)
+                    env.refresh(PerfWords.REREAD_MS); ForegroundAppService.later(PerfWords.FAN_REREAD_MS) { tick++ }
+                }
+                PerfRow(Icons.Rounded.Air, "Fan", FanMode.values().firstOrNull { it.value == fan }?.label ?: FanMode.CUSTOM.label, 52.dp) {
+                    QuickSettings.setFan(ctx, PerfWidgetRules.nextFan(fan)); ForegroundAppService.later(PerfWords.REREAD_MS) { tick++ }
+                }
+            }
         }
         IisuLegend(listOf(ThorButton.L1 to "", ThorButton.R1 to "Manager", ThorButton.A to "Select", ThorButton.B to "Close"),
             Modifier.align(Alignment.End).padding(top = 10.dp))

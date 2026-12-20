@@ -39,34 +39,46 @@ object ManagerRules {
 
     fun mixed(current: String?) = current != null && " + " in current
 
-    /** The managers to choose from, in [ORDER]: the tuners installed, and Wayfinder. */
+    /** The managers to choose from, in [ORDER]: the tuners installed, and Wayfinder (the sheet's tiles). */
     fun choices(present: List<String>) = ORDER.filter { it == WAYFINDER || it in present }
 
-    /** A tap: back to [previous] while it is still a choice, else the next in [ORDER]. Null when both run: the sheet decides. */
-    fun onTap(current: String, previous: String?, present: List<String>): String? {
-        if (mixed(current)) return null
-        val c = choices(present)
-        if (previous != null && previous != current && previous in c) return previous
-        return c[(c.indexOf(current) + 1).mod(c.size)]
+    /** Every state the row and L1 / R1 go through: each tuner alone, both (when both are installed), then Wayfinder. */
+    fun states(present: List<String>): List<String> = buildList {
+        addAll(ORDER.filter { it in present })
+        if (present.size > 1) add(TunerRules.label(present)!!)
+        add(WAYFINDER)
     }
 
-    /** L1 / R1 in the sheet: the choice before / after. From a mixed state, the first / last choice. */
+    /** The tuners running in [state] (none for Wayfinder). */
+    fun members(state: String): List<String> = ORDER.filter { it != WAYFINDER && it in state.split(" + ") }
+
+    /** A tile pressed: a tuner switches alone (the other keeps running or paused); Wayfinder pauses both. */
+    fun toggle(active: List<String>, name: String): List<String> =
+        if (name == WAYFINDER) emptyList() else ORDER.filter { it != WAYFINDER && (it in active) != (it == name) }
+
+    /** A tap: back to [previous] while it is still a state, else the next one in [states]. */
+    fun onTap(current: String, previous: String?, present: List<String>): String {
+        val s = states(present)
+        if (previous != null && previous != current && previous in s) return previous
+        return s[(s.indexOf(current) + 1).mod(s.size)]
+    }
+
+    /** L1 / R1 in the sheet: the state before / after. */
     fun step(current: String, present: List<String>, dir: Int): String {
-        val c = choices(present)
-        val i = c.indexOf(current)
-        return if (i < 0) (if (dir > 0) c.first() else c.last()) else c[(i + dir).mod(c.size)]
+        val s = states(present)
+        val i = s.indexOf(current)
+        return if (i < 0) (if (dir > 0) s.first() else s.last()) else s[(i + dir).mod(s.size)]
     }
 
     /** The row's line: what the next tap does. */
     fun tapLine(current: String, previous: String?, present: List<String>): String =
-        onTap(current, previous, present)?.let { t -> if (t == previous) "Tap: back to $t · hold: options" else "Tap: $t · hold: options" }
-            ?: "Both run · tap to choose one"
+        onTap(current, previous, present).let { t -> if (t == previous) "Tap: back to $t · hold: options" else "Tap: $t · hold: options" }
 
-    /** The tuners paused when [target] manages. */
-    fun toPause(target: String, present: List<String>) = present.filter { it != target }
-
-    fun pill(target: String, paused: List<String>) =
-        "$target manages performance" + if (paused.isEmpty()) "" else " · ${paused.joinToString(" and ")} paused"
+    fun pill(target: String, paused: List<String>): String {
+        val m = members(target)
+        val who = if (m.size > 1) m.joinToString(" and ") + " manage" else "$target manages"
+        return "$who performance" + if (paused.isEmpty()) "" else " · ${paused.joinToString(" and ")} paused"
+    }
 
     /** A manager tile's line: "Active · <its profile or mode>", "No answer" (ClusterTune's API refused or silent), "Paused". */
     fun tileLine(active: Boolean, answering: Boolean, detail: String?): String = when {
@@ -86,7 +98,7 @@ object ManagerRules {
     /** ClusterTune's profile kept for its return, from the one [read] before its pause: unread keeps [old], Stock clears it. */
     fun keptProfile(old: String?, read: String?, stock: String): String? = when (read) { null -> old; stock -> null; else -> read }
     const val NOTE_ONE = "One at a time: the other pauses."
-    const val NOTE_TWO = "One at a time: the other two pause."
+    const val NOTE_BOTH = "Pulse and ClusterTune switch on their own. Wayfinder manages when both are paused."
 }
 
 /** The switch: pause the others, start [target] again if it is a paused tuner, then one pill. Root commands through Wayfinder's
@@ -120,7 +132,9 @@ object TunerSwitch {
                 val present = Tuners.present(app)
                 val running = Tuners.all(app)
                 val before = ManagerRules.current(running, present)
-                val pause = ManagerRules.toPause(target, present).filter { it in running }
+                val wanted = ManagerRules.members(target)
+                val pause = running.filter { it !in wanted }
+                val paused = present.filter { it !in wanted }
                 // ClusterTune's limits off first (its Stock), its profile kept for when it manages again
                 if ("ClusterTune" in pause) {
                     val kept = ManagerRules.keptProfile(prefs(app).getString(KEY_CT_PROFILE, null), ClusterTune.stockForPause(app), ClusterTuneRules.STOCK_ID)
@@ -130,26 +144,26 @@ object TunerSwitch {
                 Tuners.forget()   // from now on a paused ClusterTune gets no call ([ClusterTune.call] reads it fresh)
                 val stillOn = pause.filter { it in Tuners.all(app) }
                 if ("ClusterTune" in stillOn) prefs(app).getString(KEY_CT_PROFILE, null)?.let { ClusterTune.restoreAfterResume(app, it) }
-                words = if (stillOn.isNotEmpty()) ManagerRules.notPausedWords(stillOn) else ManagerRules.pill(target, ManagerRules.toPause(target, present))
+                words = if (stillOn.isNotEmpty()) ManagerRules.notPausedWords(stillOn) else ManagerRules.pill(target, paused)
                 if (ManagerRules.checkLimitsAfter(target))
                     pause.firstOrNull { ManagerRules.capLeft(Tuners.cpuLimitsNow(), Tuners.cpuLimitsHardware()) }?.let { words = ManagerRules.capWords(it) }
-                if (target != ManagerRules.WAYFINDER && target !in running) {
-                    ManagerRules.RESUME.getValue(target).forEach { PServiceBridge.exec(it) }
-                    val pkg = ManagerRules.PKG.getValue(target)
+                for (start in wanted.filter { it !in running }) {
+                    ManagerRules.RESUME.getValue(start).forEach { PServiceBridge.exec(it) }
+                    val pkg = ManagerRules.PKG.getValue(start)
                     var up = false
                     for (i in 1..START_TRIES) { Thread.sleep(500); if (ManagerRules.serviceRuns(PServiceBridge.exec(ManagerRules.serviceCheck(pkg)))) { up = true; break } }
                     if (!up) {
                         app.packageManager.getLaunchIntentForPackage(pkg)?.let { i ->
                             main.post { MainActivity.startOtherApp(app, i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), screen) }
                         }
-                        words = ManagerRules.openedWords(target)
+                        words = ManagerRules.openedWords(start)
                     }
                     Tuners.forget()
-                    if (target == "ClusterTune") prefs(app).getString(KEY_CT_PROFILE, null)?.let {
+                    if (start == "ClusterTune") prefs(app).getString(KEY_CT_PROFILE, null)?.let {
                         if (ClusterTune.restoreAfterResume(app, it)) prefs(app).edit().remove(KEY_CT_PROFILE).apply()
                     }
                 }
-                if (before != null && !ManagerRules.mixed(before) && before != target && stillOn.isEmpty()) prefs(app).edit().putString(KEY_PREVIOUS, before).apply()
+                if (before != null && before != target && stillOn.isEmpty()) prefs(app).edit().putString(KEY_PREVIOUS, before).apply()
                 Tuners.forget()
                 // the game in front gets its own per-game choices again (Wayfinder's, or none under a tuner), as after sleep
                 PerfProfiles.forget(); ForegroundAppService.reapplyPolicy()

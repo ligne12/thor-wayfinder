@@ -15,18 +15,32 @@ class ManagerRulesTest {
 
     @Test fun oneRunningManages() = assertEquals("ClusterTune", ManagerRules.current(listOf("ClusterTune"), both))
 
-    @Test fun bothRunningIsMixed() {
+    @Test fun bothRunningIsAState() {
         val c = ManagerRules.current(both, both)
         assertEquals("Pulse + ClusterTune", c)
-        assertTrue(ManagerRules.mixed(c))
-        assertNull(ManagerRules.onTap(c!!, null, both))
+        assertEquals(listOf("Pulse", "ClusterTune"), ManagerRules.members(c!!))
+        assertEquals("Wayfinder", ManagerRules.onTap(c, null, both))
+        assertEquals(c, ManagerRules.onTap("Wayfinder", c, both))
+    }
+
+    @Test fun statesAreTheSinglesBothThenWayfinder() {
+        assertEquals(listOf("Pulse", "ClusterTune", "Pulse + ClusterTune", "Wayfinder"), ManagerRules.states(both))
+        assertEquals(listOf("ClusterTune", "Wayfinder"), ManagerRules.states(listOf("ClusterTune")))
+    }
+
+    /** A tuner's tile switches it alone; Wayfinder's pauses both. */
+    @Test fun tilesToggle() {
+        assertEquals(listOf("Pulse", "ClusterTune"), ManagerRules.toggle(listOf("ClusterTune"), "Pulse"))
+        assertEquals(listOf("ClusterTune"), ManagerRules.toggle(both, "Pulse"))
+        assertEquals(emptyList<String>(), ManagerRules.toggle(both, "Wayfinder"))
+        assertEquals(listOf("Pulse"), ManagerRules.toggle(emptyList(), "Pulse"))
     }
 
     @Test fun tapGoesBackToThePrevious() = assertEquals("Pulse", ManagerRules.onTap("ClusterTune", "Pulse", both))
 
     @Test fun tapWithoutPreviousTakesTheNextInOrder() {
         assertEquals("ClusterTune", ManagerRules.onTap("Pulse", null, both))
-        assertEquals("Wayfinder", ManagerRules.onTap("ClusterTune", null, both))
+        assertEquals("Pulse + ClusterTune", ManagerRules.onTap("ClusterTune", null, both))
         assertEquals("Pulse", ManagerRules.onTap("Wayfinder", null, both))
     }
 
@@ -38,24 +52,26 @@ class ManagerRulesTest {
     @Test fun stepCyclesTheChoices() {
         assertEquals("Wayfinder", ManagerRules.step("Pulse", both, -1))
         assertEquals("ClusterTune", ManagerRules.step("Pulse", both, 1))
-        assertEquals("Pulse", ManagerRules.step("Pulse + ClusterTune", both, 1))
+        assertEquals("Wayfinder", ManagerRules.step("Pulse + ClusterTune", both, 1))
+        assertEquals("ClusterTune", ManagerRules.step("Pulse + ClusterTune", both, -1))
     }
 
     @Test fun tapLineSaysWhatTheNextTapDoes() {
         assertEquals("Tap: back to Pulse · hold: options", ManagerRules.tapLine("ClusterTune", "Pulse", both))
         assertEquals("Tap: ClusterTune · hold: options", ManagerRules.tapLine("Pulse", null, both))
-        assertEquals("Both run · tap to choose one", ManagerRules.tapLine("Pulse + ClusterTune", null, both))
+        assertEquals("Tap: Wayfinder · hold: options", ManagerRules.tapLine("Pulse + ClusterTune", null, both))
     }
 
-    @Test fun theOthersPause() {
-        assertEquals(listOf("Pulse"), ManagerRules.toPause("ClusterTune", both))
-        assertEquals(both, ManagerRules.toPause("Wayfinder", both))
+    @Test fun membersOfAState() {
+        assertEquals(listOf("ClusterTune"), ManagerRules.members("ClusterTune"))
+        assertEquals(emptyList<String>(), ManagerRules.members("Wayfinder"))
     }
 
     @Test fun pillNamesWhoManagesAndWhoPaused() {
         assertEquals("ClusterTune manages performance · Pulse paused", ManagerRules.pill("ClusterTune", listOf("Pulse")))
         assertEquals("Wayfinder manages performance · ClusterTune and Pulse paused", ManagerRules.pill("Wayfinder", both))
         assertEquals("Pulse manages performance", ManagerRules.pill("Pulse", emptyList()))
+        assertEquals("Pulse and ClusterTune manage performance", ManagerRules.pill("Pulse + ClusterTune", emptyList()))
     }
 
     @Test fun tileLines() {

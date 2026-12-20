@@ -384,12 +384,10 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
         val fanRow = !pulse && roomForFan
         val high = maxHeight / (if (fanRow) 3 else 2)
         RowsColumn {
-            // iiSU fork (Performance sheet): a tap goes back to the previous manager (both running: the sheet), held = the sheet
+            // iiSU fork (Performance sheet): a tap goes back to the previous state (Pulse, ClusterTune, both or Wayfinder), held = the sheet
             if (manager != null) PerfRow(Icons.Rounded.Speed, "Managed by", manager, high, opens = true,
                 line = ManagerRules.tapLine(manager, TunerSwitch.previous(ctx), present), onLongClick = { if (!arranging) sheet = true }) {
-                if (!arranging) ManagerRules.onTap(manager, TunerSwitch.previous(ctx), present)?.let { t ->
-                    TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0)
-                } ?: run { sheet = true }
+                if (!arranging) TunerSwitch.switchTo(ctx, ManagerRules.onTap(manager, TunerSwitch.previous(ctx), present), QuickPanelWindow.displayId ?: 0)
             }
             else PerfRow(Icons.Rounded.Speed, "Performance", levels.firstOrNull { it.value == perf }?.label ?: "…", high) {
                 pickPerf(levels[(levels.indexOfFirst { it.value == perf } + 1) % levels.size].value) }
