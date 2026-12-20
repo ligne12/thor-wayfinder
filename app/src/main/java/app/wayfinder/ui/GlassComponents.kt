@@ -427,6 +427,8 @@ fun FocusableGlass(
      *  ([place]: round only at the card's ends, a hairline before each part but the first). */
     bare: Boolean = false,
     place: RowGroups.Place? = null,
+    /** iiSU fork (Performance sheet): a finger held, A held [ReleaseGate.LONG_MS] or X runs it instead (as [IisuToggleTile]). */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     val g = LocalGlass.current
@@ -434,6 +436,9 @@ fun FocusableGlass(
     // onClick — a toggle's second tap repeated its first action (found 2026-09-23).
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by androidx.compose.runtime.rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
+    val long by androidx.compose.runtime.rememberUpdatedState(onLongClick?.let { f -> { Haptics.play(ctx, Haptics.Feel.HEAVY); f() } })
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val hold = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     var focused by remember { mutableStateOf(false) }
     // dev build 16 (WP7): always one requester of its own (entry, return and sheet focus reach every element); the page's
     // entry and the window's memory are read in composition (critique m2), registered after it
@@ -466,14 +471,27 @@ fun FocusableGlass(
                 if (it.isFocused) {
                     mem?.last = req
                     if (roles != null && role != null) roles.set(own, role)
-                } else { gate.armed = false; roles?.clear(own) }
+                } else { gate.armed = false; hold[0]?.cancel(); roles?.clear(own) }
             }
+            .optionsKey(long)
             // (R3/L3/Start's synthesized "center" fallback is dropped earlier, per window, by PadFallbackFilter — so only a
             // real select reaches here.) dev build 16 (WP7): on its release, a press seen here only — both halves taken
-            .onKeyEvent { e -> gate.onKey(e) { click() } }
+            .onKeyEvent { e ->
+                if (long != null && ReleaseGate.isSelect(e)) {
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) {
+                        hold[0]?.cancel()
+                        hold[0] = scope.launch { kotlinx.coroutines.delay(ReleaseGate.LONG_MS); gate.held { long?.invoke() } }
+                    } else if (e.type == KeyEventType.KeyUp) hold[0]?.cancel()
+                }
+                gate.onKey(e) { click() }
+            }
             // One explicit focus target (so requestFocus is reliable), plus touch.
             .focusable(interactionSource = interaction)
-            .pointerInput(Unit) { detectTapGestures { mem?.last = reqNow; click() } },
+            .pointerInput(onLongClick != null) {
+                detectTapGestures(onLongPress = if (onLongClick != null) { _ -> mem?.last = reqNow; long?.invoke() } else null) {
+                    mem?.last = reqNow; click()
+                }
+            },
         contentAlignment = contentAlignment,
     ) { content(focused) }
 }

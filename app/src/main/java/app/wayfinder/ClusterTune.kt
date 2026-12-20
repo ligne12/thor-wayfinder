@@ -98,7 +98,8 @@ internal object ClusterTune {
         placed = onPanel(ctx)
         listOpen = false; profiles = null
         checkedAt = android.os.SystemClock.elapsedRealtime()
-        if (Tuners.installed(ctx) == null) { gate = Gate.ABSENT; state = null; return }
+        // iiSU fork: ClusterTune paused from the Performance sheet counts as absent: no call (one would start it again)
+        if (!Tuners.clusterTune(ctx)) { gate = Gate.ABSENT; state = null; return }
         work { refresh() }
     }
 
@@ -130,8 +131,7 @@ internal object ClusterTune {
     /** Worker: the gate from what is installed, then (only if pressed once and the tile is on the panel) the state. */
     private fun refresh() {
         val ctx = app ?: return
-        val installed = Tuners.installed(ctx) != null && runCatching {
-            ctx.packageManager.getApplicationInfo(ClusterTuneRules.PKG, 0).enabled }.getOrDefault(false)
+        val installed = Tuners.clusterTune(ctx)   // iiSU fork: installed, enabled and not paused
         val g = ClusterTuneRules.gate(installed, installed && apiThere(ctx), asked(ctx))
         if (g != Gate.READY) { onMain { if (!(g == Gate.NOT_ASKED && gate == Gate.WAITING)) gate = g; state = null }; return }
         // pressed once before: the state (the label), and the observer while the panel is open; nothing without the tile
@@ -327,6 +327,36 @@ internal object ClusterTune {
                 if (!r.ok) onMain { ClusterTuneRules.afterReply(r)?.let { gate = it }; ClusterTuneRules.words(r)?.let(say) }
                 readState(ctx, byPress = true)
             } finally { busy = false }
+        }
+    }
+
+    /** iiSU fork (Performance sheet): before Wayfinder pauses ClusterTune, its profile now (Stock: null), then Stock applied so
+     *  no limit of its stays. Never before a press (the safety rule above). Any thread but the main one; blocks. */
+    fun stockForPause(ctx: Context): String? {
+        if (!asked(ctx)) return null
+        val s = call(ctx, ClusterTuneRules.STATE, null, ClusterTuneRules.TIMEOUT_MS).takeIf { it.ok }?.let { ClusterTuneRules.state(it.data) }
+        call(ctx, ClusterTuneRules.APPLY, ClusterTuneRules.STOCK_ID, ClusterTuneRules.TIMEOUT_MS)
+        return s?.profileId?.takeIf { it != ClusterTuneRules.STOCK_ID }
+    }
+
+    /** iiSU fork: ClusterTune manages again: its profile from before the pause, tried a few times while it starts. Blocks. */
+    fun restoreAfterResume(ctx: Context, id: String) {
+        if (!asked(ctx)) return
+        repeat(5) { if (call(ctx, ClusterTuneRules.APPLY, id, ClusterTuneRules.TIMEOUT_MS).ok) return; Thread.sleep(1_500) }
+    }
+
+    /** iiSU fork: the Performance sheet opened with ClusterTune managing: its profiles and state read, when it was allowed once
+     *  (else its tile's first press asks, as the shortcut does: [press]). */
+    fun loadForSheet(ctx: Context) {
+        app = ctx.applicationContext
+        if (busy) return
+        work {
+            val g = ClusterTuneRules.gate(Tuners.clusterTune(ctx), apiThere(ctx), asked(ctx))
+            if (g != Gate.READY) { onMain { gate = g }; return@work }
+            val r = call(ctx, ClusterTuneRules.LIST, null, ClusterTuneRules.TIMEOUT_MS)
+            val ps = if (r.ok) ClusterTuneRules.profiles(r.data) else null
+            onMain { if (ps != null) { gate = Gate.READY; profiles = ps } else ClusterTuneRules.afterReply(r)?.let { gate = it } }
+            readState(ctx, byPress = false)
         }
     }
 

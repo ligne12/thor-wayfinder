@@ -1,0 +1,93 @@
+package app.wayfinder
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManagerRulesTest {
+    private val both = listOf("ClusterTune", "Pulse")
+
+    @Test fun noTunerInstalledMeansNoRow() = assertNull(ManagerRules.current(emptyList(), emptyList()))
+
+    @Test fun everyTunerPausedMeansWayfinder() = assertEquals("Wayfinder", ManagerRules.current(emptyList(), both))
+
+    @Test fun oneRunningManages() = assertEquals("ClusterTune", ManagerRules.current(listOf("ClusterTune"), both))
+
+    @Test fun bothRunningIsMixed() {
+        val c = ManagerRules.current(both, both)
+        assertEquals("Pulse + ClusterTune", c)
+        assertTrue(ManagerRules.mixed(c))
+        assertNull(ManagerRules.onTap(c!!, null, both))
+    }
+
+    @Test fun tapGoesBackToThePrevious() = assertEquals("Pulse", ManagerRules.onTap("ClusterTune", "Pulse", both))
+
+    @Test fun tapWithoutPreviousTakesTheNextInOrder() {
+        assertEquals("ClusterTune", ManagerRules.onTap("Pulse", null, both))
+        assertEquals("Wayfinder", ManagerRules.onTap("ClusterTune", null, both))
+        assertEquals("Pulse", ManagerRules.onTap("Wayfinder", null, both))
+    }
+
+    @Test fun aPreviousNoLongerInstalledIsSkipped() = assertEquals("Wayfinder", ManagerRules.onTap("ClusterTune", "Pulse", listOf("ClusterTune")))
+
+    @Test fun choicesFollowTheOrderAndOnlyInstalledTuners() =
+        assertEquals(listOf("ClusterTune", "Wayfinder"), ManagerRules.choices(listOf("ClusterTune")))
+
+    @Test fun stepCyclesTheChoices() {
+        assertEquals("Wayfinder", ManagerRules.step("Pulse", both, -1))
+        assertEquals("ClusterTune", ManagerRules.step("Pulse", both, 1))
+        assertEquals("Pulse", ManagerRules.step("Pulse + ClusterTune", both, 1))
+    }
+
+    @Test fun tapLineSaysWhatTheNextTapDoes() {
+        assertEquals("Tap: back to Pulse · hold: options", ManagerRules.tapLine("ClusterTune", "Pulse", both))
+        assertEquals("Tap: ClusterTune · hold: options", ManagerRules.tapLine("Pulse", null, both))
+        assertEquals("Both run · tap to choose one", ManagerRules.tapLine("Pulse + ClusterTune", null, both))
+    }
+
+    @Test fun theOthersPause() {
+        assertEquals(listOf("Pulse"), ManagerRules.toPause("ClusterTune", both))
+        assertEquals(both, ManagerRules.toPause("Wayfinder", both))
+    }
+
+    @Test fun pillNamesWhoManagesAndWhoPaused() {
+        assertEquals("ClusterTune manages performance · Pulse paused", ManagerRules.pill("ClusterTune", listOf("Pulse")))
+        assertEquals("Wayfinder manages performance · ClusterTune and Pulse paused", ManagerRules.pill("Wayfinder", both))
+        assertEquals("Pulse manages performance", ManagerRules.pill("Pulse", emptyList()))
+    }
+
+    @Test fun tileLines() {
+        assertEquals("Active · Stock", ManagerRules.tileLine(active = true, answering = true, detail = "Stock"))
+        assertEquals("Active", ManagerRules.tileLine(active = true, answering = true, detail = null))
+        assertEquals("No answer", ManagerRules.tileLine(active = true, answering = false, detail = "Stock"))
+        assertEquals("Paused", ManagerRules.tileLine(active = false, answering = true, detail = "Stock"))
+    }
+
+    @Test fun aLowerTopSpeedIsALimitLeft() {
+        val hw = listOf(2016000, 2803200, 3187200)
+        assertFalse(ManagerRules.capLeft(hw, hw))
+        assertTrue(ManagerRules.capLeft(listOf(2016000, 2803200, 2400000), hw))
+        assertFalse(ManagerRules.capLeft(null, hw))
+        assertEquals("Pulse left a CPU limit: open Pulse to clear it", ManagerRules.capWords("Pulse"))
+    }
+
+    /** pservice hands back only the first line of a command's output: the count has to be that line. */
+    @Test fun aRunningServiceIsReadFromTheFirstLine() {
+        assertTrue(ManagerRules.serviceCheck("com.kei.pulse").endsWith("| grep -c ServiceRecord"))
+        assertFalse(ManagerRules.serviceRuns("ACTIVITY MANAGER SERVICES (dumpsys activity services)"))
+        assertFalse(ManagerRules.serviceRuns("0"))
+        assertFalse(ManagerRules.serviceRuns(null))
+        assertTrue(ManagerRules.serviceRuns("1\n"))
+    }
+
+    @Test fun resumeCommandsAreExplicitAndSafe() {
+        for ((name, cmds) in ManagerRules.RESUME) {
+            val pkg = ManagerRules.PKG.getValue(name)
+            assertTrue(cmds.isNotEmpty())
+            assertTrue(cmds.all { it.contains(" -n $pkg/") })
+        }
+        assertEquals("am force-stop com.kei.pulse", ManagerRules.pauseCommand("Pulse"))
+    }
+}

@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -331,8 +332,13 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     val perf = runCatching { Settings.System.getInt(cr, "performance_mode", 0) }.getOrDefault(0)
     val fan = runCatching { Settings.System.getInt(cr, "fan_mode", FanMode.SMART.value) }.getOrDefault(FanMode.SMART.value)
     val hz120 = runCatching { Settings.System.getFloat(cr, "peak_refresh_rate", 60f) }.getOrDefault(60f) > PerfWords.HZ_SPLIT
-    val tuner = remember { Tuners.installed(ctx) }
-    val pulse = remember { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
+    val tuner = remember(tick) { Tuners.installed(ctx) }
+    val pulse = remember(tick) { Tuners.ownsFanAndHz(ctx) }   // iiSU fork: Pulse alone or with ClusterTune
+    // iiSU fork (Performance sheet): who manages among the tuners installed and Wayfinder; null: no tuner installed
+    val present = remember { Tuners.present(ctx) }
+    val manager = remember(tick) { ManagerRules.current(Tuners.all(ctx), present) }
+    var sheet by remember { mutableStateOf(false) }
+    val roomForFan = remember { !Tuners.ownsFanAndHz(ctx) }
     // root writes land a moment later: read again, as the tiles do (AYN may also move the fan after a performance change)
     fun again(vararg ms: Long) { for (m in ms) { env.refresh(m); ForegroundAppService.later(m) { tick++ } } }
     fun pill(s: String) = Overlays.pill(s, Overlays.panelOrigin())
@@ -372,35 +378,43 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
     // iiSU fork: a row high, iiSU's settings rows in one card: what it is, then its value. A press changes it (the next one; the fan
     // never Off), or opens the tuner that has it
     else BoxWithConstraints(Modifier.fillMaxSize().then(inert(arranging))) {
-        val high = maxHeight / (if (pulse) 2 else 3)
+        // iiSU fork: the panel sized this widget when it opened ([PanelGrid]'s perfRows): Pulse paused meanwhile, its Fan row
+        // waits for the next opening (three rows in two rows' height cut the "Managed by" line)
+        val fanRow = !pulse && roomForFan
+        val high = maxHeight / (if (fanRow) 3 else 2)
         RowsColumn {
-            if (tuner != null) PerfRow(Icons.Rounded.Speed, "Managed by", tuner, high, opens = true) { if (!arranging && !openTuner(ctx, env)) pickPerf(perf) }
+            // iiSU fork (Performance sheet): a tap goes back to the previous manager (both running: the sheet), held = the sheet
+            if (manager != null) PerfRow(Icons.Rounded.Speed, "Managed by", manager, high, opens = true,
+                line = ManagerRules.tapLine(manager, TunerSwitch.previous(ctx), present), onLongClick = { if (!arranging) sheet = true }) {
+                if (!arranging) ManagerRules.onTap(manager, TunerSwitch.previous(ctx), present)?.let { t ->
+                    TunerSwitch.switchTo(ctx, t, QuickPanelWindow.displayId ?: 0) { w -> pill(w); tick++; env.refresh(0) }
+                } ?: run { sheet = true }
+            }
             else PerfRow(Icons.Rounded.Speed, "Performance", levels.firstOrNull { it.value == perf }?.label ?: "…", high) {
                 pickPerf(levels[(levels.indexOfFirst { it.value == perf } + 1) % levels.size].value) }
-            if (!pulse) PerfRow(Icons.Rounded.Air, "Fan", fanNow, high) { pickFan(PerfWidgetRules.nextFan(fan)) }
+            if (fanRow) PerfRow(Icons.Rounded.Air, "Fan", fanNow, high) { pickFan(PerfWidgetRules.nextFan(fan)) }
             PerfRow(Icons.Rounded.Autorenew, "Refresh rate", PerfWords.hz(hz120), high) { pickHz(!hz120) }
         }
     }
-}
-
-/** iiSU fork: the tuner that has the CPU (Pulse first), opened on the panel's screen; false: it has no page to open. */
-private fun openTuner(ctx: Context, env: WidgetEnv): Boolean {
-    val launch = Tuners.packages(ctx).firstNotNullOfOrNull { runCatching { ctx.packageManager.getLaunchIntentForPackage(it) }.getOrNull() } ?: return false
-    val screen = QuickPanelWindow.displayId
-    env.after(PairsWords.OPEN_MS) { MainActivity.startOtherApp(ctx, launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), screen ?: 0) }
-    return true
+    if (sheet) PerfSheet(env) { sheet = false; tick++ }
 }
 
 /** iiSU fork: one line of [PerfWidget]: its icon and name, then its value in iiSU's pill, or (it [opens] something) in words before
  *  iiSU's chevron. */
 @Composable
-private fun PerfRow(icon: ImageVector, name: String, value: String, height: Dp, opens: Boolean = false, onClick: () -> Unit) {
+internal fun PerfRow(icon: ImageVector, name: String, value: String, height: Dp, opens: Boolean = false, line: String? = null,
+                     onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val g = LocalGlass.current
     FocusableGlass(onClick = onClick, modifier = Modifier.fillMaxWidth().height(height).semantics { contentDescription = "$name: $value" },
-        radius = Radii.Card, slot = remember { RowSlot() }, contentAlignment = Alignment.CenterStart) {
+        radius = Radii.Card, slot = remember { RowSlot() }, contentAlignment = Alignment.CenterStart, onLongClick = onLongClick) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, null, tint = g.icon, modifier = Modifier.size(20.dp))
-            Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = g.textPrimary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                // iiSU fork: the line under it (what a tap does, or where its settings are)
+                if (line != null) Text(line, color = g.textSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
             if (opens) {
                 Text(value, color = g.textSecondary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 RowChevron()
