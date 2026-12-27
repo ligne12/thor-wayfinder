@@ -48,18 +48,27 @@ object VirtualInput {
         val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
         if (text.all { map.getEvents(charArrayOf(it)) != null }) { type(text); return }
         val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-        val before = runCatching { cm.primaryClip }.getOrNull()
-        val ok = runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText("Wayfinder", text)) }.isSuccess
+        val before = if (giveBack != null) ownClip else runCatching { cm.primaryClip }.getOrNull()
+        val ok = runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText(CLIP, text)) }.isSuccess
         if (!ok) { type(text); return }
         val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         key(KeyEvent.KEYCODE_CTRL_LEFT, true, ctrl, onDevice = false)
         tap(KeyEvent.KEYCODE_V, ctrl)
         key(KeyEvent.KEYCODE_CTRL_LEFT, false, 0, onDevice = false)
-        // the user's own clip back once the paste went through
-        if (before != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            runCatching { cm.setPrimaryClip(before) }
-        }, 800)
+        // the user's own clip back once the paste went through: once, after the last of several letters typed in a row
+        giveBack?.let(main::removeCallbacks)
+        ownClip = before
+        giveBack = Runnable {
+            giveBack = null; ownClip = null
+            if (before != null) runCatching { cm.setPrimaryClip(before) }
+        }.also { main.postDelayed(it, 800) }
     }
+
+    /** The label of what [paste] puts on the clipboard: not a copy of the user's ([app.wayfinder.keyboard.ClipHistory]). */
+    const val CLIP = "Wayfinder"
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var giveBack: Runnable? = null
+    private var ownClip: android.content.ClipData? = null
 
     fun mouseMove(dx: Int, dy: Int) { if (dx != 0 || dy != 0) InputMonitor.send("M $dx $dy") }
     fun mouseButton(button: Int, down: Boolean) = InputMonitor.send("B $button ${if (down) 1 else 0}")

@@ -481,3 +481,20 @@ internal class FieldSink(
         }
     }
 }
+
+/** iiSU fork: DroidDeck's own field for its keyboard. It says there is nothing before the cursor whatever its guest holds:
+ *  an empty answer is "not known" here, so ⌫ sends its key ([FieldSink] sent nothing). [asKeys] ([KeyboardRules.typesAsKeys]):
+ *  each character goes as its key; one with no key (é, an emoji) is committed as before. */
+internal class DroidDeckConnection(val field: InputConnection, val asKeys: Boolean) :
+    android.view.inputmethod.InputConnectionWrapper(field, false) {
+    private val keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = field.getTextBeforeCursor(n, flags)?.ifEmpty { null }
+    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+        if (!asKeys) return field.commitText(text, newCursorPosition)
+        for (c in text?.codePoints()?.toArray() ?: IntArray(0)) {
+            val one = String(Character.toChars(c))
+            keys.getEvents(one.toCharArray())?.forEach { field.sendKeyEvent(it) } ?: field.commitText(one, 1)
+        }
+        return true
+    }
+}

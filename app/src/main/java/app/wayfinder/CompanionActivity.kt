@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Game companion: a page for the bottom screen while a game runs on top.
- *  - Guide: a browser that starts on a search for "<game> guide"; 📌 keeps the page
+ *  - Guide: a browser that starts on a search for "<game> guide"; Pin keeps the page
  *    you land on for that game (it opens there next time).
  *  - Notes: a notepad per game, saved as you type.
  * Opened automatically by the service when the game opens on top (Games →
@@ -203,7 +203,7 @@ private fun CompanionScreen(pkg: String, onClose: () -> Unit) {
                 if (tab == 0) {
                     BarButton("‹") { web?.let { if (it.canGoBack()) it.goBack() } }
                     val offline = GuideCache.isOffline(web)
-                    BarButton(if (pinned != null && (pinned == web?.url || offline)) "📌 Pinned" else "📌 Pin") {
+                    BarButton(if (pinned != null && (pinned == web?.url || offline)) "Pinned" else "Pin") {
                         val w = web ?: return@BarButton
                         if (offline) return@BarButton   // the saved copy is showing: it IS the pinned page
                         val u = w.url ?: return@BarButton

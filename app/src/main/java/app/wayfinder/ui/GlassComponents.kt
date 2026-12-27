@@ -113,18 +113,7 @@ fun Modifier.glassSurface(
     raised: Boolean = false,   // upstream's lighter fill; only the Plain look (a keyboard's own colours) still reads it
     well: Color = Color.Unspecified,
 ): Modifier = if (g.plain) plainSurface(g, shape, raised, well) else this
-    // iiSU fork: iiSU's tiles sit on a tight shadow just below. Drawn outside the shape only — an elevation shadow shows
-    // through translucent glass and greys it.
-    .drawWithCache {
-        val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        val paint = cardShadow(g)
-        val dy = 1f * density
-        onDrawBehind {
-            clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
-                translate(0f, dy) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint) }
-            }
-        }
-    }
+    .cardDrop(g, shape)
     .clip(shape)
     .background(if (well.isSpecified) androidx.compose.ui.graphics.SolidColor(well) else cardFall(g), shape)
     // iiSU fork: the inside of iiSU's edge ([cardGlow]). Strokes on the clipped edge: only their inner half shows.
@@ -134,6 +123,19 @@ fun Modifier.glassSurface(
         onDrawBehind { for ((c, w) in bands) drawOutline(o, c, style = Stroke(w)) }
     }
     .then(if (g.dark) Modifier else Modifier.border(1.5.dp, Color.White, shape))
+
+/** iiSU fork: iiSU's tiles sit on a tight shadow just below. Drawn outside the shape only — an elevation shadow shows through
+ *  translucent glass and greys it. */
+internal fun Modifier.cardDrop(g: GlassColors, shape: androidx.compose.ui.graphics.Shape): Modifier = drawWithCache {
+    val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val paint = cardShadow(g)
+    val dy = 1f * density
+    onDrawBehind {
+        clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(0f, dy) { drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint) }
+        }
+    }
+}
 
 /** iiSU's card from top to bottom: a touch lighter than its middle ([GlassColors.surfaceModal]), then darker (dark) or cooler (light). */
 private fun cardFall(g: GlassColors, height: Float = Float.POSITIVE_INFINITY): Brush {

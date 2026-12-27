@@ -54,16 +54,50 @@ interface KeySink {
     }
 }
 
-enum class KeyKind { CHAR, SHIFT, BACKSPACE, SPACE, ENTER, GLOBE, TO_SYMBOLS, TO_SYMBOLS_2, TO_LETTERS, CLIPBOARD, TO_EMOJI, EMOJI_NEXT }
+enum class KeyKind { CHAR, SHIFT, BACKSPACE, SPACE, ENTER, GLOBE, TO_SYMBOLS, TO_SYMBOLS_2, TO_LETTERS, CLIPBOARD, TO_EMOJI, EMOJI_NEXT, EMOJI_TAB }
 
 data class KeySpec(val kind: KeyKind, val text: String = "", val weight: Float = 1f)
+
+/**
+ * The keys of [page] for [l], top to bottom: Wayfinder Keyboard's, and the PC keys' under their own row
+ * ([app.wayfinder.deck.pcPad]). [numbers]: the number row is on. Every page then has five rows (the emoji have their groups
+ * there), so the keys never change size from one page to another.
+ */
+internal fun boardRows(page: Page, l: KbLayout, emojiGroup: Int, numbers: Boolean): List<List<KeySpec>> {
+    fun chars(r: List<String>) = r.map { KeySpec(KeyKind.CHAR, it.replace("\$CUR", l.currency)) }
+    fun ends(first: KeySpec?, r: List<String>) = listOfNotNull(first) + chars(r) + KeySpec(KeyKind.BACKSPACE, weight = 1.5f)
+    val digits = listOf(chars(SYMBOLS_1[0]))
+    val bottom = listOf(
+        KeySpec(if (page == Page.LETTERS) KeyKind.TO_SYMBOLS else KeyKind.TO_LETTERS, weight = 1.35f),
+        KeySpec(KeyKind.GLOBE),
+        KeySpec(KeyKind.TO_EMOJI),       // 1.3.2 (GitHub #48)
+        KeySpec(KeyKind.CHAR, l.comma),                                 // step K: the layout's (Arabic ،, Japanese 、)
+        KeySpec(KeyKind.SPACE, weight = 3.7f),
+        KeySpec(KeyKind.CHAR, l.fullStop),
+        KeySpec(KeyKind.ENTER, weight = 1.35f),
+    )
+    return when (page) {
+        Page.LETTERS -> (if (numbers) digits else emptyList()) + listOf(chars(l.rows[0]), chars(l.rows[1]),
+            ends(KeySpec(KeyKind.SHIFT, weight = 1.5f).takeIf { l.hasShift }, l.rows[2]), bottom)
+        Page.SYMBOLS -> digits + listOf(chars(SYMBOLS_1[1])) + (if (numbers) listOf(chars(SYMBOLS_MORE)) else emptyList()) +
+            listOf(ends(KeySpec(KeyKind.TO_SYMBOLS_2, weight = 1.5f), SYMBOLS_1[2]), bottom)
+        Page.SYMBOLS_2 -> (if (numbers) digits else emptyList()) + listOf(chars(SYMBOLS_2[0]), chars(SYMBOLS_2[1]),
+            ends(KeySpec(KeyKind.TO_SYMBOLS, weight = 1.5f), SYMBOLS_2[2]), bottom)
+        // 1.3.2 (GitHub #48): three rows of emoji, then ABC · the next group · space · delete
+        Page.EMOJI -> (if (numbers) listOf(EMOJI_GROUPS.map { KeySpec(KeyKind.EMOJI_TAB, it.first) }) else emptyList()) +
+            EMOJI_GROUPS[emojiGroup.coerceIn(0, EMOJI_GROUPS.lastIndex)].second.map { r -> r.map { KeySpec(KeyKind.CHAR, it) } } +
+            listOf(listOfNotNull(
+                KeySpec(KeyKind.TO_LETTERS, weight = 1.5f), KeySpec(KeyKind.EMOJI_NEXT, weight = 1.5f).takeIf { !numbers },
+                KeySpec(KeyKind.SPACE, weight = 5f), KeySpec(KeyKind.BACKSPACE, weight = 1.5f), KeySpec(KeyKind.ENTER, weight = 1.5f)))
+    }
+}
 
 enum class Shift { OFF, ONCE, LOCKED }
 enum class Page { LETTERS, SYMBOLS, SYMBOLS_2, EMOJI }
 
 /** b18n (N3-ui 1): the top bar's buttons, in their order on it — the controller lights them as it lights keys
- *  ([KeyboardController.BAR]). */
-enum class BarKey { BUTTONS, MOVE, HIDE }
+ *  ([KeyboardController.BAR]). iiSU fork: the keyboard's three modes first (this one, then Keyboard & mouse's two). */
+enum class BarKey { TEXT, PC, PADS, CLIPBOARD, MOVE, HIDE }
 
 /** How the Enter key looks/acts for the current field. */
 enum class EnterAction { NEWLINE, GO, SEARCH, SEND, NEXT, DONE }
@@ -118,33 +152,31 @@ class KeyboardController(private val sink: () -> KeySink?) {
 
     companion object {
         /**
-         * b18n (N3-ui 1, b18v #9): [focus]'s row for the top bar. Up from the top key row lights its buttons — Buttons, the move
-         * button, the hide button ([barKeys]) — ←/→ steps along them, Down comes back to the key it left, A presses the lit
-         * one ([onBar]). "Move up" / "Move down" has no button of its own (the legend has L3, the hide button B): the picker
-         * stopped at the top key row and it couldn't be reached with the controller.
+         * b18n (N3-ui 1, b18v #9): [focus]'s row for the top bar. Up from the top key row lights its buttons ([barKeys]; from
+         * the row's left half the first one, from its right half the last one), ←/→ steps along them, Down comes back to the
+         * key it left, A presses the lit one ([onBar]).
          */
         const val BAR = -1
         /** 1.5-beta3 (step K): [focus]'s row for the candidates row, while composing: Up from the top key row
          *  lights it first (←/→ = the lit candidate, A puts it in), Up again the bar's buttons, Down back to the key it left. */
         const val CANDS = -2
     }
-    /** The top bar shows its move button (another screen is there) — the host says, as it draws the bar. */
+    /** The top bar shows its move button and the keyboard's modes (another screen is there) — the host says, as it draws the bar. */
     var canMove: () -> Boolean = { false }
-    /** A lit bar button pressed with A: the host does what its tap does (the legend: [toggleHelp] here). */
+    /** A bar button pressed (a tap, or A on the lit one): what the host does. */
     var onBar: ((BarKey) -> Unit)? = null
     /** 1.5-beta2 (Q7, GitHub D#125 / #106): Keyboard's "Number row above the letters" is on — the host says
      *  ([KeyboardSettings.numberRow]). */
     var numberRowOn: () -> Boolean = { false }
-    /** Q7: the letters page has the number row as its row 0 (its letters start at row 1). The other pages never: the
-     *  symbols page's top row already is the digits. */
+    /** Q7: the letters page has the number row as its row 0 (its letters start at row 1). */
     fun numberRowShown(): Boolean = page == Page.LETTERS && numberRowOn()
     /** The top bar's buttons, in their order on it. */
-    fun barKeys(): List<BarKey> = if (canMove()) listOf(BarKey.BUTTONS, BarKey.MOVE, BarKey.HIDE) else listOf(BarKey.BUTTONS, BarKey.HIDE)
+    fun barKeys(): List<BarKey> = if (canMove()) BarKey.values().toList() else listOf(BarKey.CLIPBOARD, BarKey.HIDE)
     /** The lit bar button; null = a key (or nothing) is lit. */
     fun focusedBar(): BarKey? = focus?.takeIf { it.first == BAR }?.let { barKeys().getOrNull(it.second) }
     /** The column of the top key row Up left for the bar — Down comes back to it. */
     private var barFrom = 0
-    private fun pressBar(k: BarKey) { if (k == BarKey.BUTTONS) toggleHelp() else onBar?.invoke(k) }
+    fun pressBar(k: BarKey) { if (k == BarKey.CLIPBOARD) press(KeySpec(KeyKind.CLIPBOARD)) else onBar?.invoke(k) }
     /** Open long-press popup: the key and its options, and the highlighted option. */
     var popup by mutableStateOf<Pair<KeySpec, List<String>>?>(null)
         private set
@@ -154,7 +186,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     /** The controller is being used → keys show their button badges. */
     var padActive by mutableStateOf(false)
         private set
-    /** The controls legend is open (the Buttons key, or L3). */
+    /** The controls legend is open (L3). */
     var helpOpen by mutableStateOf(false)
         private set
 
@@ -435,43 +467,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     }
 
     /** The key grid of the current page. */
-    fun rows(): List<List<KeySpec>> {
-        val l = layout
-        fun chars(r: List<String>) = r.map { KeySpec(KeyKind.CHAR, it.replace("\$CUR", l.currency)) }
-        val bottom = listOf(
-            KeySpec(if (page == Page.LETTERS) KeyKind.TO_SYMBOLS else KeyKind.TO_LETTERS, weight = 1.5f),
-            KeySpec(KeyKind.GLOBE),
-            KeySpec(KeyKind.CLIPBOARD),      // 1.3.2 (GitHub #45)
-            KeySpec(KeyKind.TO_EMOJI),       // 1.3.2 (GitHub #48)
-            KeySpec(KeyKind.CHAR, l.comma),                                 // step K: the layout's (Arabic ،, Japanese 、)
-            KeySpec(KeyKind.SPACE, weight = 5f),
-            KeySpec(KeyKind.CHAR, l.fullStop),
-            KeySpec(KeyKind.ENTER, weight = 1.5f),
-        )
-        return when (page) {
-            Page.LETTERS -> {
-                val r = l.rows
-                // Q7: the number row (the symbols page's digits) above the letters while Keyboard's switch is on
-                (if (numberRowShown()) listOf(chars(SYMBOLS_1[0])) else emptyList()) +
-                listOf(chars(r[0]), chars(r[1])) +
-                    listOf(
-                        (if (l.hasShift) listOf(KeySpec(KeyKind.SHIFT, weight = 1.5f)) else emptyList()) +
-                            chars(r[2]) + KeySpec(KeyKind.BACKSPACE, weight = 1.5f)
-                    ) + listOf(bottom)
-            }
-            Page.SYMBOLS -> listOf(chars(SYMBOLS_1[0]), chars(SYMBOLS_1[1]),
-                listOf(KeySpec(KeyKind.TO_SYMBOLS_2, weight = 1.5f)) + chars(SYMBOLS_1[2]) + KeySpec(KeyKind.BACKSPACE, weight = 1.5f), bottom)
-            Page.SYMBOLS_2 -> listOf(chars(SYMBOLS_2[0]), chars(SYMBOLS_2[1]),
-                listOf(KeySpec(KeyKind.TO_SYMBOLS, weight = 1.5f)) + chars(SYMBOLS_2[2]) + KeySpec(KeyKind.BACKSPACE, weight = 1.5f), bottom)
-            // 1.3.2 (GitHub #48): three rows of emoji, then ABC · the next group · space · delete
-            Page.EMOJI -> {
-                val g = EMOJI_GROUPS[emojiGroup.coerceIn(0, EMOJI_GROUPS.lastIndex)].second
-                g.map { r -> r.map { KeySpec(KeyKind.CHAR, it) } } + listOf(listOf(
-                    KeySpec(KeyKind.TO_LETTERS, weight = 1.5f), KeySpec(KeyKind.EMOJI_NEXT, weight = 1.5f),
-                    KeySpec(KeyKind.SPACE, weight = 5f), KeySpec(KeyKind.BACKSPACE, weight = 1.5f), KeySpec(KeyKind.ENTER, weight = 1.5f)))
-            }
-        }
-    }
+    fun rows(): List<List<KeySpec>> = boardRows(page, layout, emojiGroup, numberRowOn())
 
     /** What a CHAR key types right now (shift + the layout's casing rules, e.g. Turkish i → İ). */
     fun display(key: KeySpec): String =
@@ -532,6 +528,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
             // 1.3.2 (GitHub #45): the last copied texts in the strip above — pick one to paste it
             KeyKind.TO_EMOJI -> toPage(Page.EMOJI)
             KeyKind.EMOJI_NEXT -> { emojiGroup = (emojiGroup + 1) % EMOJI_GROUPS.size; clampFocus() }
+            KeyKind.EMOJI_TAB -> emojiGroup = EMOJI_GROUPS.indexOfFirst { it.first == key.text }.coerceAtLeast(0)
             KeyKind.CLIPBOARD -> {
                 ClipHistory.read()
                 if (ClipHistory.items.isNotEmpty()) { popup = key to ClipHistory.items.toList(); popupIndex = 0 }
@@ -615,12 +612,14 @@ class KeyboardController(private val sink: () -> KeySink?) {
     fun alternates(key: KeySpec, row: Int = -1, col: Int = -1): List<String> {
         if (key.kind != KeyKind.CHAR) return emptyList()
         val letters = page == Page.LETTERS
-        val alts = layout.alternatesFor(key.text, if (letters) digitRow(row) else -1, col)
+        val alts = digitHold(row, col)?.let { listOf(it) } ?: layout.alternatesFor(key.text, if (letters) digitRow(row) else -1, col)
         return if (letters && shiftOn()) alts.map { upper(it) } else alts
     }
 
     /** Q7: [row] for the top row's digit ([topRowDigit]) — none (-1) while the number row shows: the digits are on it. */
     private fun digitRow(row: Int): Int = if (numberRowShown()) -1 else row
+    /** What a hold on the number row's key types ([KbLayout.digits]); null: not that row. */
+    private fun digitHold(row: Int, col: Int): String? = if (row == 0 && numberRowShown()) layout.digits.getOrNull(col)?.toString() else null
 
     /** Upper case for this layout — but ß stays ß (no capital in normal use; "SS" is two letters). 1.5-beta4 (Korean): the
      *  layout's own Shift map first ([KbLayout.shiftKeys]: ㄱ gives ㄲ). */
@@ -629,7 +628,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     /** The small hint on [key] at ([row], [col]) of the letters page (KB4: the top row reads 1…0 by position). */
     fun hint(key: KeySpec, row: Int, col: Int): String? {
         if (key.kind != KeyKind.CHAR || page != Page.LETTERS) return null
-        val h = layout.hintFor(key.text, digitRow(row), col) ?: return null
+        val h = digitHold(row, col) ?: layout.hintFor(key.text, digitRow(row), col) ?: return null
         return if (shiftOn()) upper(h) else h
     }
 
@@ -681,7 +680,8 @@ class KeyboardController(private val sink: () -> KeySink?) {
             else if (dx != 0) moveCand(dx)
         } else if (dy < 0 && r0 == 0) {
             // b18n (N3-ui 1): Up from the top key row: the bar; step K: the candidates row first while composing
-            barFrom = c0; focus = if (candsInUse()) CANDS to 0 else BAR to 0
+            barFrom = c0
+            focus = if (candsInUse()) CANDS to 0 else BAR to if (c0 * 2 >= grid[0].size) barKeys().lastIndex else 0
         } else if (dy != 0) {
             val r1 = (r0 + dy).coerceIn(0, grid.lastIndex)
             if (r1 != r0) focus = r1 to nearestColumn(grid[r0], c0, grid[r1])
@@ -1028,6 +1028,13 @@ internal object KeyboardRules {
     fun typesText(inputType: Int?): Boolean =
         inputType != null && (inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_NULL
 
+    /** iiSU fork: DroidDeck's KDE desktop on the second screen loses the text a keyboard commits (its text helper only runs
+     *  for the session itself), but takes keys. shortcut: DroidDeck's screens swapped (KDE on the main one) still loses the
+     *  text, until DroidDeck runs its helper there. */
+    fun typesAsKeys(pkg: String?, display: () -> Int): Boolean =
+        pkg == DROIDDECK && display() != android.view.Display.DEFAULT_DISPLAY
+    const val DROIDDECK = "com.droiddeck.launcher"
+
     /** 1.5-beta2 (big test t8): the app's box went while the keys stay up: the input starts again on nothing to type
      *  into ([nowText] false) on the same view of the same app ([sameView]; review: another view that takes typing itself,
      *  a terminal's or a remote desktop's, is not a box that went) right after a box ([wasText]), and the keys are on the other
@@ -1058,8 +1065,9 @@ internal object KeyboardWords {
     const val MOVE_DOWN = "Move down"
     fun move(toTop: Boolean): String = if (toTop) MOVE_UP else MOVE_DOWN
 
-    /** KB2: the key that opens the controls legend (was "?"), and the empty preview's placeholder. */
-    const val BUTTONS = "Buttons"
+    /** iiSU fork: why Keyboard & mouse's Text is greyed: no box has the focus, or the keyboard in use is another one ([ours]). */
+    fun cantType(ours: Boolean): String = if (ours) "Select a text box first" else "Text needs Wayfinder Keyboard as your keyboard"
+    /** KB2: the empty preview's placeholder. */
     const val TYPE_HERE = "Type here"
 
     /** 1.5-beta4 (T4, H2 a): keys a TV refused, shown on the device's own screen instead (once per field), or closed
@@ -1083,8 +1091,8 @@ internal object KeyboardWords {
     /**
      * KB1 + KB3: the line on the field's screen while the keys are on the other one ("strip" mode) — where the keys are,
      * what picks them, then Start and the Back job as button tokens (A7: drawn as the hand's badges; GlyphText), each
-     * with what it does. No "↵": the Enter key isn't on this screen. B "close", as the first-time tip and the Buttons
-     * legend say it.
+     * with what it does. No "↵": the Enter key isn't on this screen. B "close", as the first-time tip and the
+     * controls legend say it.
      */
     fun strip(screen: String, dpadKeys: Boolean, enter: EnterAction, look: app.wayfinder.PadLook): String =
         "Typing on the $screen · ${pickWith(dpadKeys)}: pick a key · " +                // b3zb: no emoji tag (rule 16)

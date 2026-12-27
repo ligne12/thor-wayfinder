@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
  * Plain by default for everyone: the Plain tile is picked before anyone chooses, and keys nobody chose turn flat on the
  * update. Glass and Black keys stay one tap away. Glass keys in Wayfinder blue on a Glass app in Wayfinder blue give back
  * the app's own colours untouched (the same object).
+ * iiSU fork: Plain keys in Wayfinder's colours, the default, are iiSU's ([iisuKeys]), as the app is.
  */
 
 /**
@@ -79,6 +80,9 @@ data class KeyLook(val style: Int = DEFAULT_STYLE, val colours: String = APP, va
 fun keyboardColoursFor(app: Look, appColours: GlassColors, k: KeyLook): GlassColors {
     val clear = k.clear.coerceIn(0, TokenArgb.CLEAR_MAX)
     if (k.style == KeyLook.GLASS && k.colours == KeyLook.APP && clear == 0 && appIsWayfinderBlue(app)) return appColours
+    if (k.style == KeyLook.PLAIN && k.colours == KeyLook.APP) return iisuKeys(appColours).let { g ->
+        if (clear == 0) g else seeThrough(g, clear / 100.0, translucent = false, faces = if (g.dark) 0xFF333538 to 0xFF2A2B2D else 0xFFF2F6F8 to 0xFFE4E7EB)
+    }
     val black = k.style == KeyLook.BLACK
     val plain = k.style != KeyLook.GLASS
     val own = k.colours == KeyLook.OWN
@@ -117,6 +121,21 @@ private fun appIsWayfinderBlue(app: Look): Boolean =
 
 private fun opaque(c: Color): Long = TokenArgb.of(c.toArgb()) or 0xFF000000
 private fun solid(c: Long) = Brush.verticalGradient(listOf(Color(c), Color(c)))
+
+/** iiSU fork: iiSU's surfaces as keys (DESIGN.md, Keyboard): its page is the board, flat and opaque. The page's tint and the
+ *  colours of what is on follow iiSU's settings, as in the app ([appColours]). */
+private fun iisuKeys(g: GlassColors): GlassColors {
+    fun c(dark: Long, light: Long) = Color(if (g.dark) dark else light)
+    val board = Color(opaque(g.base))
+    return g.copy(surfaces = g.surfaces.copy(
+        surfaceOverlay = board, surfaceSolid = board,
+        fillSubtle = c(0xFF2A2B2D, 0xFFE4E7EB), fillWell = c(0xFF1C1D1E, 0xFFEBEDF0), fillChip = c(0xFF3D3F42, 0xFFFFFFFF),
+        keyFill = Brush.verticalGradient(listOf(c(0xFF36383B, 0xFFF6F7F8), c(0xFF303235, 0xFFEDF5F8))),
+        keyFillFunctional = solid(if (g.dark) 0xFF2A2B2D else 0xFFE4E7EB), keyPressed = solid(if (g.dark) 0xFF4C4E52 else 0xFFD0D7DE),
+        pressVeil = c(0x24FFFFFF, 0x1A000000),
+        keyLine = if (g.dark) g.textPrimary.copy(alpha = 0.11f) else Color.White, enter = g.pill,
+    ))
+}
 
 /** Black keys: pure black board and keys (OLED), the edge of a key the faint text line ([keyEdge]), a press one grey step. */
 private fun blackKeys(g: GlassColors): GlassColors = g.copy(
@@ -271,7 +290,7 @@ fun AppLook(content: @Composable () -> Unit) {
  *  colours; when they are the app's (the default) nothing is drawn, as before. */
 fun Modifier.appBoard(keys: GlassColors): Modifier = composed {
     val app = LocalAppGlass.current ?: LocalGlass.current
-    if (app === keys) Modifier
+    if (app === keys || keys.iisuKeys) Modifier
     else Modifier.background(app.surfaceSolid.copy(alpha = 1f), RoundedCornerShape(Radii.Control)).clip(RoundedCornerShape(Radii.Control))
 }
 
@@ -373,7 +392,7 @@ fun keyColours(k: KeyLook): GlassColors {
 
 /**
  * A strip of real keys as the keyboards draw them with [g] ([KeyLook]'s picture): q and w on their faces, Enter in the accent —
- * the same fills, bevel and edge as Wayfinder Keyboard's keys (keyFill, glassBevel, keyRing, accentFill), on the board.
+ * the same fills, bevel and edge as Wayfinder Keyboard's keys (keyFill, glassBevel, keyRing, enterFill), on the board.
  */
 @Composable
 fun KeyStrip(g: GlassColors, modifier: Modifier = Modifier) {
@@ -384,9 +403,9 @@ fun KeyStrip(g: GlassColors, modifier: Modifier = Modifier) {
             .glassBevel(g, shape).keyRing(g, shape, lit = false), contentAlignment = Alignment.Center) {
             Text(label, color = g.textPrimary, fontSize = 16.sp)
         }
-        Box(Modifier.weight(1.7f).height(34.dp).clip(shape).background(g.accentFill(vertical = true), shape).glassBevel(g, shape),
+        Box(Modifier.weight(1.7f).height(34.dp).clip(shape).background(g.enterFill, shape).glassBevel(g, shape),
             contentAlignment = Alignment.Center) {
-            Text("Enter", color = g.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("Enter", color = g.onEnter, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

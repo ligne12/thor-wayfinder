@@ -41,6 +41,8 @@ data class KbLayout(
     /** 1.5-beta4 (K4): the release the layout came in, for the defaults ([defaultLayoutIds]): 0 = before step K, 1 = 1.5-beta3
      *  (ja, zh), 2 = 1.5-beta4 (ko). An install gets it by default only when it is at least that new ([installSinceOf]). */
     val since: Int = 0,
+    /** What a hold on the number row's keys types, 1 to 0: the marks printed with those digits on this language's keyboard. */
+    val digits: String = "!@#\$%^&*()",
 ) {
     /** 1.5-beta4: the Shift key is on this layout (capitals, or a [shiftKeys] map). */
     val hasShift: Boolean get() = cased || shiftKeys.isNotEmpty()
@@ -111,7 +113,7 @@ val ALL_LAYOUTS: List<KbLayout> = listOf(
         rows("a z e r t y u i o p", "q s d f g h j k l m", "w x c v b n '"),
         alternates = mapOf("e" to "é è ê ë €", "a" to "à â æ", "c" to "ç", "u" to "ù û ü", "i" to "î ï", "o" to "ô œ",
             "y" to "ÿ", "'" to "’ « » \""),
-        currency = "€",
+        currency = "€", digits = "&é\"'(-è_çà",
     ),
     KbLayout(
         "es", "Español", "ES", listOf("es"), rows(QWERTY_1, "a s d f g h j k l ñ", QWERTY_3),
@@ -255,11 +257,17 @@ fun defaultLayoutIds(locales: List<Locale>, installSince: Int = NEWEST_SINCE): L
     return out.toList()
 }
 
+/** The layout the keyboard opens with: the one last picked ([picked]), as long as the device's own layout is still the one it was
+ *  picked over ([over]); else the device's own. A "English (US)" kept from before the device spoke French opened first for good. */
+fun openingLayout(picked: String?, over: String?, device: String): String = picked?.takeIf { over == device } ?: device
+
 /** Symbols pages (shared). "\$CUR" = the layout's currency. */
 val SYMBOLS_1 = rows("1 2 3 4 5 6 7 8 9 0", "@ # \$CUR _ & - + ( ) /", "* \" ' : ; ! ?")
+/** The symbols' first page has this row too while the number row is on: it is then as high as the letters. */
+val SYMBOLS_MORE = rows("% = < > [ ] { } \\ |")[0]
 val SYMBOLS_2 = rows("~ ` | < > • √ π ÷ ×", "€ £ ¥ ¢ ^ ° = { } \\", "% © ® ™ ✓ [ ]")
 
-/** 1.3.2 (GitHub #48): emoji groups — each 3 rows of 10 (name, rows). */
+/** 1.3.2 (GitHub #48): emoji groups — each 3 rows of 10 (its picture, rows). */
 val EMOJI_GROUPS: List<Pair<String, List<List<String>>>> = listOf(
     "😀" to rows("😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇", "🙂 😉 😍 🥰 😘 😋 😜 🤔 😎 🥳", "😐 🙄 😏 😢 😭 😤 😡 😱 😴 🤯"),
     "👍" to rows("👍 👎 👌 ✌️ 🤞 🤘 👏 🙌 🙏 💪", "👋 🤝 👀 🫶 🙈 🤷 🤦 🙋 🎉 🔥", "💯 ✨ ⭐ 💥 💤 💬 ✅ ❌ ❗ ❓"),

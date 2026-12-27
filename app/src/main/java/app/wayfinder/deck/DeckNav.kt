@@ -4,9 +4,10 @@ import app.wayfinder.keyboard.WeightedRows
 
 /**
  * b19 (H1a): Keyboard & mouse driven by the controller — the cells it draws, as rows, and the lit cell's moves (pure:
- * DeckNavTest). The rows are what [DeckPanel] draws, top to bottom: the header (the pads' tabs, the Guide, the gyro, close),
- * the pad's keys (blank cells left out: My pad's), the trackpad's row, My pad's "Make them" button when it has none, the
- * clipboard row while it is open, the footer (b2: Simpler keys, the clipboard, the switch). Left / Right move along a row
+ * DeckNavTest). The rows are what [DeckPanel] draws, top to bottom: the header (iiSU fork: the keyboard's bar, or the copied
+ * texts in its place while they are open; on Pads the pads' tabs and the Guide under it), on the PC keys the two mouse
+ * buttons, the pad's keys (blank cells left out: My pad's), the trackpad's row, My pad's "Make them" button when it has none,
+ * on Pads the footer's switch. Left / Right move along a row
  * and round it; Up / Down go to the cell nearest by position (the rows' weights: [WeightedRows], as on Wayfinder Keyboard)
  * and stop at the top and the bottom row.
  */
@@ -20,7 +21,10 @@ internal object DeckNav {
     const val CLOSE = "close"
     const val GYRO = "gyro"
     const val MAKE = "make"
-    const val SIMPLE = "simple"
+    /** iiSU fork: the bar's modes ([app.wayfinder.keyboard.ModeCapsule]). */
+    const val TEXT = "mode:text"
+    const val PC = "mode:pc"
+    const val PADS = "mode:pads"
     const val CLIPBOARD = "clipboard"
     /** b2 (switch): the footer's "Use the controller here" switch (it replaced "Give the controller to the game": the deck
      *  opens on the screen the controller isn't on, so the game has it already; A on it gives it back, as B does). */
@@ -55,8 +59,8 @@ internal object DeckNav {
     /**
      * What the deck draws now — the inputs [DeckPanel] reads. [pads]: the pads' tabs in order (none for the guide alone);
      * [gyro]: the gyro's tab shows; one body: [keys] (the pad's rows) or [trackpad] or [makeOwn] (My pad with no buttons), none
-     * for the Guide; [clips]: the clipboard row's texts while it is open (0: closed, or nothing to pick); [pcKeys]: the PC keys
-     * (the footer's Simpler keys / All keys); [footer]: not the guide alone.
+     * for the Guide; [clips]: the copied texts in the bar's place (null: closed); [pcKeys]: the PC keys (no tabs, no footer);
+     * [guideOnly]: the guide alone.
      */
     data class Shown(
         val pads: List<String>,
@@ -64,9 +68,9 @@ internal object DeckNav {
         val keys: List<List<DeckKey>>? = null,
         val trackpad: Trackpad? = null,
         val makeOwn: Boolean = false,
-        val clips: Int = 0,
+        val clips: Int? = null,
         val pcKeys: Boolean = false,
-        val footer: Boolean = true,
+        val guideOnly: Boolean = false,
         /** b3za (Z5-S3): the Guide's page could not load: its Retry is the body. */
         val retry: Boolean = false,
     )
@@ -74,7 +78,13 @@ internal object DeckNav {
     /** The rows the controller walks, top to bottom ([Shown]); a row with no cell is left out. */
     fun rows(s: Shown): List<List<Cell>> {
         val out = ArrayList<List<Cell>>()
-        out += s.pads.map { Cell(tab(it)) } + Cell(tab(PAD_GUIDE)) + listOfNotNull(Cell(GYRO).takeIf { s.gyro }) + Cell(CLOSE)
+        out += when {
+            s.guideOnly -> listOf(Cell(CLOSE))
+            s.clips != null -> (0 until s.clips).map { Cell(clip(it)) } + Cell(CLIPBOARD)
+            else -> listOfNotNull(Cell(TEXT), Cell(PC), Cell(PADS), Cell(GYRO).takeIf { s.gyro }, Cell(CLIPBOARD), Cell(CLOSE))
+        }
+        if (s.pcKeys) { out += listOf(Cell(TP_LEFT)); out += listOf(Cell(TP_RIGHT)) }
+        else if (!s.guideOnly) out += s.pads.map { Cell(tab(it)) } + Cell(tab(PAD_GUIDE))
         s.keys?.forEachIndexed { r, row ->
             val cells = row.withIndex().filter { it.value.label.isNotEmpty() }.map { (c, k) -> Cell(key(r, c), k.weight, k.careful) }
             if (cells.isNotEmpty()) out += cells
@@ -90,8 +100,7 @@ internal object DeckNav {
         }
         if (s.makeOwn) out += listOf(Cell(MAKE))
         if (s.retry) out += listOf(Cell(RETRY))
-        if (s.clips > 0) out += (0 until s.clips).map { Cell(clip(it)) }
-        if (s.footer) out += listOfNotNull(Cell(SIMPLE).takeIf { s.pcKeys }, Cell(CLIPBOARD), Cell(USE))
+        if (!s.pcKeys && !s.guideOnly) out += listOf(Cell(USE))
         return out
     }
 
@@ -103,7 +112,7 @@ internal object DeckNav {
     }
 
     private fun weights(row: List<Cell>) = row.map { it.weight }
-    private fun header(row: List<Cell>) = row.any { it.id == CLOSE }
+    private fun header(row: List<Cell>) = row.any { it.id == CLOSE || it.id == CLIPBOARD || tabOf(it.id) != null }
     private fun footer(row: List<Cell>) = row.any { it.id == USE }
     private fun body(rows: List<List<Cell>>) = rows.indices.filter { !header(rows[it]) && !footer(rows[it]) }
 
@@ -115,7 +124,7 @@ internal object DeckNav {
         return find(rows, prefer) ?: Lit(0, 0)
     }
 
-    /** Row [r] of [rows] is the pad's (or the clipboard row): not the header, not the footer. */
+    /** Row [r] of [rows] is the pad's: not the header, not the footer. */
     fun inPad(rows: List<List<Cell>>, r: Int): Boolean = rows.getOrNull(r)?.let { !header(it) && !footer(it) } == true
 
     /** One step from [from]: [dx] along the row and round it, or [dy] to the nearest cell of the row above / below (none past
@@ -167,26 +176,4 @@ internal object DeckNav {
         }.takeIf { it >= 0 } ?: return first(new)
         return Lit(r, WeightedRows.nearest(weights(was), col, weights(new[r])))
     }
-
-    /** b19 fix (H1a, F1 review): where the header's tab strip scrolls to when the open pad or the strip's width changes. From
-     *  [now] (its scroll), showing [width] pixels, it shows [open] (the open pad's tab: its pixels along the strip) and then
-     *  [lit] (the tab the light is on, if it is on one), each by the least move from where the one before left the strip:
-     *  both show when they fit, and the light's when they don't. A tab wider than the strip shows from its start. Null = not
-     *  drawn (nothing to show for it). Within 0..[max] (the strip's last scroll). */
-    fun stripScroll(now: Int, width: Int, max: Int, open: IntRange?, lit: IntRange?): Int {
-        if (width <= 0) return now
-        var s = now
-        for (t in listOfNotNull(open, lit)) s = when {
-            t.first < s || t.last + 1 - t.first > width -> t.first
-            t.last + 1 > s + width -> t.last + 1 - width
-            else -> s
-        }
-        return s.coerceIn(0, max.coerceAtLeast(0))
-    }
-
-    /** b2 (O1, review): whether the header strip's scroll ([stripScroll]) runs now, [why] the pad and the strip's width it is
-     *  for and [last] the ones it last ran for. It runs each time, except when the light just came onto the strip
-     *  ([onStrip]) with the same pad and width: the lit tab's own bring shows it (two scrolls at once cancel each other).
-     *  So the light leaving the strip runs it again, and the open tab R1 left off the strip comes back. */
-    fun stripRuns(onStrip: Boolean, why: String, last: String): Boolean = !(onStrip && why == last)
 }

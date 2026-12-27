@@ -57,7 +57,7 @@ object ClipHistory {
             val clip = m.primaryClip ?: run { clear(); return }
             if (clip.itemCount == 0) { clear(); return }
             val sensitive = clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
-            if (sensitive) return
+            if (sensitive || clip.description?.label?.toString() == app.wayfinder.deck.VirtualInput.CLIP) return
             // text only, never a file / URI (reading one could block), and capped
             val item = clip.getItemAt(0)
             val text = (item.text ?: item.htmlText?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_COMPACT) })

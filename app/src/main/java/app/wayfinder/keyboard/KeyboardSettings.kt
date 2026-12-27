@@ -16,6 +16,8 @@ enum class KeyboardPlacement(val label: String) { OTHER_SCREEN("Bottom screen"),
  */
 object KeyboardSettings {
     private lateinit var prefs: SharedPreferences
+    /** The layout of the device's first language. */
+    private var deviceLayout = "en_US"
 
     var layoutIds by mutableStateOf(listOf("en_US"))
         private set
@@ -31,9 +33,9 @@ object KeyboardSettings {
      *  visible. Off = 1.3's: no window there, so no AYN black keyboard bar either, but those games submit at once. */
     var thinBar by mutableStateOf(true)
         private set
-    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters (off by default; the top row's digit hints
-     *  go while it shows). */
-    var numberRow by mutableStateOf(false)
+    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters (iiSU fork: on by default; the top row's digit
+     *  hints go while it shows). */
+    var numberRow by mutableStateOf(true)
         private set
     /** 1.5-beta3 (step L; keystyle2 = pictures, kbscope = both, seeth = 60any): how the keys of
      *  Wayfinder Keyboard and Keyboard & mouse look — [keyStyle] Glass / Plain (the default, the owner D-27: kb_style absent =
@@ -62,13 +64,15 @@ object KeyboardSettings {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("thor_keyboard", Context.MODE_PRIVATE)
         val saved = prefs.getString("layouts", null)?.split(',')?.filter { layoutById(it) != null }
-        layoutIds = saved?.ifEmpty { null } ?: defaultLayoutIds(deviceLocales(ctx), installSince = installSince(ctx))
-        currentId = prefs.getString("current", null)
+        val own = defaultLayoutIds(deviceLocales(ctx), installSince = installSince(ctx))
+        layoutIds = saved?.ifEmpty { null } ?: own
+        deviceLayout = own.first()
+        currentId = openingLayout(prefs.getString("current", null), prefs.getString("current_over", null), deviceLayout)
         placement = runCatching { KeyboardPlacement.valueOf(prefs.getString("placement", null) ?: "") }
             .getOrDefault(KeyboardPlacement.OTHER_SCREEN)
         dpadKeys = prefs.getBoolean("dpad_keys", false)
         thinBar = prefs.getBoolean("thin_bar", true)            // b18i (D3): a new key, absent = on (today's)
-        numberRow = prefs.getBoolean("number_row", false)       // 1.5-beta2 (Q7): a new key, absent = off
+        numberRow = prefs.getBoolean("number_row", true)
         // 1.5-beta3 (step L): new keys; absent = Plain (D-27), Wayfinder's colours, 0 %
         keyStyle = prefs.getInt("kb_style", app.wayfinder.ui.KeyLook.DEFAULT_STYLE).coerceIn(0, 2)
         keyColours = prefs.getString("kb_colours", null) ?: app.wayfinder.ui.KeyLook.APP
@@ -172,8 +176,12 @@ object KeyboardSettings {
 
     fun setCurrent(id: String) {
         currentId = id
-        prefs.edit().putString("current", id).apply()
+        prefs.edit().putString("current", id).putString("current_over", deviceLayout).apply()
     }
+
+    /** The layout in use, and the next one, for the keys that are not the IME's own (Keyboard & mouse's). */
+    val layout: KbLayout get() = layoutById(currentId?.takeIf { it in layoutIds } ?: layoutIds.first()) ?: ALL_LAYOUTS.first()
+    fun nextLayout() = setCurrent(layoutIds[(layoutIds.indexOf(layout.id) + 1) % layoutIds.size])
 
     fun setPlacementMode(p: KeyboardPlacement) {
         placement = p

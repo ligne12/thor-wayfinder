@@ -320,6 +320,9 @@ class ForegroundAppService : AccessibilityService() {
         fun controllerToHub(displayId: Int) { instance?.let { s -> s.handler.post { s.giveHubTheController(displayId) } } }
         /** Keyboard & mouse (the deck) is on screen — it uses the virtual mouse too. */
         fun keyboardDeckShowing(): Boolean? = instance?.inputDeck?.isShowing
+        /** iiSU fork: Wayfinder Keyboard's PC or Pads pressed ([mode]), its text box on screen [field]: Keyboard & mouse takes
+         *  its place. */
+        fun keyboardMode(mode: app.wayfinder.keyboard.BarKey, field: Int) { instance?.let { s -> s.handler.post { s.openInputDeck(field, mode) } } }
         /** Performance / fan / refresh rate changed: apply them — and ONLY them (re-running the
          *  bottom-screen policy blanked the screen the quick panel was open on — review 2026-09-25). */
         fun reapplyPerf() { instance?.let { s -> s.handler.post { s.applyPerf() } } }
@@ -669,11 +672,16 @@ class ForegroundAppService : AccessibilityService() {
      */
     fun toggleInputDeck() {
         val deck = inputDeck ?: return
-        if (deck.isShowing) { deck.hide(); return }
+        if (deck.isShowing && !deck.steppedAside) { deck.hide(); return }   // iiSU fork: under the Text keys, it opens in their place
         // The game is where the CONTROLLER is: the lock target when locked (a touch on the
         // other screen doesn't move a locked controller, so it mustn't move the deck either).
         // 1.5-beta2 (GitHub #142): unless a launcher is there and an app on the other screen ([deckGameDisplay])
-        val game = deckGameDisplay()
+        openInputDeck(deckGameDisplay())
+    }
+
+    /** The deck for the app on [game], in [mode] (null: the pad that app opens on). One keyboard: Wayfinder Keyboard closes. */
+    private fun openInputDeck(game: Int, mode: app.wayfinder.keyboard.BarKey? = null) {
+        val deck = inputDeck ?: return
         val deckDisplay = (if (game == PRIMARY_DISPLAY) secondDisplayId() else PRIMARY_DISPLAY) ?: run {
             Overlays.pill("Keyboard & mouse needs the second screen", CueOrigin.Screen(game)); return
         }
@@ -690,7 +698,9 @@ class ForegroundAppService : AccessibilityService() {
                 startActivity(hub, MainActivity.placed(this, hub))
             },
             padKey = padKey, ownFront = ownFront,   // b2 (review F3, F1)
+            mode = mode,
         )
+        if (ThorKeyboardService.isOpen()) ThorKeyboardService.instance?.close()
     }
 
     /** 1.3 (GitHub #12): the game's Guide & notes — on the other screen (over a dual-screen game's second
@@ -2046,7 +2056,7 @@ class ForegroundAppService : AccessibilityService() {
      *  the controller back first (false: the send goes on as before). Only here, before [deckInTheWay]: the combos sheet's B
      *  ([giveHubTheController]) keeps the touch-only refusal (the Hub was wanted there, not the keys). */
     private fun deckTakes(target: Int?, src: Int): Boolean {
-        val d = inputDeck?.takeIf { it.isShowing && !it.beside && !it.guideOnly && target != null && it.displayId == target }
+        val d = inputDeck?.takeIf { it.isShowing && !it.steppedAside && !it.beside && !it.guideOnly && target != null && it.displayId == target }
         if (d == null) { app.wayfinder.deck.DeckHold.end(app.wayfinder.deck.DeckHoldRules.End.SENT); return false }
         val name = if (src > 0) ExtPadsCtl.pads["hidraw${src - 1}"]?.let { ExtPadsCtl.shownName(it) } else null
         app.wayfinder.deck.DeckHold.start(d, src, name)

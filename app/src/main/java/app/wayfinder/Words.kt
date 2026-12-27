@@ -679,9 +679,8 @@ internal object EqImportWords {
 internal object DeckWords {
     /** The footer's chip that gives it the controller. */
     const val USE = "Use the controller here"
-    /** The header while it holds the controller: "B back to the game · Home + Y closes" ([back]: the button doing Back's job,
-     *  [combo]: Keyboard & mouse's combo, null = none). */
-    fun heldHeader(back: String, combo: String?): String = "$back back to the game" + (combo?.let { " · $it closes" } ?: "")
+    /** While it holds the controller: "B back to the game" ([back]: the button doing Back's job). */
+    fun heldHeader(back: String): String = "$back back to the game"
     /** The pill as it takes the controller ([back] as in [heldHeader]). */
     fun took(back: String): String = "Keyboard & mouse has the controller. $back gives it back"
     /** The pill when the controller went back by itself (Game controls stopped or started again). */

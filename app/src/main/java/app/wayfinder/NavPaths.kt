@@ -164,7 +164,7 @@ object NavCards {
     val KB_SHOWN = NavCard("keyboard:pads_shown", HubPage.KEYBOARD, "Visible pads", inMore = true, fold = KB_DECK.title)
     /** b18i (D3, GitHub #99): the thin keyboard window on the typing screen (some games need it) — under Where it opens. */
     val KB_BAR = NavCard("keyboard:thin_bar", HubPage.KEYBOARD, Say.THIN_BAR)
-    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters, off by default (KeyboardPage.kt). */
+    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters, on by default (KeyboardPage.kt). */
     val KB_NUMBERS = NavCard("keyboard:number_row", HubPage.KEYBOARD, "Number row")
     /** 1.5-beta4 (batch 7, swipe typing, GitHub D#123; H14 i): slide across the letters to type a word, on by default. */
     val KB_SWIPE = NavCard("keyboard:swipe", HubPage.KEYBOARD, "Swipe to type")
