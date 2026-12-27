@@ -5,10 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * iiSU fork (Performance sheet, 2026-12-20): one manager at a time among the tuners installed (Pulse, ClusterTune) and
+ * iiSU fork (Performance sheet, 2026-12-20): who manages among the tuners installed (Pulse, ClusterTune, or both) and
  * Wayfinder (AYN's modes). The pure rules; the switch itself is [TunerSwitch]. Pausing a tuner = its app stopped (Android keeps
  * it stopped, through a reboot too, until it is started again); Wayfinder never writes clocks itself (see [Tuners]).
  */
@@ -36,8 +37,6 @@ object ManagerRules {
         active.isEmpty() -> WAYFINDER
         else -> TunerRules.label(active)
     }
-
-    fun mixed(current: String?) = current != null && " + " in current
 
     /** The managers to choose from, in [ORDER]: the tuners installed, and Wayfinder (the sheet's tiles). */
     fun choices(present: List<String>) = ORDER.filter { it == WAYFINDER || it in present }
@@ -87,11 +86,20 @@ object ManagerRules {
         else -> listOfNotNull("Active", detail).joinToString(" · ")
     }
 
+    /** A tile's line while a switch to [going] runs; null for one that stays as it is. */
+    fun goingLine(active: List<String>, going: String?, name: String): String? {
+        val next = members(going ?: return null)
+        val now = if (name == WAYFINDER) active.isEmpty() else name in active
+        val then = if (name == WAYFINDER) next.isEmpty() else name in next
+        return if (now == then) null else if (then) "Starting…" else "Pausing…"
+    }
+
     /** A top speed in force below the hardware's: a paused tuner left a limit. Unreadable: nothing said. */
     fun capLeft(now: List<Int>?, hw: List<Int>?): Boolean = now != null && hw != null && now.zip(hw).any { (a, b) -> a < b }
     fun capWords(name: String) = "$name left a CPU limit: open $name to clear it"
     fun openedWords(name: String) = "$name opened: it needed its app to start again"
     fun notPausedWords(names: List<String>) = "Couldn't pause ${names.joinToString(" and ")}: Wayfinder's system service didn't answer"
+    const val NO_SERVICE = "Couldn't switch: Wayfinder's system service didn't answer"
     /** The new manager applies its own limits (a ClusterTune profile, Pulse's): a limit is a paused tuner's only when
      *  Wayfinder takes over. */
     fun checkLimitsAfter(target: String) = target == WAYFINDER
@@ -112,6 +120,9 @@ object TunerSwitch {
     private val main = Handler(Looper.getMainLooper())
     @Volatile var busy = false
         private set
+    /** The state a running switch goes to (3 to 6 s), said by the row and the sheet; null at rest. */
+    var going by mutableStateOf<String?>(null)
+        private set
     /** Bumped (main thread) when a switch ends: the row and the sheet read who manages again, whichever started it. */
     var version by mutableIntStateOf(0)
         private set
@@ -123,8 +134,9 @@ object TunerSwitch {
     fun switchTo(ctx: Context, target: String, screen: Int) {
         if (busy) return
         val app = ctx.applicationContext
-        if (!PServiceBridge.isAvailable()) { pill(ManagerRules.notPausedWords(Tuners.all(app).filter { it != target }.ifEmpty { listOf(target) })); return }
+        if (!PServiceBridge.isAvailable()) { pill(ManagerRules.NO_SERVICE); return }
         busy = true
+        going = target
         Thread {
             var words: String? = null
             try {
@@ -169,7 +181,7 @@ object TunerSwitch {
                 PerfProfiles.forget(); ForegroundAppService.reapplyPolicy()
             } finally {
                 busy = false
-                main.post { version++; words?.let(::pill) }
+                main.post { going = null; version++; words?.let(::pill) }
             }
         }.start()
     }

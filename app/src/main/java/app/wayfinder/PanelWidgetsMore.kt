@@ -386,7 +386,7 @@ private fun PerfWidget(size: CellSize, env: WidgetEnv) {
         RowsColumn {
             // iiSU fork (Performance sheet): a tap goes back to the previous state (Pulse, ClusterTune, both or Wayfinder), held = the sheet
             if (manager != null) PerfRow(Icons.Rounded.Speed, "Managed by", manager, high, opens = true,
-                line = ManagerRules.tapLine(manager, TunerSwitch.previous(ctx), present), onLongClick = { if (!arranging) sheet = true }) {
+                line = TunerSwitch.going?.let { "Switching to $it…" } ?: ManagerRules.tapLine(manager, TunerSwitch.previous(ctx), present), onLongClick = { if (!arranging) sheet = true }) {
                 if (!arranging) TunerSwitch.switchTo(ctx, ManagerRules.onTap(manager, TunerSwitch.previous(ctx), present), QuickPanelWindow.displayId ?: 0)
             }
             else PerfRow(Icons.Rounded.Speed, "Performance", levels.firstOrNull { it.value == perf }?.label ?: "…", high) {

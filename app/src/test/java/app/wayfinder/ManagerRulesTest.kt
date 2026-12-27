@@ -115,6 +115,14 @@ class ManagerRulesTest {
     @Test fun aPauseThatFailedIsSaid() =
         assertEquals("Couldn't pause ClusterTune: Wayfinder's system service didn't answer", ManagerRules.notPausedWords(listOf("ClusterTune")))
 
+    @Test fun aRunningSwitchSaysWhichTilesChange() {
+        val pulse = listOf("Pulse")
+        assertEquals(listOf(null, null, null), ManagerRules.ORDER.map { ManagerRules.goingLine(pulse, null, it) })
+        assertEquals(listOf(null, "Starting…", null), ManagerRules.ORDER.map { ManagerRules.goingLine(pulse, "Pulse + ClusterTune", it) })
+        assertEquals(listOf("Pausing…", null, "Starting…"), ManagerRules.ORDER.map { ManagerRules.goingLine(pulse, "Wayfinder", it) })
+        assertEquals(listOf("Starting…", null, "Pausing…"), ManagerRules.ORDER.map { ManagerRules.goingLine(emptyList(), "Pulse", it) })
+    }
+
     @Test fun resumeCommandsAreExplicitAndSafe() {
         for ((name, cmds) in ManagerRules.RESUME) {
             val pkg = ManagerRules.PKG.getValue(name)
