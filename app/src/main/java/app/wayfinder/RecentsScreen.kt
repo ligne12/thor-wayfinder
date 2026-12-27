@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,7 @@ import app.wayfinder.ui.Radii
 import app.wayfinder.ui.ThorGlassTheme
 import app.wayfinder.ui.focusIndicator
 import app.wayfinder.ui.glassSurface
+import kotlinx.coroutines.flow.first
 
 /**
  * iiSU fork: the multitask. Android's Recents (launcher3 Quickstep) can't be restyled, so this covers it as soon as its window
@@ -337,6 +341,7 @@ object RecentsScreen {
     private fun aspect(ctx: Context, display: Int): Float =
         ScreenSize.real(ctx, display)?.takeIf { it.y > 0 }?.let { it.x.toFloat() / it.y } ?: (16f / 9f)
 
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)   // rememberSnapFlingBehavior
     @Composable
     private fun Screen(ctx: Context, display: Int) {
         // on its way out the cards stay as they were: Clear all's list, read again meanwhile, emptied the screen before it went
@@ -361,10 +366,30 @@ object RecentsScreen {
                 // the chosen card to the centre: the row's padding is half the screen, so its start sits at the centre. A frame
                 // later than the card's focus, whose bring-into-view scroll would cancel it; at once the first time
                 val first = remember { booleanArrayOf(true) }
+                // a finger moves the row: the card it brings to the centre is the chosen one, as with the keys
+                var byFinger by remember { mutableStateOf(false) }
+                fun centred() = state.layoutInfo.run {
+                    RecentsModel.centred(visibleItemsInfo.map { Triple(it.key as Int, it.offset, it.size) }, (viewportStartOffset + viewportEndOffset) / 2)
+                }
+                LaunchedEffect(state) {
+                    state.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) byFinger = true }
+                }
+                LaunchedEffect(state) { snapshotFlow { if (byFinger) centred() else null }.collect { if (it != null) selectedId = it } }
+                // thrown to an end of the row, its fling stops against the edge, the last card beside the centre
+                LaunchedEffect(state) {
+                    snapshotFlow { state.isScrollInProgress }.collect { moving ->
+                        if (moving || !byFinger) return@collect
+                        androidx.compose.runtime.withFrameNanos { }   // let go: its fling starts a moment later
+                        val at = centred()
+                        if (!state.isScrollInProgress) state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == at }?.let { state.animateScrollToItem(it.index, it.size / 2) }
+                    }
+                }
                 LaunchedEffect(selectedId, list.size, list.getOrNull(idx)?.display) {   // its screen sets its width
                     if (idx < 0) return@LaunchedEffect
+                    // the finger (or its fling) is moving the row: scrolling here would stop it. Chosen otherwise: the finger's turn is over
+                    if (byFinger && selectedId == centred()) { if (state.isScrollInProgress) return@LaunchedEffect } else byFinger = false
                     androidx.compose.runtime.withFrameNanos { }
-                    val off = with(density) { (width(list[idx]) / 2).roundToPx() }
+                    val off = with(density) { (width(list[idx]) / 2 + RING).roundToPx() }
                     if (first[0]) { first[0] = false; state.scrollToItem(idx, off) } else state.animateScrollToItem(idx, off)
                 }
                 val chosen = list.getOrNull(idx)
@@ -374,8 +399,9 @@ object RecentsScreen {
                         Text("No recent apps", color = LocalGlass.current.textSecondary, style = MaterialTheme.typography.titleMedium)
                     } else {
                         LazyRow(Modifier.fillMaxWidth().height(tall + RING * 2), state = state, contentPadding = PaddingValues(horizontal = half),
+                            flingBehavior = rememberSnapFlingBehavior(state),   // let go, it stops with a card at the centre
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            items(list, key = { it.taskId }) { t -> Card(ctx, t, width(t), width(t) / ratio(t), t.taskId == selectedId) }
+                            items(list, key = { it.taskId }) { t -> Card(ctx, t, width(t), width(t) / ratio(t), t.taskId == selectedId, state) }
                         }
                         Spacer(Modifier.height(12.dp))
                         // always there, so the cards don't move when the chosen one goes
@@ -447,7 +473,7 @@ object RecentsScreen {
     }
 
     @Composable
-    private fun Card(ctx: Context, t: RecentTask, w: Dp, h: Dp, chosen: Boolean) {
+    private fun Card(ctx: Context, t: RecentTask, w: Dp, h: Dp, chosen: Boolean, row: LazyListState) {
         val g = LocalGlass.current
         val shape = RoundedCornerShape(Radii.Card)
         val name = remember(t.pkg) { label(ctx, t.pkg) }
@@ -457,7 +483,8 @@ object RecentsScreen {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decode(RecentsSource.shotFile(ctx, t.taskId)) }
         }
         val focus = remember { FocusRequester() }
-        LaunchedEffect(chosen) { if (chosen) runCatching { focus.requestFocus() } }
+        // once a finger's scroll is over: the focus's bring-into-view scroll would stop its fling
+        LaunchedEffect(chosen) { if (chosen) { snapshotFlow { row.isScrollInProgress }.first { !it }; runCatching { focus.requestFocus() } } }
         var lift by remember { mutableFloatStateOf(0f) }
         val hPx = with(LocalDensity.current) { h.toPx() }
         // iiSU's home: the chosen one in the selection gradient, the others a little back

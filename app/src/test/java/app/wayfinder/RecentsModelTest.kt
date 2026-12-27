@@ -43,6 +43,13 @@ class RecentsModelTest {
         assertEquals(-1, RecentsModel.initial(emptyList(), "a"))
     }
 
+    @Test fun centred_isTheCardUnderTheMiddle_whateverItsWidth() {
+        val row = listOf(Triple(7, -900, 400), Triple(8, -488, 300), Triple(9, -176, 700))   // (task, start, width)
+        assertEquals(9, RecentsModel.centred(row, 0))
+        assertEquals(8, RecentsModel.centred(row, -300)); assertEquals(7, RecentsModel.centred(row, -2000))
+        assertEquals(null, RecentsModel.centred(emptyList(), 0))
+    }
+
     // the Thor Max: what Android can take back at once is free (the panel said 3 GB where the multitask said 7.6)
     private val meminfo = "MemTotal:       15621188 kB\nMemFree:          763480 kB\nMemAvailable:   11477604 kB\nCached:          6647932 kB"
 
