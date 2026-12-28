@@ -32,6 +32,8 @@ three: Android, iiSU and Wayfinder.
 - **Volume bar** (new): one of the same gauges, standing at the screen's edge over the game instead of Android's bar, with
   held-key repeat; it says where the sound goes, a touch never jumps the level, and "…" opens the ringer and each screen's
   volume.
+- **Power menu** (new): the power button held opens Sleep, Restart and Shut down on a sheet over the game, driven with the
+  controller, instead of Android's menu. Sleep has the focus, and with a game open the other two ask for a second press.
 - **Hold a tile** (new; control center, notification center — a finger held, X, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.

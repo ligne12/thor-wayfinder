@@ -13,7 +13,7 @@ import android.util.Log
  * listener (for gestures / controller chords in the InputEngine).
  *
  * Device index order = [ThorInput.DEVICE_MATCHERS] (resolved + re-resolved by the helper):
- *   0 bottom touch · 1 top touch · 2 controller (any layout) · 3 gpio-keys (AYN, Vol+) · 4 pmic_resin (Vol−)
+ *   0 bottom touch · 1 top touch · 2 controller (any layout) · 3 gpio-keys (AYN, Vol+) · 4 pmic_resin (Vol−) · 5 hall_switch (the lid) · 6 pmic_pwrkey (power)
  */
 object InputMonitor {
 
@@ -31,6 +31,9 @@ object InputMonitor {
     @Volatile private var clientConnected = false
     /** The root helper is connected now. */
     val connected get() = clientConnected
+    /** iiSU fork: the helper keeps Android's power menu away ([AndroidPowerMenu]): Wayfinder's opens. */
+    @Volatile var powerMenuOurs = false
+        private set
     @Volatile private var lastLaunch = 0L
     private val lastEvent = LongArray(8)
 
@@ -165,6 +168,7 @@ object InputMonitor {
                     continue
                 }
                 if (p[0] == "P") { PadLayerCtl.onStatus(line.removePrefix("P ")); continue }   // input layer status
+                if (p[0] == "PM") { powerMenuOurs = p.getOrNull(1) == "1"; continue }   // iiSU fork
                 if (p[0] == "Z") { ExtPadsCtl.onLine(line); continue }                       // external controllers
                 if (p[0] == "N" && p.getOrNull(1) == "-") { softBackListener?.invoke(); continue }   // 1.5-beta4: a Back went as Android's
                 if (p[0] == "B" && p.size == 3) {   // a screen's brightness (answer to "Q")
@@ -224,7 +228,7 @@ object InputMonitor {
                 if (BuildConfig.DEBUG && (++count <= 5 || count % 100 == 0)) Log.d(TAG, "event #$count: $line")
             }
         } catch (e: Exception) { Log.w(TAG, "read: ${e.message}") }
-        finally { clientConnected = false; clientOut = null; try { client.close() } catch (_: Exception) {} }
+        finally { clientConnected = false; clientOut = null; powerMenuOurs = false; try { client.close() } catch (_: Exception) {} }
         Log.d(TAG, "client ended after $count events")
         PadLayerCtl.onStatus("stopped (helper gone)")
         ExtPadsCtl.helperLost()             // its controllers' readers went with it (the next helper tells the live ones)

@@ -20,11 +20,12 @@ object ThorInput {
     const val DEV_GPIO_KEYS = 3      // "gpio-keys"       (AYN button, Vol+)
     const val DEV_PMIC_RESIN = 4     // "pmic_resin"      (Vol−)
     const val DEV_HALL = 5           // "hall_switch"     (the lid: EV_SW SW_LID, 1 = closed)
+    const val DEV_POWER = 6          // "pmic_pwrkey"     (the power button)
     // Matchers the root helper resolves itself (and re-resolves on hot-swap). The
     // controller changes identity with AYN's layout switch — "Odin Controller" (Odin /
     // Nintendo layout, product 0x0111) vs "Xbox Wireless Controller" (0x0112) — so
     // it's matched by type, not name.
-    val DEVICE_MATCHERS = listOf("fts_ts_3", "fts_ts", "@controller", "gpio-keys", "pmic_resin", "hall_switch")
+    val DEVICE_MATCHERS = listOf("fts_ts_3", "fts_ts", "@controller", "gpio-keys", "pmic_resin", "hall_switch", "pmic_pwrkey")
 
     // ── Keys (EV_KEY codes) ────────────────────────────────────────────────
     const val BTN_A = 304            // BTN_SOUTH
@@ -47,6 +48,7 @@ object ThorInput {
     const val KEY_AYN = 194          // KEY_F24 on gpio-keys — the AYN logo button
     const val KEY_VOL_UP = 115       // gpio-keys
     const val KEY_VOL_DOWN = 114     // pmic_resin
+    const val KEY_POWER = 116        // pmic_pwrkey
 
     // ── Axes (EV_ABS codes) ────────────────────────────────────────────────
     const val ABS_LX = 0; const val ABS_LY = 1          // left stick  ±32767

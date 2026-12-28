@@ -73,6 +73,7 @@ object RootInjector {
                 p.getOrNull(5) == "1", p.getOrNull(6) == "1")
             "A" -> AmbientSampler.watch(p.getOrNull(1))                  // A <physical display id> | A -  (screen colour)
             "G" -> PadLayer.command(p)                                   // G on <wfpad path> | G off  (input layer)
+            "PM" -> AndroidPowerMenu.block(p.getOrNull(1) == "1")       // PM 1 | PM 0  (iiSU fork: Android's power menu away)
             "S" -> { PadLayer.setScreen(p.getOrNull(1) == "1"); ExtPads.screenOn = p.getOrNull(1) == "1" }   // S 1 | S 0  (GitHub #40)
             "E" -> ExtPads.command(ExtRules.eWords(line))                // E on | off | map | learn | center  (external controllers)
             // D <pkg> → "D <pkg> [<game-id> <title>]": which game it runs (per-game profiles);

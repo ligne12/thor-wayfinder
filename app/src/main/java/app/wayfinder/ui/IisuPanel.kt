@@ -68,6 +68,9 @@ fun menuPage(g: GlassColors): Color = g.base
 /** iiSU's card, where it floats on its own (the volume bar, a cue, the frame rate counter). */
 fun menuCard(g: GlassColors): Color = g.surfaceModal
 
+/** iiSU's sheet with tiles on it (the power menu): between the page and the cards. */
+fun menuSheet(g: GlassColors): Color = Color(if (g.dark) 0xFF302F33 else 0xFFEBEDF0)
+
 /** iiSU fork: how a toggle tile lays its content out — from its height, then whether it carries a value. */
 enum class TileLayout { INLINE, TWO_LINES, NAME_VALUE, LARGE }
 
@@ -93,7 +96,7 @@ internal fun tileLayout(heightDp: Float, hasValue: Boolean): TileLayout = when {
 fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Modifier = Modifier, height: Dp = 72.dp,
                    description: String = label, value: String? = null, disabled: Boolean = false,
                    iconContent: (@Composable (tint: Color) -> Unit)? = null, focusRequester: FocusRequester? = null,
-                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, onClick: () -> Unit) {
+                   onLongClick: (() -> Unit)? = null, longClickLabel: String? = null, danger: Boolean = false, onClick: () -> Unit) {
     val g = LocalGlass.current
     val tile = RoundedCornerShape(Radii.Tile)
     val gate = remember { ReleaseGate() }
@@ -107,7 +110,7 @@ fun IisuToggleTile(icon: ImageVector?, label: String, on: Boolean, modifier: Mod
     val req = focusRequester ?: own
     val reqNow by rememberUpdatedState(req)
     val mem = LocalFocusMemory.current
-    val ink = if (on) g.onAccent else g.textPrimary
+    val ink = if (on) g.onAccent else if (danger) g.dangerInk else g.textPrimary
     val hasGlyph = icon != null || iconContent != null
     val glyph: @Composable (Dp) -> Unit = { size ->
         if (iconContent != null) iconContent(ink) else if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(size))

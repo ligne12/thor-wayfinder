@@ -587,6 +587,9 @@ class ForegroundAppService : AccessibilityService() {
     private fun installGestureListener() {
         InputMonitor.listener = listener@{ idx, type, code, value ->
             if (idx == ThorInput.DEV_CONTROLLER) { onControllerEvent(type, code, value); return@listener }
+            if (type == ThorInput.EV_KEY && (idx == ThorInput.DEV_POWER || idx == ThorInput.DEV_GPIO_KEYS || idx == ThorInput.DEV_PMIC_RESIN)) {
+                onPowerKeys(code, value); return@listener   // iiSU fork
+            }
             if (idx == ThorInput.DEV_HALL) { if (type == 5 && code == 0) handler.post { SleepEngine.onLid(value == 1) }; return@listener }
             // A new finger on a screen moves input focus there (Android's own rule).
             if (type == ThorInput.EV_ABS && code == ThorInput.ABS_MT_TRACKING_ID && value >= 0) {
@@ -620,6 +623,28 @@ class ForegroundAppService : AccessibilityService() {
                 54 -> { slotY[s] = value; mtActive[mtCurSlot]?.let { it.y = value; if (!it.landing && it.sy < 0) it.sy = value } }
             }
         }
+    }
+
+    // ── iiSU fork: the power button held ─────────────────────────────
+    private val powerKeys = PowerMenuRules.Keys()
+    private val powerHeld = Runnable { openPowerMenu() }
+
+    /** The raw power and volume keys (the helper's reader thread). Android takes the same hold and opens nothing. */
+    @Suppress("DEPRECATION")
+    private fun onPowerKeys(code: Int, value: Int) {
+        when (powerKeys.on(code, value, screenOn)) {
+            PowerMenuRules.Hold.START -> handler.postDelayed(powerHeld, android.view.ViewConfiguration.getGlobalActionKeyTimeout())
+            PowerMenuRules.Hold.CANCEL -> handler.removeCallbacks(powerHeld)
+            PowerMenuRules.Hold.NONE -> {}
+        }
+    }
+
+    private fun openPowerMenu() {
+        if (!InputMonitor.powerMenuOurs) return   // Android's is there
+        val pkg = appScreens().mapNotNull { displayApps[it] }.firstOrNull { p -> gameApps.getOrPut(p) { GameApps.isGame(this, p) } }
+        if (PowerMenu.show(this, controllerDisplay(), pkg?.let { GameProfiles.runningIn(it)?.title ?: appLabel(it) ?: it })) return
+        InputMonitor.send("PM 0")                 // no window: Android's menu, from now on
+        handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) }, 200)
     }
 
     // ── Controller focus between screens ─────────────────────────────
@@ -2501,6 +2526,7 @@ class ForegroundAppService : AccessibilityService() {
                     if (QuickPanelWindow.isOpen && panelTook && AppSettings.focusLockEnabled) lockOnWake = true
                     InputMonitor.send("S 0")   // the root helper rests too (GitHub #40)
                     QuickPanelWindow.close()
+                    handler.removeCallbacks(powerHeld); PowerMenu.close(now = true)
                     // iiSU fork: the multitask too, at once — an accessibility overlay would show over the lock screen at the wake
                     RecentsScreen.close(now = true); exitRecents()
                     app.wayfinder.lights.StickLights.pause(); SleepEngine.onScreenOff(); GyroEngine.setScreenOn(false)
@@ -3435,6 +3461,7 @@ class ForegroundAppService : AccessibilityService() {
         InputMonitor.onHelperConnected = {
             handler.post { fpsWatching = null; ambientPhys = null; applyFps(); applyLights(force = true) }
             InputMonitor.send(if (screenOn) "S 1" else "S 0")
+            InputMonitor.send("PM 1")               // iiSU fork: Wayfinder's power menu
             if (PadLayerCtl.wanted) PadLayerCtl.apply(this)
             ExtPadsCtl.apply(this)                  // external controllers
         }
@@ -3499,6 +3526,7 @@ class ForegroundAppService : AccessibilityService() {
         inputDeck?.hide()
         QuickPanelWindow.close()
         VolumeBar.close()   // and a held key's repeat
+        PowerMenu.close(now = true)
         RecentsScreen.close()
         runCatching { unregisterReceiver(screenPowerReceiver) }
         runCatching { unregisterReceiver(packagesReceiver) }
@@ -3543,6 +3571,7 @@ class ForegroundAppService : AccessibilityService() {
             // the root helper outlives us (same process): stop its samplers, give every app the plain
             // pad, and put back performance / Hz / DND (review 2026-09-25: they kept running)
             InputMonitor.send("A -"); InputMonitor.send("F - -")
+            InputMonitor.send("PM 0")                                    // iiSU fork: Android's power menu back
             // 1.5-beta3 review fix (step P): the 10-minute history's thread stops with us (it kept reading every 5 s, screen
             // off too, and held this dead service through its hooks); a new instance starts it again (historyHooks)
             PanelHistory.gameInFront = { false }; PanelHistory.fpsNow = { null }
@@ -5452,6 +5481,7 @@ class ForegroundAppService : AccessibilityService() {
             }
             QuickPanelWindow.close()   // Home leaves the panel too (it's a drawer)
             NotificationCenter.close()   // iiSU fork: and the notification center
+            PowerMenu.close()
             swapWatchGen++             // and the user's Home wins over a post-swap watch
             recentsParkedAt = 0L       // b19: and over a Recents asked during a move (it does not open after it)
             // Android's Home only knows the TOP screen: with the controller on the bottom one,
