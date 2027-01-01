@@ -18,7 +18,7 @@ internal object RowIcons {
         "Controller test" to Icons.Rounded.Gamepad, "Buttons in games" to Icons.Rounded.Apps, "Button setup" to Icons.Rounded.AutoFixHigh,
         "Use as built-in controller" to Icons.Rounded.SportsEsports, "Touchpad moves the pointer" to Icons.Rounded.Mouse,
         "Controller support" to Icons.Rounded.SportsEsports, "Player order" to Icons.Rounded.FormatListNumbered,
-        "Keep player slots" to Icons.Rounded.EventSeat, "On a TV or monitor" to Icons.Rounded.Tv, "Combine Joy-Cons" to Icons.Rounded.JoinFull,
+        "Keep player slots" to Icons.Rounded.EventSeat, "On a TV or monitor" to Icons.Rounded.Tv, "Home opens the panel" to Icons.Rounded.Home, "Combine Joy-Cons" to Icons.Rounded.JoinFull,
         "Use new ones as built-in" to Icons.Rounded.PersonAdd, "Face buttons" to Icons.Rounded.Gamepad,
         "Held sideways" to Icons.Rounded.ScreenRotation, "Aim with motion" to Icons.Rounded.ScreenRotation, "More combos" to Icons.Rounded.Link,
         "Home, Back and AYN buttons" to Icons.Rounded.RadioButtonChecked,
@@ -48,7 +48,7 @@ internal object RowIcons {
         "Only below a battery level" to Icons.Rounded.BatteryAlert, "Only when not charging" to Icons.Rounded.PowerOff, "Only in Battery Saver" to Icons.Rounded.BatterySaver,
         "Only at these hours" to Icons.Rounded.Schedule, "History" to Icons.Rounded.History, "After the screen goes off" to Icons.Rounded.Timer,
         "Sleep when undocked" to Icons.Rounded.Bedtime, "Bluetooth" to Icons.Rounded.Bluetooth, "Wi-Fi" to Icons.Rounded.Wifi, "Syncthing" to Icons.Rounded.Sync,
-        "Tailscale" to Icons.Rounded.VpnLock, "Credit: SleepManager" to Icons.Rounded.Favorite,
+        "Tailscale" to Icons.Rounded.VpnLock, "Rest the battery by itself" to Icons.Rounded.BatterySaver, "Gentler memory killer" to Icons.Rounded.Memory, "Credit: SleepManager" to Icons.Rounded.Favorite,
         // Lights
         "Stick lights" to Icons.Rounded.Lightbulb, "Follow the screens' brightness" to Icons.Rounded.LightMode, "Blink on low battery" to Icons.Rounded.BatteryAlert,
         "Same colour on both sticks" to Icons.Rounded.Colorize, "Each stick its own side" to Icons.Rounded.Splitscreen, "Colour from" to Icons.Rounded.Screenshot,
@@ -57,7 +57,7 @@ internal object RowIcons {
         "Keyboard & mouse" to Icons.Rounded.Mouse, "Keyboard screen" to Icons.Rounded.ViewAgenda, "D-pad typing" to Icons.Rounded.Gamepad,
         "Keyboard & mouse for games" to Icons.Rounded.Mouse, "Pointer speed" to Icons.Rounded.Speed, "Pad per app" to Icons.Rounded.Apps, "Custom pad" to Icons.Rounded.Dialpad,
         "Visible pads" to Icons.Rounded.Dialpad, "Thin bar" to Icons.Rounded.HorizontalRule, "Number row" to Icons.Rounded.Pin,
-        "Auto-correction" to Icons.Rounded.Spellcheck,
+        "Auto-correction" to Icons.Rounded.Spellcheck, "Half-screen keys" to Icons.Rounded.Splitscreen, "Scroll strip" to Icons.Rounded.SwapVert,
         "Swipe to type" to Icons.Rounded.Gesture, "Block offensive words" to Icons.Rounded.Block, "Key style" to Icons.Rounded.Keyboard,
         "Key colours" to Icons.Rounded.Palette, "See-through keys" to Icons.Rounded.BlurOn,
         // Quick panel, features

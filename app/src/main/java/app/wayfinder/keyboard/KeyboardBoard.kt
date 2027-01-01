@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.Language
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -158,6 +161,9 @@ internal fun KeyMark(key: KeySpec, label: String, color: Color, space: String, e
         KeyKind.TO_SYMBOLS -> Text("?123", color = color, fontSize = 15.sp, maxLines = 1)
         KeyKind.TO_SYMBOLS_2 -> Text("=\\<", color = color, fontSize = 15.sp, maxLines = 1)
         KeyKind.TO_LETTERS -> Text("ABC", color = color, fontSize = 15.sp, maxLines = 1)
+        // 1.5.1 (kb, GitHub #160): a copied text (never translated: UserText), from the left
+        KeyKind.CLIP_ITEM -> UserText(ClipHistory.preview(key.text, max = 90), Modifier.fillMaxWidth().padding(horizontal = 14.dp), color = color, fontSize = 16.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         KeyKind.EMOJI_NEXT -> Text("$label ›", color = color, fontSize = 15.sp, maxLines = 1)
         else -> keyIcon(key.kind, enter, locked)?.let { (icon, name) -> Icon(icon, name, tint = color, modifier = Modifier.size(20.dp)) }
     }
@@ -169,6 +175,7 @@ private fun keyIcon(kind: KeyKind, enter: EnterAction, locked: Boolean): Pair<Im
     KeyKind.GLOBE -> Icons.Rounded.Language to "Language"
     KeyKind.TO_EMOJI -> Icons.Rounded.SentimentSatisfied to "Emoji"
     KeyKind.CLIPBOARD -> Icons.Rounded.ContentPaste to "Clipboard"
+    KeyKind.CLIP_DELETE -> Icons.Rounded.Close to "Delete"
     KeyKind.ENTER -> when (enter) {
         EnterAction.SEARCH -> Icons.Rounded.Search
         EnterAction.SEND -> Icons.AutoMirrored.Rounded.Send
@@ -189,4 +196,4 @@ private val SHIFT_ICON: ImageVector by lazy {
 internal fun KeySpec.opens(group: Int): Boolean = kind == KeyKind.EMOJI_TAB && text == EMOJI_GROUPS[group].first
 
 /** Drawn darker than a letter's key. */
-internal val KeyKind.functional: Boolean get() = this != KeyKind.CHAR && this != KeyKind.SPACE
+internal val KeyKind.functional: Boolean get() = this != KeyKind.CHAR && this != KeyKind.SPACE && this != KeyKind.CLIP_ITEM

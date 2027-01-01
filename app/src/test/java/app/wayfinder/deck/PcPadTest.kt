@@ -44,7 +44,7 @@ class PcPadTest {
     }
 
     @Test fun everyPageOfEveryLanguageHasSixRows_andTheControllersKeys() {
-        for (l in ALL_LAYOUTS) for (p in Page.values()) {
+        for (l in ALL_LAYOUTS) for (p in Page.values()) if (p != Page.CLIPBOARD) {   // Text only: PC has no clipboard page
             val r = rows(l, p)
             assertEquals("${l.id} $p", 6, r.size)
             assertTrue(r.flatten().none { it.label.isEmpty() })

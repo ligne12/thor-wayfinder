@@ -77,6 +77,9 @@ internal object DeckNav {
         val guideOnly: Boolean = false,
         /** b3za (Z5-S3): the Guide's page could not load: its Retry is the body. */
         val retry: Boolean = false,
+        /** 1.5.1 (panel): GitHub #166, where the trackpad's plus and minus sit ([PointerSpeed.Side]); the light's order
+         *  follows the screen. */
+        val speedSide: PointerSpeed.Side = PointerSpeed.Side.RIGHT,
     )
 
     /** The rows the controller walks, top to bottom ([Shown]); a row with no cell is left out. */
@@ -95,7 +98,10 @@ internal object DeckNav {
         }
         s.trackpad?.let { t ->
             if (t == Trackpad.MOUSE) for (b in listOf(TP_LEFT, TP_MIDDLE, TP_RIGHT)) out += listOf(Cell(b))
-            out += s.modes.map { Cell(mode(it)) } + if (t == Trackpad.DIRECT) listOf(Cell(TP_POINTER)) else listOf(Cell(TP_SLOWER), Cell(TP_FASTER))
+            // 1.5.1 (GitHub #166): the speed cells where the line draws them: after the modes (right), before them (left), or none
+            val speed = if (s.speedSide == PointerSpeed.Side.OFF) emptyList() else listOf(Cell(TP_SLOWER), Cell(TP_FASTER))
+            val modes = s.modes.map { Cell(mode(it)) }
+            out += if (t == Trackpad.DIRECT) modes + Cell(TP_POINTER) else if (s.speedSide == PointerSpeed.Side.LEFT) speed + modes else modes + speed
         }
         if (s.makeOwn) out += listOf(Cell(MAKE))
         if (s.retry) out += listOf(Cell(RETRY))
