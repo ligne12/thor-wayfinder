@@ -84,6 +84,12 @@ internal object DeckHoldRules {
         if (other != null && other != ctl && ctlFront != null && ctlFront != own && ctlFront in launchers &&
             otherFront != null && otherFront != own && otherFront !in launchers) other else ctl
 
+    /** iiSU fork: the game's screen when [used], the bottom one, is in use. A game app in front on both screens ([app], [topApp],
+     *  [game]) plays on the [top] one and has its own page under it (DroidDeck's trackpad): the deck opened over the game. Not
+     *  when the bottom shows a picture itself ([picture]: DroidDeck's KDE, its screens swapped, a DS's second screen). */
+    fun overItsPage(used: Int, top: Int, app: String?, topApp: String?, game: Boolean, picture: () -> Boolean): Int =
+        if (used != top && app != null && app == topApp && game && !picture()) top else used
+
     /** b2 (O2): the deck keeps the app it serves ([target] not read): a Wayfinder window that isn't the Hub is in front on its
      *  game's screen (build 18 review: Game controls over the game kept the game; retargeted, B in it closed the deck).
      *  b2 (review): not when it serves Wayfinder itself ([servesOwn]: the Hub turned into Game controls in place, "All apps"
