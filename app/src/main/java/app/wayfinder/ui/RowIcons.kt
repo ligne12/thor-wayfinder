@@ -57,6 +57,7 @@ internal object RowIcons {
         "Keyboard & mouse" to Icons.Rounded.Mouse, "Keyboard screen" to Icons.Rounded.ViewAgenda, "D-pad typing" to Icons.Rounded.Gamepad,
         "Keyboard & mouse for games" to Icons.Rounded.Mouse, "Pointer speed" to Icons.Rounded.Speed, "Pad per app" to Icons.Rounded.Apps, "Custom pad" to Icons.Rounded.Dialpad,
         "Visible pads" to Icons.Rounded.Dialpad, "Thin bar" to Icons.Rounded.HorizontalRule, "Number row" to Icons.Rounded.Pin,
+        "Auto-correction" to Icons.Rounded.Spellcheck,
         "Swipe to type" to Icons.Rounded.Gesture, "Block offensive words" to Icons.Rounded.Block, "Key style" to Icons.Rounded.Keyboard,
         "Key colours" to Icons.Rounded.Palette, "See-through keys" to Icons.Rounded.BlurOn,
         // Quick panel, features

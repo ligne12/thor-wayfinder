@@ -441,14 +441,8 @@ internal class FieldSink(
         send { ic ->
             val before = if (old.isEmpty()) null else ic.getTextBeforeCursor(old.length, 0)
             if (before != null) seen(ic, before, old.length)
-            if (before?.toString() == old && ic.getSelectedText(0).isNullOrEmpty()) {
-                val n = old.codePointCount(0, old.length)
-                ic.beginBatchEdit()
-                ic.deleteSurroundingTextInCodePoints(n, 0)
-                if (text.isNotEmpty()) ic.commitText(text, 1)
-                ic.endBatchEdit()
-                typed(ic, List(n) { Edit(null) } + (if (text.isNotEmpty()) listOf(Edit(text)) else emptyList()))
-            } else if (text.isNotEmpty()) { ic.commitText(text, 1); typed(ic, listOf(Edit(text))) }
+            if (before?.toString() == old && ic.getSelectedText(0).isNullOrEmpty()) swap(ic, old, text)
+            else if (text.isNotEmpty()) { ic.commitText(text, 1); typed(ic, listOf(Edit(text))) }
             else when (deleteIn(ic)) {
                 Deleted.CHAR -> typed(ic, listOf(Edit(null)))
                 Deleted.NOTHING -> {}
@@ -456,6 +450,28 @@ internal class FieldSink(
             }
         }
         edited()
+    }
+
+    /** [old], just before the cursor, becomes [text] (typing thread). */
+    private fun swap(ic: InputConnection, old: String, text: String) {
+        val n = old.codePointCount(0, old.length)
+        ic.beginBatchEdit()
+        ic.deleteSurroundingTextInCodePoints(n, 0)
+        if (text.isNotEmpty()) ic.commitText(text, 1)
+        ic.endBatchEdit()
+        typed(ic, List(n) { Edit(null) } + (if (text.isNotEmpty()) listOf(Edit(text)) else emptyList()))
+    }
+
+    /** iiSU fork: [KeySink.fix], decided on the typing thread, in order with the typing: the word is the one the field has. */
+    override fun fix(fix: (String) -> FixedWord?, done: (FixedWord) -> Unit) {
+        send { ic ->
+            val before = ic.getTextBeforeCursor(KeySink.FIX_CHARS, 0) ?: return@send
+            seen(ic, before, KeySink.FIX_CHARS)
+            val f = fix(before.toString()) ?: return@send
+            if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetter() == true) return@send
+            swap(ic, f.typed, f.word)
+            main(Runnable { done(f) })
+        }
     }
 
     /** Preview questions asked so far (main thread): only the newest is asked and shown. */

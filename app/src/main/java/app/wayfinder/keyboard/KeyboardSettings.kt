@@ -60,6 +60,14 @@ object KeyboardSettings {
     var swipeBlock by mutableStateOf(true)
         private set
 
+    /** iiSU fork: Space and punctuation put the word right ([WordFix]); on by default ("auto_fix" absent = on). */
+    var autoFix by mutableStateOf(true)
+        private set
+    /** iiSU fork: the words the user kept as typed (lower case, the last [KEPT_MAX]): never put right again. On this Thor only. */
+    @Volatile var kept: List<String> = emptyList()
+        private set
+    private const val KEPT_MAX = 500
+
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("thor_keyboard", Context.MODE_PRIVATE)
@@ -81,6 +89,8 @@ object KeyboardSettings {
         keyClear = prefs.getInt("kb_clear", 0).coerceIn(0, app.wayfinder.ui.TokenArgb.CLEAR_MAX)
         swipe = prefs.getBoolean("swipe", true)                 // 1.5-beta4 (batch 7): new keys, absent = on
         swipeBlock = prefs.getBoolean("swipe_block", true)
+        autoFix = prefs.getBoolean("auto_fix", true)
+        kept = prefs.getString("kept_words", null)?.split('\n').orEmpty()
     }
 
     /**
@@ -153,6 +163,17 @@ object KeyboardSettings {
     fun chooseSwipeBlock(on: Boolean) {
         swipeBlock = on
         prefs.edit().putBoolean("swipe_block", on).apply()
+    }
+
+    fun chooseAutoFix(on: Boolean) {
+        autoFix = on
+        prefs.edit().putBoolean("auto_fix", on).apply()
+    }
+
+    /** [word] stays as typed from now on ([on]), or may be put right again. */
+    fun keepWord(word: String, on: Boolean) {
+        kept = (if (on) kept - word + word else kept - word).takeLast(KEPT_MAX)
+        if (::prefs.isInitialized) prefs.edit().putString("kept_words", kept.joinToString("\n").ifEmpty { null }).apply()
     }
 
     fun chooseDpadKeys(on: Boolean) {

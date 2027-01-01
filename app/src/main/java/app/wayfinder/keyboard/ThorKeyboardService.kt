@@ -138,6 +138,7 @@ class ThorKeyboardService : InputMethodService() {
         kb.swipeOn = { KeyboardSettings.swipe }
         kb.blockOffensive = { KeyboardSettings.swipeBlock }
         kb.glideWork = { r -> glide.post(r) }
+        kb.fixOn = { KeyboardSettings.autoFix }
         kb.toMain = { r -> main.post(r) }
         kb.setLayouts(KeyboardSettings.layoutIds, KeyboardSettings.currentId)
         kb.onLayoutChanged = { KeyboardSettings.setCurrent(it) }
@@ -269,6 +270,8 @@ class ThorKeyboardService : InputMethodService() {
         // word would land there (in a password box, as dots). Only the same box restarted keeps it (Chrome's own restart)
         if (!sameBox) kb.dropComposing()
         kb.composeAllowed = Composers.composes(attribute?.inputType)
+        kb.guessAllowed = !asKeys && KeyboardRules.takesGuesses(attribute?.inputType)
+        kb.fixAllowed = KeyboardRules.takesFixes(attribute?.inputType)
         kb.setLayouts(KeyboardSettings.layoutIds, KeyboardSettings.currentId ?: kb.layout.id)
         kb.enterAction = attribute?.let { enterActionOf(it.imeOptions) } ?: EnterAction.NEWLINE
         // 1.5-beta2 (GitHub #129, review): a new field's preview starts empty: its text comes a moment later (asked off the
@@ -474,10 +477,10 @@ class ThorKeyboardService : InputMethodService() {
 
     /** Both sides of the cursor — so moving the cursor moves the caret, not the text. */
     private fun refreshPreview() {
-        if (inIme) return
+        if (inIme && !(shown && kb.guessRow())) return
         // b18p (GitHub #108): read on the typing thread, the newest read is the one shown. 1.5-beta2 (GitHub #129): for every
         // app's field ([FieldSink.preview]): Chrome's box being torn down made this pair wait 4 s on the main thread
-        line.preview(hide = isPassword() && !visiblePassword()) { preview = it }
+        line.preview(hide = isPassword() && !visiblePassword()) { preview = it; kb.textNow(it) }
     }
 
     /** The move button's words for sending the keys to [displayId]: "Move up" / "Move down" — the panel draws the

@@ -146,6 +146,12 @@ fun KeyboardPage(myDisplayId: Int, onBack: () -> Unit) {
             else "Off: the numbers are on ?123, or hold a key of the top row",
             checked = KeyboardSettings.numberRow, onChecked = { KeyboardSettings.chooseNumberRow(it) })
 
+        // iiSU fork (DESIGN.md, Keyboard)
+        SettingCard(NavCards.KB_FIX,
+            if (KeyboardSettings.autoFix) "On: Space puts in the word in colour above the keys"
+            else "Off: your words stay as typed",
+            checked = KeyboardSettings.autoFix, onChecked = { KeyboardSettings.chooseAutoFix(it) })
+
         // 1.5-beta4 (batch 7, swipe typing, GitHub D#123; H14 i): on by default. Its line says where it works
         SettingCard(NavCards.KB_SWIPE,
             short = if (KeyboardSettings.swipe) "On: slide a finger across the letters to type a word"

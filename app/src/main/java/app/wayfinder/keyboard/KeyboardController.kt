@@ -52,6 +52,12 @@ interface KeySink {
             if (text.isNotEmpty()) commit(text)
         } else if (text.isEmpty()) deleteBackward() else commit(text)
     }
+    /** iiSU fork: the word before the cursor is over: [fix] reads the last [FIX_CHARS] characters and says what becomes of it
+     *  (null = nothing), [done] hears of it once done, on the main thread. */
+    fun fix(fix: (String) -> FixedWord?, done: (FixedWord) -> Unit) {
+        fix(textBeforeCursor(FIX_CHARS))?.let { replaceLast(it.typed, it.word); done(it) }
+    }
+    companion object { const val FIX_CHARS = 64 }
 }
 
 enum class KeyKind { CHAR, SHIFT, BACKSPACE, SPACE, ENTER, GLOBE, TO_SYMBOLS, TO_SYMBOLS_2, TO_LETTERS, CLIPBOARD, TO_EMOJI, EMOJI_NEXT, EMOJI_TAB }
@@ -204,6 +210,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
         layoutIndex = list.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         // step K: the data of an engine no layout uses any more is let go
         ImeData.keep(list.mapNotNull { it.engine }.toSet())
+        GlideData.inUse = list.flatMap { WordList.listsFor(it.id) }.toSet()
         engineFollowsLayout()
         if (layout.id != was.id) shiftFollowsLayout(was.cased)              // 1.5-beta4 (Korean, review): as at the globe
         if (layout.id != was.id) endGlide()                                 // swipe
@@ -240,6 +247,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     /** The layout changed: its engine (the old one's buffer is sent first, [finishComposing]); the same engine is kept
      *  with its buffer (a new field's setLayouts). Its data is asked for ([ImeData.want]). */
     private fun engineFollowsLayout() {
+        showGuesses("", emptyList())
         val want = layout.engine
         if (want == null) {
             if (composer != null) { finishComposing(); composer = null; composerEngine = null; showComposing() }
@@ -450,6 +458,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
      *  field, a selection, the app emptying the box after its own Send) ends the glide's turn: no pending space, no word
      *  to replace, the top bar's words go. Repeats of the same place change nothing. */
     fun selectionMoved(start: Int, end: Int) {
+        selecting = start != end
         if (glideCursor == -2) return
         if (start != end) { endGlide(); return }
         if (glideCursor == -1) glideCursor = start
@@ -465,6 +474,147 @@ class KeyboardController(private val sink: () -> KeySink?) {
         spaceNext = false
         glideCursor = -2
     }
+
+    // ── iiSU fork: the word being typed, finished (DESIGN.md, Keyboard) ─────────
+    /** The box takes them ([KeyboardRules.takesGuesses]): the host says at each field's start. */
+    var guessAllowed by mutableStateOf(false)
+    /** What the word being typed could be ([WordGuess]), the likeliest first. */
+    var guesses by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** The controller's one, while it is on the row: A puts it in. */
+    var guessIndex by mutableIntStateOf(0)
+        private set
+    /** The one Space puts in by itself ([WordFix]), in colour; -1 = none. */
+    var guessFix by mutableIntStateOf(-1)
+        private set
+    /** The first of [guesses] is the word as typed, between quotes: picking it keeps it so. */
+    var guessTyped by mutableStateOf(false)
+        private set
+    /** The letters [guesses] finish; "" = the text changed since, a tap on one does nothing until the next ones come. */
+    private var guessed = ""
+    private var guessSeq = 0
+    private var selecting = false
+
+    /** Their row shows (it stays while the box has the focus: the keys don't jump at the first letter). */
+    fun guessRow(): Boolean = guessAllowed && composeAllowed && WordList.listsFor(layout.id).isNotEmpty()
+
+    /** The text around the cursor is [p] now: its words are looked up off the main thread. None in the middle of a word, with a
+     *  selection, nor right after a glide or a word picked here. */
+    fun textNow(p: Preview) {
+        val seq = ++guessSeq
+        val l = layout
+        val on = guessRow() && !selecting && !spaceNext && p.after.firstOrNull()?.isLetter() != true
+        word = if (on) WordGuess.typed(p.before) else ""
+        aimNext()
+        // a word just put right: as it was typed, to have it back
+        fixed?.takeIf { on }?.let { f ->
+            val after = p.before.substringAfterLast(f.word, "none")
+            if (after.length <= 2 && after.all { it in WordFix.ENDS }) { showGuesses(f.word + after, listOf(f.typed), typed = true); return }
+        }
+        val typed = word
+        if (typed.isEmpty()) { showGuesses("", emptyList()); return }
+        val fixes = fixes(); val at = taps.toList()
+        glideWork(Runnable {
+            val lists = GlideData.words(l)
+            val words = WordGuess.words(typed, lists, l.locale)
+            val fix = if (fixes) WordFix.of(p.before, l, lists, GlideData.others(l), at)?.word else null
+            toMain(Runnable {
+                if (seq == guessSeq) when {
+                    fix == null -> showGuesses(typed, words)
+                    kept(typed) -> showGuesses(typed, (listOf(fix) + words).distinct().take(WordGuess.MAX))
+                    else -> showGuesses(typed, (listOf(typed, fix) + words).distinct().take(WordGuess.MAX), typed = true, fix = 1)
+                }
+            })
+        })
+    }
+
+    private fun showGuesses(of: String, words: List<String>, typed: Boolean = false, fix: Int = -1) {
+        guessed = of; guesses = words; guessTyped = typed; guessFix = fix; guessIndex = fix.coerceAtLeast(0)
+        if (!wordsInUse() && focus?.first == CANDS) focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex)
+    }
+
+    /** Word [i] takes the place of the letters typed; the next letter gets its space, as after a glide. The word as typed
+     *  ([guessTyped]) stays, or comes back, and is never put right again. */
+    fun tapGuess(i: Int) {
+        val w = guesses.getOrNull(i) ?: return
+        if (guessed.isEmpty()) return
+        if (guessTyped && i == 0) {
+            KeyboardSettings.keepWord(w.lowercase(layout.locale), true)
+            if (guessed == w) { showGuesses(guessed, guesses.drop(1)); return }
+            sink()?.replaceLast(guessed, w + guessed.removePrefix(fixed?.word.orEmpty()))
+            fixed = null
+        } else {
+            if (kept(guessed)) KeyboardSettings.keepWord(guessed.lowercase(layout.locale), false)
+            sink()?.replaceLast(guessed, w)
+            spaceNext = true; glideCursor = -1
+        }
+        showGuesses("", emptyList())
+        afterEdit()
+    }
+
+    // ── iiSU fork: the word put right, the letters aimed at (DESIGN.md, Keyboard) ─────────
+    /** Keyboard's "Auto-correction" is on ([KeyboardSettings.autoFix]): the host says. */
+    var fixOn: () -> Boolean = { false }
+    /** The box takes corrections ([KeyboardRules.takesFixes]): the host says at each field's start. */
+    var fixAllowed = false
+    /** The letters before the cursor, as far as the keyboard knows; where the finger was for each. */
+    private var word = ""
+    private val taps = ArrayList<KeyAim.Tap>()
+    /** [KeyAim.next] for the letters it was asked with. */
+    private var next: Pair<String, FloatArray?>? = null
+    /** The last word ended, if it was put right. */
+    private var fixed: FixedWord? = null
+    /** The letter keys under a finger: theirs lift, whichever key the finger is on. */
+    val down = androidx.compose.runtime.mutableStateListOf<Pair<Int, Int>>()
+
+    private fun fixes(): Boolean = fixOn() && fixAllowed && guessRow()
+    private fun kept(w: String): Boolean = w.lowercase(layout.locale) in KeyboardSettings.kept
+
+    /** Before a space or a punctuation mark: the word is over. One put right just before and typed again the same way is meant. */
+    private fun wordOver(s: KeySink) {
+        val before = fixed?.typed
+        fixed = null
+        if (word.isEmpty() || !fixes()) return
+        val l = layout; val at = taps.toList(); val kept = KeyboardSettings.kept
+        s.fix({ text ->
+            val f = WordFix.of(text, l, GlideData.words(l), GlideData.others(l), at)
+            if (f != null && f.typed == before) toMain(Runnable { KeyboardSettings.keepWord(before.lowercase(l.locale), true) })
+            f?.takeIf { it.typed != before && it.typed.lowercase(l.locale) !in kept }
+        }) { fixed = it }
+    }
+
+    /** [text] was typed, the finger ([dx], [dy]) key sizes from the middle of its key. */
+    private fun typed(text: String, dx: Float = 0f, dy: Float = 0f) {
+        word = if (guessRow()) WordGuess.typed(word + text) else ""             // nothing of a password is held here
+        if (word.isEmpty()) taps.clear() else text.forEach { taps += KeyAim.Tap(it, dx, dy) }
+        aimNext()
+    }
+
+    /** What may follow [word], ready before the next touch. */
+    private fun aimNext() {
+        val w = word; val l = layout
+        if (next?.first == w || !guessRow()) return
+        glideWork(Runnable { val n = KeyAim.next(w, l, GlideData.words(l)); toMain(Runnable { if (word == w && layout.id == l.id) next = w to n }) })
+    }
+
+    /** A letter key a finger means: its place, and how far the finger is from its middle, in key sizes. */
+    class Aim(val key: KeySpec, val row: Int, val col: Int, val dx: Float, val dy: Float)
+
+    /** The letter meant by a finger down at ([x], [y]) dp of [board] ([KeyAim]); null = no letter there. With another finger still
+     *  down, its letter isn't typed yet: what follows isn't known, the key under the finger it is. */
+    fun aim(board: GlideBoard, x: Float, y: Float): Aim? {
+        val i = KeyAim.key(board, x, y, next?.takeIf { down.isEmpty() && it.first == word && guessRow() }?.second)
+        if (i < 0) return null
+        rows().forEachIndexed { r, row -> row.forEachIndexed { c, k -> if (k.kind == KeyKind.CHAR && k.text == board.keys[i])
+            return Aim(k, r, c, x / board.keyW - board.cx(i), y / board.keyH - board.cy(i)) } }
+        return null
+    }
+
+    private var aimed: Aim? = null
+    fun tap(a: Aim) { aimed = a; press(a.key); aimed = null }
+
+    /** The row between the bar and the keys has something for the controller: candidates or words. */
+    private fun wordsInUse(): Boolean = candsInUse() || guesses.isNotEmpty()
 
     /** The key grid of the current page. */
     fun rows(): List<List<KeySpec>> = boardRows(page, layout, emojiGroup, numberRowOn())
@@ -491,7 +641,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
         // 1.5-beta4 (swipe typing): a key ends a glide's turn (the top bar's words go). Not Shift: it types nothing (the word
         // still comes, its capital follows Shift, the next letter keeps its space)
         val glidedWas = glidedWord; val spaceFirst = spaceNext
-        if (key.kind != KeyKind.SHIFT) endGlide()
+        if (key.kind != KeyKind.SHIFT) { endGlide(); lastShiftTap = 0L }
         // step K: a composing layout's keys go to its engine first
         engine()?.let { c ->
             if (key.kind == KeyKind.CHAR && composeKey(c, display(key))) { if (shift == Shift.ONCE) shift = Shift.OFF; return }
@@ -500,7 +650,9 @@ class KeyboardController(private val sink: () -> KeySink?) {
         when (key.kind) {
             KeyKind.CHAR -> {
                 val t = display(key)
+                if (!spaceFirst && t.singleOrNull()?.let { it in WordFix.ENDS } == true) wordOver(s)
                 s.commit(if (spaceFirst && KeyboardRules.spaceBeforeTap(t)) " $t" else t)   // swipe: a letter after a glide
+                typed(t, aimed?.dx ?: 0f, aimed?.dy ?: 0f)
                 if (shift == Shift.ONCE) shift = Shift.OFF
                 // Punctuation ends a symbols run, like every phone keyboard.
                 if (page != Page.LETTERS && key.text in listOf("'", "\"") ) toPage(Page.LETTERS)     // 1.5-beta2 (Q7, review): the lit key kept (toPage)
@@ -509,18 +661,29 @@ class KeyboardController(private val sink: () -> KeySink?) {
             KeyKind.SPACE -> {
                 // Double space → ". " (and a capital next) — b18p (GitHub #108): the sink's, which may ask its field off the
                 // main thread
-                s.space()
+                if (!spaceFirst) wordOver(s)
+                s.space(); typed(" ")
                 if (page != Page.LETTERS && page != Page.EMOJI) toPage(Page.LETTERS)     // 1.5-beta2 (Q7, review): the lit key kept (toPage)
                 afterEdit()
             }
             // swipe (H14 ii): right after a glide, its whole word
-            KeyKind.BACKSPACE -> { if (glidedWas != null) s.replaceLast(glidedWas, "") else s.deleteBackward(); afterEdit() }
+            KeyKind.BACKSPACE -> {
+                if (glidedWas != null) s.replaceLast(glidedWas, "") else s.deleteBackward()
+                word = word.dropLast(1); taps.removeLastOrNull(); aimNext()
+                afterEdit()
+            }
             KeyKind.ENTER -> { s.enter(); afterEdit() }
-            KeyKind.SHIFT -> shift = when (shift) {
-                Shift.OFF -> Shift.ONCE
-                Shift.ONCE -> if (System.currentTimeMillis() - lastShiftTap < 400) Shift.LOCKED else Shift.OFF
-                Shift.LOCKED -> Shift.OFF
-            }.also { lastShiftTap = System.currentTimeMillis(); shiftTaps++ }
+            // iiSU fork: twice quickly locks from off too: where a sentence starts, Shift is on already and the first tap ends it
+            KeyKind.SHIFT -> {
+                val now = System.currentTimeMillis(); val was = shift
+                shift = when {
+                    was == Shift.LOCKED -> Shift.OFF
+                    now - lastShiftTap < 400 -> Shift.LOCKED
+                    was == Shift.OFF -> Shift.ONCE
+                    else -> Shift.OFF
+                }
+                lastShiftTap = if (was == Shift.LOCKED) 0L else now; shiftTaps++
+            }
             KeyKind.GLOBE -> nextLayout()
             KeyKind.TO_SYMBOLS -> toPage(Page.SYMBOLS)
             KeyKind.TO_SYMBOLS_2 -> toPage(Page.SYMBOLS_2)
@@ -535,6 +698,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
             }
         }
     }
+    /** The last Shift tap (ms), 0 once another key was typed or it ended caps lock: the next one is a first tap. */
     private var lastShiftTap = 0L
 
     /** Q7: another page, the lit key kept by its row counted from the bottom ([clampFocus]: the number row's letters page
@@ -584,6 +748,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     /** Field (re)started or text changed: sentence-start capitals, unless caps lock. */
     fun afterEdit() {
         edits++
+        guessSeq++; guessed = ""                                          // the words on show are for the text before
         if (shift == Shift.LOCKED || !layout.cased) return
         val s = sink() ?: run { shift = Shift.OFF; return }
         // b18p (GitHub #108): the answer may come later (a field of Wayfinder's own process is asked off the main thread) —
@@ -597,6 +762,8 @@ class KeyboardController(private val sink: () -> KeySink?) {
     private var shiftTaps = 0
 
     fun reset() {
+        showGuesses("", emptyList()); selecting = false
+        word = ""; taps.clear(); next = null; fixed = null
         endGlide()                                                          // swipe: a new field
         toPage(Page.LETTERS); popup = null                                  // 1.5-beta2 (Q7, review): the lit key kept (toPage)
         shiftHeld = false                                                   // Q2: a new field, L2's release not ours
@@ -648,7 +815,9 @@ class KeyboardController(private val sink: () -> KeySink?) {
         // 1.5-beta4 (Korean): a held option (ㄲ from the hold of ㄱ) goes through the engine like a key: the syllable it
         // finished is sent ([typedIn]), and Shift once is used up
         engine()?.let { c -> if (c.type(option)) { typedIn(c); if (shift == Shift.ONCE) shift = Shift.OFF; return }; finishComposing() }
+        if (!spaceFirst && option.singleOrNull()?.let { it in WordFix.ENDS } == true) sink()?.let { wordOver(it) }
         sink()?.commit(if (spaceFirst && KeyboardRules.spaceBeforeTap(option)) " $option" else option)
+        typed(option)
         if (shift == Shift.ONCE) shift = Shift.OFF
         afterEdit()
     }
@@ -671,17 +840,17 @@ class KeyboardController(private val sink: () -> KeySink?) {
             // b18n (N3-ui 1): on the top bar — ←/→ along its buttons (wrapping, as a key row), Down back to the key it left
             // (step K: Down to the candidates row while composing)
             val bar = barKeys()
-            if (dy > 0) focus = if (candsInUse()) CANDS to 0 else 0 to barFrom.coerceIn(0, grid[0].lastIndex)
+            if (dy > 0) focus = if (wordsInUse()) CANDS to 0 else 0 to barFrom.coerceIn(0, grid[0].lastIndex)
             else if (dx != 0) focus = BAR to ((c0 + dx) % bar.size + bar.size) % bar.size
         } else if (r0 == CANDS) {
             // step K: ←/→ = the lit candidate, Up = the bar's buttons, Down = the key it was left from
             if (dy < 0) focus = BAR to 0
             else if (dy > 0) focus = 0 to barFrom.coerceIn(0, grid[0].lastIndex)
-            else if (dx != 0) moveCand(dx)
+            else if (dx != 0) { if (guesses.isEmpty()) moveCand(dx) else guessIndex = (guessIndex + dx).mod(guesses.size) }
         } else if (dy < 0 && r0 == 0) {
             // b18n (N3-ui 1): Up from the top key row: the bar; step K: the candidates row first while composing
             barFrom = c0
-            focus = if (candsInUse()) CANDS to 0 else BAR to if (c0 * 2 >= grid[0].size) barKeys().lastIndex else 0
+            focus = if (wordsInUse()) CANDS to 0 else BAR to if (c0 * 2 >= grid[0].size) barKeys().lastIndex else 0
         } else if (dy != 0) {
             val r1 = (r0 + dy).coerceIn(0, grid.lastIndex)
             if (r1 != r0) focus = r1 to nearestColumn(grid[r0], c0, grid[r1])
@@ -720,7 +889,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
         (at ?: focus)?.takeIf { it.first == BAR }?.let { f -> barKeys().getOrNull(f.second)?.let { pressBar(it) }; return }
         // step K: on the lit candidates row, A puts the lit candidate in (the composing box lit: what was typed)
         if ((at ?: focus)?.first == CANDS) {
-            if (candsInUse()) litIn() else focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex)
+            if (candsInUse()) litIn() else if (guesses.isNotEmpty()) tapGuess(guessIndex) else focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex)
             return
         }
         val k = at?.let { rows().getOrNull(it.first)?.getOrNull(it.second) }
@@ -755,7 +924,7 @@ class KeyboardController(private val sink: () -> KeySink?) {
     private fun clampFocus(fromRows: Int = rows().size) {
         val f = focus ?: return
         if (f.first == BAR) { focus = BAR to f.second.coerceIn(0, barKeys().lastIndex); return }   // b18n: the bar stays lit
-        if (f.first == CANDS) { if (!candsInUse()) focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex); return }   // step K
+        if (f.first == CANDS) { if (!wordsInUse()) focus = 0 to barFrom.coerceIn(0, rows()[0].lastIndex); return }   // step K
         val grid = rows()
         val r = (f.first + grid.size - fromRows).coerceIn(0, grid.lastIndex)
         focus = r to f.second.coerceIn(0, grid[r].lastIndex)
@@ -1027,6 +1196,15 @@ internal object KeyboardRules {
     /** 1.5-beta2 (big test t8): the field's input type asks for text (any class but none). */
     fun typesText(inputType: Int?): Boolean =
         inputType != null && (inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_NULL
+
+    /** iiSU fork: the box takes the words that finish the one being typed: it doesn't ask for none (a user name, a terminal). */
+    fun takesGuesses(inputType: Int?): Boolean = inputType != null && (inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+
+    /** iiSU fork: a box for words: not an address, a link, a person's name or a filter. */
+    fun takesFixes(inputType: Int?): Boolean = takesGuesses(inputType) && (inputType!! and android.text.InputType.TYPE_MASK_VARIATION) !in NO_FIX
+    private val NO_FIX = setOf(android.text.InputType.TYPE_TEXT_VARIATION_URI, android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+        android.text.InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS, android.text.InputType.TYPE_TEXT_VARIATION_FILTER)
 
     /** iiSU fork: DroidDeck's KDE desktop on the second screen loses the text a keyboard commits (its text helper only runs
      *  for the session itself), but takes keys. shortcut: DroidDeck's screens swapped (KDE on the main one) still loses the

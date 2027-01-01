@@ -281,6 +281,7 @@ val SEARCH_INDEX: List<SearchEntry> = listOf(
     SearchEntry(NavCards.KB_BAR, "Wayfinder Keyboard", "black bar keyboard bar navigation bar nav bar strip thin bar hide typing screen top screen eden yuzu name box submits empty"),
     SearchEntry(NavCards.KB_NUMBERS, "Wayfinder Keyboard", "number row numbers digits 123 keyboard typing top row"),   // 1.5-beta2 (Q7)
     // 1.5-beta4 (batch 7, swipe typing, GitHub D#123)
+    SearchEntry(NavCards.KB_FIX, "Wayfinder Keyboard", "autocorrect correction spelling typo mistakes accents words predict suggestions keyboard"),
     SearchEntry(NavCards.KB_SWIPE, "Wayfinder Keyboard", "swipe glide gesture slide typing word words trace keyboard"),
     SearchEntry(NavCards.KB_SWIPE_BLOCK, "swipe typing", "offensive swear words curse profanity rude filter block censor swipe"),
     // 1.5-beta3 (step L): the keys' look, colours and see-through (both keyboards)

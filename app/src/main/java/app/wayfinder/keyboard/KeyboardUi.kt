@@ -60,6 +60,7 @@ import app.wayfinder.ui.enterFill
 import app.wayfinder.ui.onEnter
 import app.wayfinder.ui.glassBevel
 import app.wayfinder.ui.keyRing
+import app.wayfinder.ui.litRing
 import app.wayfinder.ui.fillChip
 import app.wayfinder.ui.fillWell
 import app.wayfinder.ui.keyFill
@@ -109,6 +110,7 @@ fun ThorKeyboardPanel(
             Box(Modifier.padding(horizontal = Board.SIDE).padding(top = Board.GAP).fillMaxWidth().height(Board.BAR)) {
                 if (kb.isComposing()) CandidateRow(kb, Modifier.fillMaxSize())
             }
+        if (overlay && kb.guessRow()) WordRow(kb, Modifier.padding(horizontal = Board.SIDE).padding(top = Board.UNDER_BAR).fillMaxWidth().height(Board.WORDS))
         if (kb.helpOpen) {
             // review fix (step L): on a plate while the keys are see-through (boardWords: its words are on the board)
             // step K: one more line while composing
@@ -128,7 +130,7 @@ internal fun ThorKeyboardSheet(kb: KeyboardController, preview: Preview, moveLab
     val close by androidx.compose.runtime.rememberUpdatedState(onClose)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Board.DIM)).pointerInput(Unit) { detectTapGestures { close() } })
-        val more = if (kb.candidatesRow()) Board.GAP + Board.BAR else 0.dp
+        val more = if (kb.candidatesRow()) Board.GAP + Board.BAR else if (kb.guessRow()) Board.UNDER_BAR + Board.WORDS else 0.dp
         ThorKeyboardPanel(kb, overlay = true, preview = preview, moveLabel = moveLabel,
             // a tap between two buttons of the bar is not a tap on the app
             modifier = Modifier.fillMaxWidth().height(Board.height(if (kb.numberRowOn()) 5 else 4) + more)
@@ -160,6 +162,8 @@ private fun KeyGrid(kb: KeyboardController, width: Float, height: Float, options
     val heights = KeyGeometry.heights(rows.size, height)
     // 1.5-beta4 (batch 7, swipe typing): the glide layer over the keys ([glideInput]); its trail is drawn over them
     val trail = remember { GlideTrail() }
+    val board = remember(kb.page, kb.layout.id, kb.numberRowShown(), width, height) {
+        if (kb.page == Page.LETTERS) KeyGeometry.glideBoard(rows, kb.numberRowShown(), kb.layout.rows.flatten(), width, height) else null }
     Column(Modifier.fillMaxSize().glideInput(kb, trail, LocalGlass.current.accent)) {
         rows.forEachIndexed { r, row ->
             val widths = KeyGeometry.widths(row, width)
@@ -167,7 +171,7 @@ private fun KeyGrid(kb: KeyboardController, width: Float, height: Float, options
                 row.forEachIndexed { c, key ->
                     val face = PaddingValues(start = if (c == 0) Board.SIDE else half, top = if (r == 0) Board.UNDER_BAR else half,
                         end = if (c == row.lastIndex) Board.SIDE else half, bottom = if (r == rows.lastIndex) Board.SIDE else half)
-                    KeyCap(kb, key, r, c, focused = kb.focus == r to c, face = face, optionsRtl = optionsRtl,
+                    KeyCap(kb, key, r, c, board, focused = kb.focus == r to c, face = face, optionsRtl = optionsRtl,
                         modifier = Modifier.weight(widths[c].coerceAtLeast(0.01f)).fillMaxHeight())
                 }
             }
@@ -305,20 +309,26 @@ private fun androidx.compose.foundation.layout.RowScope.Bar(kb: KeyboardControll
     val g = LocalGlass.current
     val lit = kb.focusedBar()
     val room = Modifier.weight(1f).fillMaxHeight()
-    if (kb.glidedWord != null && kb.glideAlts.isNotEmpty()) {
-        // 1.5-beta4 (swipe typing, H14 iii): the glided word and the others it could be, until the next key: a tap on one
-        // puts it in its place. In the keyboard window's empty slot; on the other screen in place of the preview line
-        GlideRow(kb, room)
-    } else if (overlay) {
+    // 1.5-beta4 (swipe typing, H14 iii): the glided word and the others it could be, until the next key: a tap on one puts it in
+    // its place. In the keyboard window's empty slot; on the other screen in the words' row, or in place of the preview line
+    val glided = kb.glidedWord != null && kb.glideAlts.isNotEmpty()
+    if (overlay && glided && !kb.guessRow()) GlideRow(kb, room)
+    else if (overlay) {
         // What you're typing on the other screen, right here. b3za (seeth rule): see-through keys keep the typed text on a
         // solid backing (the board's colour, full alpha), as the labels and the ring: the page behind showed through it
         Box(room.clip(app.wayfinder.ui.CapsuleShape).background(previewBacking(g)).padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart) { PreviewLine(preview, kb.composing) }
-    // step K: in the keyboard window, the candidates (first box: what is being composed) while composing
-    } else if (kb.isComposing()) CandidateRow(kb, room)
+    }
     // b18n (N3-ui 1): the controller lights them too (Up from the top key row, KeyboardController.BAR) — A presses the lit one
     if (moveLabel != null) ModeCapsule(BarKey.TEXT, lit = { it == lit }) { kb.pressBar(it) }
-    if (!overlay && !kb.isComposing() && kb.glidedWord == null) Spacer(Modifier.weight(1f))
+    // step K: in the keyboard window, the candidates (first box: what is being composed) while composing. iiSU fork: after the
+    // capsule, which stays where it is when words come and go
+    if (!overlay) {
+        if (glided) GlideRow(kb, room)
+        else if (kb.isComposing()) CandidateRow(kb, room)
+        else Row(room.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) { kb.guesses.indices.forEach { GuessBox(kb, it, Modifier.height(34.dp).widthIn(min = 36.dp)) } }
+    }
     // 1.3.2 (GitHub #45): dim until something was copied
     RoundKey("Clipboard", { kb.pressBar(BarKey.CLIPBOARD) }, lit == BarKey.CLIPBOARD, dim = ClipHistory.items.isEmpty()) { BarIcon(Icons.Rounded.ContentPaste, it) }
     if (moveLabel != null) RoundKey(moveLabel, { kb.pressBar(BarKey.MOVE) }, lit == BarKey.MOVE) { ScreenIcon(moveLabel == KeyboardWords.MOVE_UP, size = 20.dp) }
@@ -493,6 +503,34 @@ private fun GlideRow(kb: KeyboardController, modifier: Modifier) {
     }
 }
 
+/** iiSU fork (DESIGN.md, Keyboard): the words that finish the one being typed, three places of one width; a glide's words
+ *  take the row while they show. */
+@Composable
+private fun WordRow(kb: KeyboardController, modifier: Modifier) {
+    if (kb.glidedWord != null && kb.glideAlts.isNotEmpty()) { GlideRow(kb, modifier); return }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Board.GAP)) {
+        for (i in 0 until WordGuess.MAX) if (i < kb.guesses.size) GuessBox(kb, i, Modifier.weight(1f).fillMaxHeight()) else Spacer(Modifier.weight(1f))
+    }
+}
+
+/** One word of [KeyboardController.guesses]: the one Space puts in is in colour; the controller's one, with the ring, while it
+ *  is on the row. The word as typed is between quotes. */
+@Composable
+private fun GuessBox(kb: KeyboardController, i: Int, modifier: Modifier) {
+    val g = LocalGlass.current
+    val word = kb.guesses.getOrNull(i) ?: return
+    val onRow = kb.focus?.first == KeyboardController.CANDS
+    val lit = i == if (onRow) kb.guessIndex else kb.guessFix
+    val shown = if (!kb.guessTyped || i > 0) word else if (kb.layout.locale.language == "fr") "« $word »" else "“$word”"
+    Box(
+        modifier.clip(Board.KEY_SHAPE).background(if (lit) g.accentFill() else androidx.compose.ui.graphics.SolidColor(g.fillWell))
+            .then(if (lit && onRow) Modifier.litRing(g, g.focusRing, Board.KEY_SHAPE) else Modifier)
+            .pointerInput(i) { detectTapGestures { kb.tapGuess(i) } }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { UserText(shown, color = if (lit) g.onAccent else g.textPrimary, fontSize = 17.sp, maxLines = 1) }
+}
+
 /** One box of [GlideRow]: [i] = its word in [KeyboardController.glideAlts] (-1 = the glided word, lit). A function of its
  *  own (the Compose compiler's StackOverflow on nested lambdas). */
 @Composable
@@ -511,11 +549,13 @@ private fun GlideBox(kb: KeyboardController, i: Int, text: String) {
 }
 
 @Composable
-private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, focused: Boolean, face: PaddingValues,
+private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, board: GlideBoard?, focused: Boolean, face: PaddingValues,
                    optionsRtl: Boolean, modifier: Modifier) {
     val g = LocalGlass.current
     val view = LocalView.current
-    var pressed by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    val meant by remember(row, col) { androidx.compose.runtime.derivedStateOf { (row to col) in kb.down } }
+    val pressed = held || meant
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val lift by animateFloatAsState(if (pressed) 1f else 0f, label = "press")
     val shiftOn = key.kind == KeyKind.SHIFT && kb.shiftOn()                       // 1.5-beta2 (Q2): L2 held too
@@ -530,18 +570,18 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
     // 1.5-beta2 (no dead space): the outer box is the touch area (the key's share of the gaps), the inner one the face
     Box(
         modifier
-            .pointerInput(key, kb.page, kb.layoutIndex, row, col, rtl) {
+            .pointerInput(key, kb.page, kb.layoutIndex, row, col, rtl, board) {
                 if (key.kind == KeyKind.BACKSPACE) {
                     // Hold to repeat.
                     awaitEachGesture {
                         awaitFirstDown()
-                        pressed = true; tap()
+                        held = true; tap()
                         // 1.5-beta2 (GitHub #129, review): a repeat only once the field has had the last one (repeatReady),
                         // at the field's speed: a slow field doesn't pile up deletes that go on after the key is let go
                         val repeat = scope.launch { delay(420); while (true) { if (kb.repeatReady()) kb.press(key); delay(55) } }
                         // finally: a page / layout change mid-hold cancels this gesture — the repeat
                         // kept deleting every 55 ms (review 2026-09-25)
-                        try { waitForUpOrCancellation() } finally { repeat.cancel(); pressed = false }
+                        try { waitForUpOrCancellation() } finally { repeat.cancel(); held = false }
                     }
                 } else if (key.kind == KeyKind.SPACE) {
                     // 1.3 (Reddit): hold Space and slide = move the text cursor, like Gboard. A tap types a
@@ -549,7 +589,7 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                     val step = 14.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        pressed = true
+                        held = true
                         var moved = 0; var sliding = false; var longDone = false
                         val t0 = down.uptimeMillis
                         try {
@@ -568,7 +608,7 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                                     if (kb.openPopup(key)) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) else kb.nextLayout()
                                 }
                             }
-                        } finally { pressed = false }
+                        } finally { held = false }
                         if (!sliding && !longDone) tap()
                     }
                 } else if (key.kind == KeyKind.CHAR) {
@@ -578,16 +618,24 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                     // picked by a second tap: a slide now (the bar's boxes still take a tap if the hold was cut short). The
                     // controller's hold A, then A, is unchanged (KeyboardController.controllerLongPress).
                     val step = 28.dp.toPx()
+                    val at = board?.keys?.indexOf(key.text) ?: -1
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        pressed = true
+                        // near an edge, the letter meant may be the next key's ([KeyAim])
+                        val aim = if (at < 0) null else kb.aim(board!!, board.x(at, down.position.x / density), board.y(at, down.position.y / density))
+                        val place = if (aim != null) aim.row to aim.col else row to col
+                        kb.down += place
                         try {
                             var gone = false
                             val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                 waitForUpOrCancellation().also { if (it == null) gone = true }
                             }
-                            if (up != null) { up.consume(); tap(); return@awaitEachGesture }
-                            if (gone || !kb.openPopup(key, row, col)) return@awaitEachGesture
+                            if (up != null) {
+                                up.consume()
+                                if (aim == null) tap() else { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); kb.tap(aim) }
+                                return@awaitEachGesture
+                            }
+                            if (gone || !kb.openPopup(aim?.key ?: key, place.first, place.second)) return@awaitEachGesture
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             val count = kb.popup?.second?.size ?: 0
                             while (true) {
@@ -598,10 +646,10 @@ private fun KeyCap(kb: KeyboardController, key: KeySpec, row: Int, col: Int, foc
                                 if (want != kb.popupIndex) kb.movePopup(want - kb.popupIndex)
                                 c.consume()
                             }
-                        } finally { pressed = false }
+                        } finally { kb.down -= place }
                     }
                 } else detectTapGestures(
-                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onPress = { held = true; tryAwaitRelease(); held = false },
                     onLongPress = {
                         if (kb.openPopup(key, row, col)) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         else if (key.kind == KeyKind.SPACE) kb.nextLayout()

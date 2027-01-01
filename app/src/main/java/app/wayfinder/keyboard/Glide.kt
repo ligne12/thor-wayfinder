@@ -22,6 +22,10 @@ class GlideBoard(
     fun cx(i: Int): Float = (left[i] + right[i]) / 2f / keyW
     fun cy(i: Int): Float = (top[i] + bottom[i]) / 2f / keyH
 
+    /** iiSU fork: a point of key [i]'s touch area, on the board. */
+    fun x(i: Int, inside: Float): Float = left[i] + inside
+    fun y(i: Int, inside: Float): Float = top[i] + inside
+
     /** The letter key whose touch area holds ([x], [y]) dp, or -1 (a digit, Shift, Space, the bar: no glide starts there). */
     fun keyAt(x: Float, y: Float): Int {
         for (i in keys.indices) if (x >= left[i] && x < right[i] && y >= top[i] && y < bottom[i]) return i
@@ -257,19 +261,31 @@ object GlideData {
     @Synchronized fun lexicons(layout: KbLayout): List<GlideLexicon> {
         val langs = WordList.listsFor(layout.id)
         if (!forTest) {
-            lists.keys.retainAll(langs.toSet())
+            lists.keys.retainAll(langs + inUse)
             lexicons.keys.retainAll(langs.map { "${layout.id}/$it" }.toSet())
         }
         return langs.mapNotNull { lang ->
             lexicons.getOrPut("${layout.id}/$lang") {
-                val wl = lists[lang] ?: open?.let { o ->
-                    runCatching { WordList.read(o(WordList.asset(lang))) }
-                        .onFailure { android.util.Log.w("ThorKeyboard", "word list $lang: ${it.message}") }.getOrNull()
-                }?.also { lists[lang] = it } ?: return@mapNotNull null
-                GlideLexicon(wl, layout)
+                GlideLexicon(list(lang) ?: return@mapNotNull null, layout)
             }
         }
     }
+
+    /** iiSU fork: [layout]'s lists alone, for the word being typed ([WordGuess]): read when missing, as [lexicons]. */
+    @Synchronized fun words(layout: KbLayout): List<WordList> {
+        val langs = WordList.listsFor(layout.id)
+        if (!forTest) lists.keys.retainAll(langs + inUse)
+        return langs.mapNotNull { list(it) }
+    }
+
+    /** iiSU fork: the lists of every layout switched on: a word of another one of them is no mistake ([WordFix]). */
+    @Volatile var inUse: Set<String> = emptySet()
+    @Synchronized fun others(layout: KbLayout): List<WordList> = (inUse - WordList.listsFor(layout.id).toSet()).mapNotNull { list(it) }
+
+    private fun list(lang: String): WordList? = lists[lang] ?: open?.let { o ->
+        runCatching { WordList.read(o(WordList.asset(lang))) }
+            .onFailure { android.util.Log.w("ThorKeyboard", "word list $lang: ${it.message}") }.getOrNull()
+    }?.also { lists[lang] = it }
 
     /** The keyboard goes: the lists with it. */
     @Synchronized fun drop() { if (!forTest) { lists.clear(); lexicons.clear() } }

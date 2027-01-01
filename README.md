@@ -41,6 +41,8 @@ three: Android, iiSU and Wayfinder.
   in sight above it; PC is the same board with Ctrl, Fn and the arrows, each key down for as long as the finger, and a trackpad;
   Pads are the numpad, emulator, media and video keys, your own and the guide. It opens in Android's language (AZERTY in French,
   its accents held on the number row), and its keys are iiSU's.
+  Text shows the words that finish the one being typed, and Space puts a slip right ("bonjoir": bonjour, "jai ete": j'ai
+  été): the word as typed stays one tap away, and is then left alone. A tap between two letters types the likelier one.
 - **Hold a tile** (new; control center, notification center — a finger held, X, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.
