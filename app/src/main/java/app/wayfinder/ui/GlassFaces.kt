@@ -26,7 +26,7 @@ fun GlassColors.accentFill(vertical: Boolean = false): Brush =
 /** The glass rim: a hairline bright at the top-left, clear at [clearAt], faint at the bottom-right. [topAlpha]: the top
  *  colour's alpha instead of the theme's (keys: 0.7). */
 fun Modifier.glassRim(g: GlassColors, shape: Shape, clearAt: Float = 0.42f, topAlpha: Float? = null, width: Dp = 1.dp): Modifier =
-    if (g.plain) border(width, g.keyEdge, shape)          // 1.5-beta3 (step L): Plain's key edge, solid and faint
+    if (g.plain || g.iisuKeys) border(width, g.keyEdge, shape)          // 1.5-beta3 (step L): Plain's key edge, solid and faint
     else border(
         width,
         Brush.linearGradient(0f to (if (topAlpha == null) g.rimTop else g.rimTop.copy(alpha = topAlpha)), clearAt to Color.Transparent, 1f to g.rimBottom),
@@ -35,7 +35,14 @@ fun Modifier.glassRim(g: GlassColors, shape: Shape, clearAt: Float = 0.42f, topA
 
 /** 1.5-beta3 (step L): a key's edge in the Plain look: the text colour at 16 % — faint on a plain key, and what shows a black
  *  key on a black board (Black keys: #292929, the mockup's edge). Not the card outline (3 : 1 on every key was a grid). */
-val GlassColors.keyEdge: Color get() = textPrimary.copy(alpha = 0.16f)
+val GlassColors.keyEdge: Color get() = if (iisuKeys) surfaces.keyLine else textPrimary.copy(alpha = 0.16f)
+
+/** iiSU fork: these are the keyboards' default colours (KeyboardLook's iisuKeys). */
+val GlassColors.iisuKeys: Boolean get() = surfaces.keyLine != Color.Unspecified
+
+/** iiSU fork: the Enter key: iiSU's value pill there, the accent in the other looks; and its mark. */
+val GlassColors.enterFill: Brush get() = if (iisuKeys) androidx.compose.ui.graphics.SolidColor(surfaces.enter) else accentFill(vertical = true)
+val GlassColors.onEnter: Color get() = if (iisuKeys) inkOn(surfaces.enter.toArgb()) else onAccent
 
 /** [litRing] in the window's colours ([LocalGlass]): the deck's lit cells (its litRim). */
 fun Modifier.litRing(color: Color, shape: Shape): Modifier = composed { litRing(LocalGlass.current, color, shape) }

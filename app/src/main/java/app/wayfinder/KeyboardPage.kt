@@ -120,7 +120,7 @@ fun KeyboardPage(myDisplayId: Int, onBack: () -> Unit) {
         SettingCard(
             NavCards.KB_WHERE,
             kbGreyed ?: if (KeyboardSettings.placement == KeyboardPlacement.OTHER_SCREEN)
-                "With a text box on the top screen, the keyboard fills the bottom one: the game keeps the top."
+                "With a text box on the top screen, the keys open on the bottom one: the game keeps the top."
             else "Always at the bottom of the screen you're typing on, like a phone",
         ) {
             GlassSegmentedControl(listOf("Bottom screen", "Same screen"), KeyboardSettings.placement.ordinal,
@@ -137,14 +137,20 @@ fun KeyboardPage(myDisplayId: Int, onBack: () -> Unit) {
         SettingCard(NavCards.KB_DPAD,
             short = if (KeyboardSettings.dpadKeys) "On: the D-pad moves between keys, the left stick moves the text cursor"
                 else "Off: the left stick picks keys, the D-pad moves the text cursor",
-            more = "The keyboard shows what each button does: its ${app.wayfinder.keyboard.KeyboardWords.BUTTONS} key, or click the left stick.",
+            more = "Click the left stick on the keyboard to see what each button does.",
             checked = KeyboardSettings.dpadKeys, onChecked = { KeyboardSettings.chooseDpadKeys(it) })
 
-        // 1.5-beta2 (Q7, GitHub D#125 / #106): off by default
+        // 1.5-beta2 (Q7, GitHub D#125 / #106); iiSU fork: on by default
         SettingCard(NavCards.KB_NUMBERS,
             if (KeyboardSettings.numberRow) "On: a row of numbers from 1 to 0 above the letters"
             else "Off: the numbers are on ?123, or hold a key of the top row",
             checked = KeyboardSettings.numberRow, onChecked = { KeyboardSettings.chooseNumberRow(it) })
+
+        // iiSU fork (DESIGN.md, Keyboard)
+        SettingCard(NavCards.KB_FIX,
+            if (KeyboardSettings.autoFix) "On: Space puts in the word in colour above the keys"
+            else "Off: your words stay as typed",
+            checked = KeyboardSettings.autoFix, onChecked = { KeyboardSettings.chooseAutoFix(it) })
 
         // 1.5-beta4 (batch 7, swipe typing, GitHub D#123; H14 i): on by default. Its line says where it works
         SettingCard(NavCards.KB_SWIPE,
@@ -178,14 +184,13 @@ fun KeyboardPage(myDisplayId: Int, onBack: () -> Unit) {
         // its section has its own header). 1.5-beta3 (F10): its own fold, named after it
         DeckEditorSection()
 
-        // 1.4 (plan §10.2). 1.5-beta3 (C5): cut — the keyboard shows the same legend (its Buttons key, or L3); the D-pad
+        // 1.4 (plan §10.2). 1.5-beta3 (C5): cut — the keyboard shows the same legend (L3); the D-pad
         // card's "?" says so. Undo: Simplify.C5 = false
         if (!Simplify.C5) MoreOptions("the controller's keys") {
         SectionHeader("With the controller")
-        // review KB2: the legend's key by its label on the keyboard (was "?")
-        app.wayfinder.ui.Caption("Also on the keyboard: the ${app.wayfinder.keyboard.KeyboardWords.BUTTONS} key, or click the left stick.")
+        app.wayfinder.ui.Caption("Also on the keyboard: click the left stick.")
         GlassPanel(Modifier.fillMaxWidth(), radius = Radii.Card) {
-            KeyboardControlsLegend(Modifier.fillMaxWidth().padding(16.dp).height(300.dp), big = false)
+            KeyboardControlsLegend(Modifier.fillMaxWidth().padding(16.dp).height(300.dp))
         }
         }
     }

@@ -441,14 +441,8 @@ internal class FieldSink(
         send { ic ->
             val before = if (old.isEmpty()) null else ic.getTextBeforeCursor(old.length, 0)
             if (before != null) seen(ic, before, old.length)
-            if (before?.toString() == old && ic.getSelectedText(0).isNullOrEmpty()) {
-                val n = old.codePointCount(0, old.length)
-                ic.beginBatchEdit()
-                ic.deleteSurroundingTextInCodePoints(n, 0)
-                if (text.isNotEmpty()) ic.commitText(text, 1)
-                ic.endBatchEdit()
-                typed(ic, List(n) { Edit(null) } + (if (text.isNotEmpty()) listOf(Edit(text)) else emptyList()))
-            } else if (text.isNotEmpty()) { ic.commitText(text, 1); typed(ic, listOf(Edit(text))) }
+            if (before?.toString() == old && ic.getSelectedText(0).isNullOrEmpty()) swap(ic, old, text)
+            else if (text.isNotEmpty()) { ic.commitText(text, 1); typed(ic, listOf(Edit(text))) }
             else when (deleteIn(ic)) {
                 Deleted.CHAR -> typed(ic, listOf(Edit(null)))
                 Deleted.NOTHING -> {}
@@ -456,6 +450,28 @@ internal class FieldSink(
             }
         }
         edited()
+    }
+
+    /** [old], just before the cursor, becomes [text] (typing thread). */
+    private fun swap(ic: InputConnection, old: String, text: String) {
+        val n = old.codePointCount(0, old.length)
+        ic.beginBatchEdit()
+        ic.deleteSurroundingTextInCodePoints(n, 0)
+        if (text.isNotEmpty()) ic.commitText(text, 1)
+        ic.endBatchEdit()
+        typed(ic, List(n) { Edit(null) } + (if (text.isNotEmpty()) listOf(Edit(text)) else emptyList()))
+    }
+
+    /** iiSU fork: [KeySink.fix], decided on the typing thread, in order with the typing: the word is the one the field has. */
+    override fun fix(fix: (String) -> FixedWord?, done: (FixedWord) -> Unit) {
+        send { ic ->
+            val before = ic.getTextBeforeCursor(KeySink.FIX_CHARS, 0) ?: return@send
+            seen(ic, before, KeySink.FIX_CHARS)
+            val f = fix(before.toString()) ?: return@send
+            if (!ic.getSelectedText(0).isNullOrEmpty() || ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetter() == true) return@send
+            swap(ic, f.typed, f.word)
+            main(Runnable { done(f) })
+        }
     }
 
     /** Preview questions asked so far (main thread): only the newest is asked and shown. */
@@ -479,5 +495,22 @@ internal class FieldSink(
             val p = Preview(clean(before), clean(after))
             if (answer != null) main(Runnable { if (asked == previewAsks) answer(p) })
         }
+    }
+}
+
+/** iiSU fork: DroidDeck's own field for its keyboard. It says there is nothing before the cursor whatever its guest holds:
+ *  an empty answer is "not known" here, so ⌫ sends its key ([FieldSink] sent nothing). [asKeys] ([KeyboardRules.typesAsKeys]):
+ *  each character goes as its key; one with no key (é, an emoji) is committed as before. */
+internal class DroidDeckConnection(val field: InputConnection, val asKeys: Boolean) :
+    android.view.inputmethod.InputConnectionWrapper(field, false) {
+    private val keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = field.getTextBeforeCursor(n, flags)?.ifEmpty { null }
+    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+        if (!asKeys) return field.commitText(text, newCursorPosition)
+        for (c in text?.codePoints()?.toArray() ?: IntArray(0)) {
+            val one = String(Character.toChars(c))
+            keys.getEvents(one.toCharArray())?.forEach { field.sendKeyEvent(it) } ?: field.commitText(one, 1)
+        }
+        return true
     }
 }

@@ -215,6 +215,9 @@ data class GlassSurfaces(
     // header and footer lines, its hints): the board's colour at the alpha those words still read at over any game
     // ([boardWords]). Unspecified (no plate) when nothing is see-through
     val wordPlate: Color = Color.Unspecified,
+    // iiSU fork: the keyboards' default look ([iisuKeys]): the one line around a key, and Enter's colour. Unspecified elsewhere
+    val keyLine: Color = Color.Unspecified,
+    val enter: Color = Color.Unspecified,
 )
 
 /** 1.5-beta3 (token pass): the [GlassSurfaces] of a [dark] or light side whose base is [base]. The white and black at fixed

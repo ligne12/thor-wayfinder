@@ -34,6 +34,9 @@ class WordList private constructor(
 
     /** The word of [rank] (0 = the most used). */
     fun word(rank: Int): String = text.substring(starts[rank], starts[rank + 1] - 1)
+    /** iiSU fork: its length and its [k]th letter, without a copy (a correction looks at every word). */
+    fun length(rank: Int): Int = starts[rank + 1] - 1 - starts[rank]
+    fun at(rank: Int, k: Int): Char = text[starts[rank] + k]
 
     /** [rank]'s word is flagged offensive: offered only on a best match, never as another word or a correction. */
     fun isOffensive(rank: Int): Boolean = offensive[rank]
@@ -61,7 +64,18 @@ class WordList private constructor(
         return n - word.length
     }
 
+    /** iiSU fork: the ranks of the words that begin with [start] (lower case), most used first; a plain letter of it stands for
+     *  its accented ones too. */
+    fun startingWith(start: String): Sequence<Int> = (0 until size).asSequence().filter { r ->
+        starts[r + 1] - 1 - starts[r] >= start.length &&
+            start.indices.all { k -> val c = text[starts[r] + k]; c == start[k] || plain(c) == start[k] }
+    }
+
     companion object {
+        /** Latin, Greek and Cyrillic letters without their accents. */
+        private val PLAIN = CharArray(0x500) { java.text.Normalizer.normalize(Char(it).toString(), java.text.Normalizer.Form.NFD)[0] }
+        fun plain(c: Char): Char = if (c.code < PLAIN.size) PLAIN[c.code] else c
+
         /** The lists made (tools/wordlists/build_wordlists.py): the plain layouts that glide. Not uk (held: about 43 % of
          *  its source list is Russian), not ar / he (no glide), not ja / zh / ko (composed). */
         val LANGS: List<String> = listOf("en", "fr", "es", "pt_br", "de", "it", "sv", "fi", "no", "da", "pl", "tr", "ru", "el")

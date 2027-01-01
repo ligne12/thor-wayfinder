@@ -164,12 +164,14 @@ object NavCards {
     val KB_SHOWN = NavCard("keyboard:pads_shown", HubPage.KEYBOARD, "Visible pads", inMore = true, fold = KB_DECK.title)
     /** b18i (D3, GitHub #99): the thin keyboard window on the typing screen (some games need it) — under Where it opens. */
     val KB_BAR = NavCard("keyboard:thin_bar", HubPage.KEYBOARD, Say.THIN_BAR)
-    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters, off by default (KeyboardPage.kt). */
+    /** 1.5-beta2 (Q7, GitHub D#125 / #106): a row of numbers above the letters, on by default (KeyboardPage.kt). */
     val KB_NUMBERS = NavCard("keyboard:number_row", HubPage.KEYBOARD, "Number row")
     /** 1.5-beta4 (batch 7, swipe typing, GitHub D#123; H14 i): slide across the letters to type a word, on by default. */
     val KB_SWIPE = NavCard("keyboard:swipe", HubPage.KEYBOARD, "Swipe to type")
     /** 1.5-beta4 (batch 7): swipe offers no offensive word while on (the default). */
     val KB_SWIPE_BLOCK = NavCard("keyboard:swipe_block", HubPage.KEYBOARD, "Block offensive words")
+    /** iiSU fork: Space and punctuation put the word right, on by default. */
+    val KB_FIX = NavCard("keyboard:fix", HubPage.KEYBOARD, "Auto-correction")
     /** 1.5-beta3 (step L): the keys' look, three pictures (Glass, Plain,
      *  Black keys), with its two rows: the key colours and "See-through keys" (kbname). Both keyboards (kbscope = both). */
     val KB_LOOK = NavCard("keyboard:look", HubPage.KEYBOARD, "Key style")
@@ -271,6 +273,7 @@ object NavCards {
         KEEP_PLACE,                                                        // 1.5-beta3 b3zb (T16)
         DOCK_SCREENS,                                                      // 1.5-beta3 b3zb (GitHub #153)
         KB_SWIPE, KB_SWIPE_BLOCK,                                          // 1.5-beta4 (batch 7, D#123)
+        KB_FIX,                                                            // iiSU fork
         HELP_SCREEN_LOG,                                                   // 1.5 (GitHub #159)
         WIFI_GUARD)                                                        // 1.5-beta4 (the Wi-Fi scanner hang)
 

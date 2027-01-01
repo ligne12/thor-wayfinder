@@ -34,6 +34,15 @@ three: Android, iiSU and Wayfinder.
   volume.
 - **Power menu** (new): the power button held opens Sleep, Restart and Shut down on a sheet over the game, driven with the
   controller, instead of Android's menu. Sleep has the focus, and with a game open the other two ask for a second press.
+- **Performance sheet** (new): "Managed by", held in the control center, says who runs the Thor's speeds — Pulse,
+  ClusterTune, both, or Wayfinder with AYN's own modes — and L1 / R1 change it: a paused one is stopped, and gets its profile
+  back when it returns. ClusterTune's profiles, or AYN's performance and fan, are right under.
+- **One keyboard**: Text, PC and Pads under one capsule, with the same keys. Text takes only the bottom of the screen, the app
+  in sight above it; PC is the same board with Ctrl, Fn and the arrows, each key down for as long as the finger, and a trackpad;
+  Pads are the numpad, emulator, media and video keys, your own and the guide. It opens in Android's language (AZERTY in French,
+  its accents held on the number row), and its keys are iiSU's.
+  Text shows the words that finish the one being typed, and Space puts a slip right ("bonjoir": bonjour, "jai ete": j'ai
+  été): the word as typed stays one tap away, and is then left alone. A tap between two letters types the likelier one.
 - **Hold a tile** (new; control center, notification center — a finger held, X, or A held): its options, as on iOS — Wi-Fi
   networks, Bluetooth devices, Do not disturb, Night light, Extra dim, the speaker, the stick lights — or a value picked
   directly (performance, fan, controller lock, frame rate, boost, face buttons, L2 / R2). A short press does what it did.
@@ -236,7 +245,7 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
 <details>
 <summary><b>Keyboard & mouse</b></summary>
 
-- A deck on the other screen (Home + Y): PC keys, trackpad, numpad, emulator, media, video, "My pad", and the
+- On the other screen (Home + Y): the PC keys, or the pads — trackpad, numpad, emulator, media, video, your own, and the
   game's **Guide** (its guide page and your notes, even over dual-screen games)
 - Trackpad gestures (2-finger tap = right click, 2-finger drag = scroll, hold + move = drag), sticky
   Ctrl / Shift / Alt / Win
@@ -246,14 +255,14 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
 - Stick-as-mouse mode, and "Use the controller here" to work the deck with the D-pad and A
 - Mouse mode: a pointer any controller moves, also on a TV (hold both stick clicks for 2 seconds); the left stick
   moves it, the right stick scrolls, the triggers click and right click
-- My pad: your own keys and text snippets; a simpler keyboard page
+- Custom pad: your own keys and text snippets
 - Wayfinder Keyboard: type with the controller, 20 languages (Japanese, Chinese and Korean included, their
   dictionaries inside the app), accents, password-safe; opens on the other screen so the game keeps its own; pick
   keys with the D-pad (option); hold Space and slide to move the cursor; emoji; a clipboard with your last 5 copied
   texts (also in the deck, pasted into the game's screen)
 - Swipe to type: slide across the letters and lift; it learns nothing, and Block offensive words keeps swear words
   out
-- How the keys look: Glass, Plain or Black keys, your own key colours, see-through keys; an optional number row
+- How the keys look: Glass, Plain or Black keys, your own key colours, see-through keys; a number row (can be hidden)
 
 </details>
 

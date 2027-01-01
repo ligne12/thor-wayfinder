@@ -36,9 +36,9 @@ object DeckSettings {
         private set
     var custom by mutableStateOf(listOf<CustomKey>())
         private set
-    /** 1.3 (GitHub #26): the PC keys in their Simple layout ([PC_SIMPLE]). */
-    var simpleKeys by mutableStateOf(false)
-        private set
+    /** iiSU fork: the last pad open that was not the PC keys: the one Pads opens. */
+    private var lastInPads = PAD_TRACKPAD
+    fun padsPad(): String = DeckShown.open(lastInPads, PAD_TRACKPAD, hiddenPads)
     /** 1.3 (GitHub #36): the trackpad sends finger touches (a pointer on the game's screen), not a mouse.
      *  1.5-beta3 (F14): the mode the deck works in: the stored one ([storedTouch], [storedDirect]) unless it is hidden, then
      *  the next shown one ([DeckShown.effective]); with nothing hidden, exactly the stored values (as before). */
@@ -92,7 +92,7 @@ object DeckSettings {
         prefs.edit().apply { if (value.isEmpty()) remove(key) else putString(key, value) }.apply()
     }
 
-    /** The mode tab's press ([DeckShown.next]): both stored values written, as the cycle always set them. */
+    /** [m] picked on the trackpad: both stored values written. */
     fun chooseMode(m: DeckShown.Mode) {
         storedTouch = m != DeckShown.Mode.MOUSE; storedDirect = m == DeckShown.Mode.DIRECT
         prefs.edit().putBoolean("touch_mode", storedTouch).putBoolean("direct_touch", storedDirect).apply()
@@ -111,7 +111,6 @@ object DeckSettings {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("thor_deck", Context.MODE_PRIVATE)
         autoPick = prefs.getBoolean("auto_pick", true)
-        simpleKeys = prefs.getBoolean("simple_keys", false)
         storedTouch = prefs.getBoolean("touch_mode", false)
         storedDirect = prefs.getBoolean("direct_touch", false)
         // 1.5-beta3 (F14): new keys, absent = nothing hidden
@@ -121,6 +120,7 @@ object DeckSettings {
         directPointer = prefs.getBoolean("direct_pointer", true)
         pointerSpeed = PointerSpeed.clamp(runCatching { prefs.getInt("pointer_speed", PointerSpeed.DEFAULT) }.getOrDefault(PointerSpeed.DEFAULT))
         lastPad = prefs.getString("last_pad", PAD_PC) ?: PAD_PC
+        lastInPads = prefs.getString("last_in_pads", PAD_TRACKPAD) ?: PAD_TRACKPAD
         runCatching {
             val o = JSONObject(prefs.getString("per_app", "{}") ?: "{}")
             o.keys().forEach { perApp[it] = o.getString(it) }
@@ -146,14 +146,14 @@ object DeckSettings {
     /** The user picked [padId] while [pkg] was in front. */
     fun choose(pkg: String?, padId: String) {
         lastPad = padId
+        if (padId != PAD_PC) lastInPads = padId
         if (pkg != null) perApp[pkg] = padId
-        prefs.edit().putString("last_pad", padId)
+        prefs.edit().putString("last_pad", padId).putString("last_in_pads", lastInPads)
             .putString("per_app", JSONObject(perApp as Map<*, *>).toString()).apply()
     }
 
     fun setAutoPickOn(on: Boolean) { autoPick = on; prefs.edit().putBoolean("auto_pick", on).apply() }
 
-    fun chooseSimpleKeys(on: Boolean) { simpleKeys = on; prefs.edit().putBoolean("simple_keys", on).apply() }
     fun chooseTouchMode(on: Boolean) { storedTouch = on; prefs.edit().putBoolean("touch_mode", on).apply(); applyModes() }
 
     fun setCustomKeys(keys: List<CustomKey>) {

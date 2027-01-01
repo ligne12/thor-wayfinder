@@ -90,9 +90,9 @@ fun DeckGuidePane(pkg: String?, appLabel: String?, onClose: () -> Unit, modifier
             Chip("Guide", selected = !notesTab) { notesTab = false }
             Chip("Notes", selected = notesTab) { notesTab = true }
             if (!notesTab) {
-                Chip("‹ Back", selected = false) { web?.let { if (it.canGoBack()) it.goBack() } }
+                Chip("‹ Back", selected = false) { app.wayfinder.GuideCache.back(web, game) }
                 val offline = app.wayfinder.GuideCache.isOffline(web)
-                Chip(if (pinned != null && (pinned == web?.url || offline)) "📌 Pinned" else "📌 Pin", selected = false) {
+                Chip(app.wayfinder.GuideCache.keepLabel(pinned != null && (pinned == web?.url || offline)), selected = false) {
                     val w = web ?: return@Chip
                     if (offline) return@Chip   // the saved copy is showing: it IS the pinned page
                     val u = w.url ?: return@Chip

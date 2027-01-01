@@ -17,8 +17,8 @@ import app.wayfinder.ui.ThorGlassTheme
  * The keyboard drawn on the OTHER screen (the text field's screen keeps its full
  * size). An accessibility overlay: it can live on any display, and being
  * NOT_FOCUSABLE its touches never move input focus away from the field — keystrokes
- * go through the IME's InputConnection as usual. The real background shows through,
- * blurred (same system blur as the Hub's glass).
+ * go through the IME's InputConnection as usual. The keys stand at the bottom, the
+ * screen's app dimmed above them ([ThorKeyboardSheet]).
  */
 class KeyboardOverlay(private val service: AccessibilityService) {
 
@@ -80,13 +80,8 @@ class KeyboardOverlay(private val service: AccessibilityService) {
                         androidx.compose.runtime.snapshotFlow { app.wayfinder.ui.KeyLooks.blurs(service) }
                             .collect { blur -> mainH.post { reblur(blur) } }
                     }
-                    ThorKeyboardPanel(
-                        ime.kb, overlay = true, preview = ime.preview,
-                        modifier = Modifier.fillMaxSize(),
-                        onHide = { ime.close() },
-                        moveLabel = ime.overlayMoveLabel(),
-                        onMove = { ime.moveToSameScreen() },
-                    )
+                    if (half) ThorKeyboardPanel(ime.kb, overlay = true, preview = ime.preview, modifier = Modifier.fillMaxSize(), moveLabel = ime.overlayMoveLabel())
+                    else ThorKeyboardSheet(ime.kb, ime.preview, ime.overlayMoveLabel()) { ime.close() }
                 }}}
             }
         }
@@ -114,6 +109,7 @@ class KeyboardOverlay(private val service: AccessibilityService) {
         return try {
             wm.addView(v, lp)
             view = v; this.wm = wm; this.owner = owner; this.displayId = displayId; this.lp = lp
+            app.wayfinder.deck.InputDeck.live?.under(displayId)
             KeyboardRules.OverlayResult.UP
         } catch (e: Exception) {
             Log.w("ThorKeyboard", "overlay on display $displayId failed: ${e.message}")
@@ -126,5 +122,6 @@ class KeyboardOverlay(private val service: AccessibilityService) {
         runCatching { wm?.removeViewImmediate(v) }
         owner?.destroy()
         view = null; wm = null; owner = null; displayId = null; lp = null
+        app.wayfinder.deck.InputDeck.live?.under(null)
     }
 }

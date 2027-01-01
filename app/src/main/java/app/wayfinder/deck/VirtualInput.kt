@@ -3,6 +3,9 @@ package app.wayfinder.deck
 import android.content.Context
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.wayfinder.InputMonitor
 import app.wayfinder.PServiceBridge
 
@@ -15,15 +18,28 @@ object VirtualInput {
     /** The game's screen (the other one from the deck). */
     @Volatile var targetDisplay: Int = android.view.Display.DEFAULT_DISPLAY
 
+    /** iiSU fork: Num Lock, on at the start as on a PC. An injected key has only the meta state it carries, and without this
+     *  one Android's key map (Virtual.kcm) reads the numpad as arrows, OK, Home, End: no digit was ever typed. */
+    var numLock by mutableStateOf(true)
+        private set
+    /** [code] goes down or up: the Num key turns [numLock] over as it goes down. */
+    fun numLockKey(code: Int, down: Boolean) { if (down && code == KeyEvent.KEYCODE_NUM_LOCK) numLock = !numLock }
+    /** The meta state of key [code]: [meta], with Num Lock on a numpad key it changes. */
+    fun numLockMeta(code: Int, meta: Int): Int =
+        if (numLock && (code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 || code == KeyEvent.KEYCODE_NUMPAD_DOT)) meta or KeyEvent.META_NUM_LOCK_ON
+        else meta
+
     /** A key of the deck. 1.5-beta3 (KBD-147): from Wayfinder Keys, the deck's keyboard device, when the helper can
      *  ([KeysDevice.viaDevice]), else injected. [onDevice] false: always injected (typed text and pastes: a burst of keys
      *  must keep its order, and two ways could swap two keys). */
-    fun key(code: Int, down: Boolean, meta: Int = 0, onDevice: Boolean = true) =
+    fun key(code: Int, down: Boolean, meta: Int = 0, onDevice: Boolean = true) {
+        numLockKey(code, down)
         InputMonitor.send(keyLine(code, down, meta, targetDisplay, onDevice))
+    }
 
     /** The helper's command for one key ([app.wayfinder.RootInjector] "K"). */
     internal fun keyLine(code: Int, down: Boolean, meta: Int, display: Int, onDevice: Boolean): String =
-        "K $code ${if (down) 1 else 0} $meta $display" + if (onDevice) " 1" else ""
+        "K $code ${if (down) 1 else 0} ${numLockMeta(code, meta)} $display" + if (onDevice) " 1" else ""
 
     /** Keyboard & mouse opened: the helper makes Wayfinder Keys now if it isn't there yet, so its first key can use it. */
     fun keysReady() = InputMonitor.send("KS")
@@ -48,18 +64,27 @@ object VirtualInput {
         val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
         if (text.all { map.getEvents(charArrayOf(it)) != null }) { type(text); return }
         val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-        val before = runCatching { cm.primaryClip }.getOrNull()
-        val ok = runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText("Wayfinder", text)) }.isSuccess
+        val before = if (giveBack != null) ownClip else runCatching { cm.primaryClip }.getOrNull()
+        val ok = runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText(CLIP, text)) }.isSuccess
         if (!ok) { type(text); return }
         val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         key(KeyEvent.KEYCODE_CTRL_LEFT, true, ctrl, onDevice = false)
         tap(KeyEvent.KEYCODE_V, ctrl)
         key(KeyEvent.KEYCODE_CTRL_LEFT, false, 0, onDevice = false)
-        // the user's own clip back once the paste went through
-        if (before != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            runCatching { cm.setPrimaryClip(before) }
-        }, 800)
+        // the user's own clip back once the paste went through: once, after the last of several letters typed in a row
+        giveBack?.let(main::removeCallbacks)
+        ownClip = before
+        giveBack = Runnable {
+            giveBack = null; ownClip = null
+            if (before != null) runCatching { cm.setPrimaryClip(before) }
+        }.also { main.postDelayed(it, 800) }
     }
+
+    /** The label of what [paste] puts on the clipboard: not a copy of the user's ([app.wayfinder.keyboard.ClipHistory]). */
+    const val CLIP = "Wayfinder"
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var giveBack: Runnable? = null
+    private var ownClip: android.content.ClipData? = null
 
     fun mouseMove(dx: Int, dy: Int) { if (dx != 0 || dy != 0) InputMonitor.send("M $dx $dy") }
     fun mouseButton(button: Int, down: Boolean) = InputMonitor.send("B $button ${if (down) 1 else 0}")
@@ -68,8 +93,8 @@ object VirtualInput {
     fun releaseMouse() = InputMonitor.send("R")
 
     // ── volume / brightness (no key injection needed) ─────────────────────
-    fun volume(ctx: Context, direction: Int) =   // iiSU fork: Wayfinder's volume bar, as the volume keys
-        app.wayfinder.VolumeBar.adjust(ctx, direction, app.wayfinder.ForegroundAppService.controllerScreen() ?: 0)
+    /** iiSU fork: Wayfinder's volume bar, on the game's screen: the controller's is the deck's own once a finger is on it. */
+    fun volume(ctx: Context, direction: Int) = app.wayfinder.VolumeBar.adjust(ctx, direction, targetDisplay)
 
     /**
      * Per-screen brightness, one eye-scale step — the same per-display control as the

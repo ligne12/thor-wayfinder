@@ -16,17 +16,27 @@ object Tuners {
     @Volatile private var cached: List<String> = emptyList()
     @Volatile private var at = -1_000_000L
 
-    /** iiSU fork: every tuner installed and enabled on this Thor ([KNOWN]'s names, in its order). Cached a few seconds. */
+    /** iiSU fork: every tuner installed, enabled and running on this Thor ([KNOWN]'s names, in its order): one paused from
+     *  the Performance sheet (its app stopped, [TunerSwitch]) is not counted, so Wayfinder's own choices come back. Cached a
+     *  few seconds. */
     fun all(ctx: Context): List<String> {
         val now = SystemClock.elapsedRealtime()
         if (now - at > 5_000) {
-            cached = KNOWN.entries.filter { (pkg, _) ->
-                runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).enabled }.getOrDefault(false)
-            }.map { it.value }
+            cached = infos(ctx).filter { (_, i) -> i.flags and android.content.pm.ApplicationInfo.FLAG_STOPPED == 0 }.map { it.first }
             at = now
         }
         return cached
     }
+
+    /** iiSU fork: every tuner installed and enabled, paused ones too: the Performance sheet's tiles. */
+    fun present(ctx: Context): List<String> = infos(ctx).map { it.first }
+
+    private fun infos(ctx: Context) = KNOWN.mapNotNull { (pkg, name) ->
+        runCatching { ctx.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()?.takeIf { it.enabled }?.let { name to it }
+    }
+
+    /** iiSU fork: read again on the next call (a tuner was just paused or started). */
+    fun forget() { at = -1_000_000L }
 
     /** The tuners installed on this Thor as one name ("ClusterTune", "Pulse", "Pulse + ClusterTune"), or null. */
     fun installed(ctx: Context): String? = TunerRules.label(all(ctx))
@@ -51,9 +61,14 @@ object Tuners {
         "Use $name's own settings; fan and refresh rate here still work."
 
     private val POLICIES = intArrayOf(0, 3, 7)
+    /** iiSU fork: the hardware's top speeds (kHz, same order as [cpuLimitsNow]); null when unreadable. */
+    fun cpuLimitsHardware(): List<Int>? = read("cpuinfo_max_freq")
+
     /** The CPU's top speeds in force now (kHz, small · middle · big), whoever set them; null when unreadable. */
-    fun cpuLimitsNow(): List<Int>? = POLICIES.map {
-        val f = "/sys/devices/system/cpu/cpufreq/policy$it/scaling_max_freq"
+    fun cpuLimitsNow(): List<Int>? = read("scaling_max_freq")
+
+    private fun read(node: String): List<Int>? = POLICIES.map {
+        val f = "/sys/devices/system/cpu/cpufreq/policy$it/$node"
         runCatching { java.io.File(f).readText().trim().toInt() }.getOrNull()
             // after a boot policy0's node can be 0660 (unreadable for apps): ask the system service
             ?: PServiceBridge.exec("cat $f")?.trim()?.toIntOrNull() ?: return null

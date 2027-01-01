@@ -39,6 +39,10 @@ object RecentsModel {
     fun initial(ordered: List<RecentTask>, origin: String?): Int =
         ordered.indexOfLast { it.pkg == origin }.takeIf { it >= 0 } ?: ordered.lastIndex
 
+    /** The card a finger brought to the middle ([centre]) of the row: the one whose own middle is closest. [row]: (task, start, width). */
+    fun centred(row: List<Triple<Int, Int, Int>>, centre: Int): Int? =
+        row.minByOrNull { (_, start, width) -> kotlin.math.abs(start + width / 2 - centre) }?.first
+
     /** The memory in use, in GB (10^9 bytes, as the Thor's 16). */
     class Ram(val used: Float, val total: Float) {
         val share: Float get() = if (total > 0) (used / total).coerceIn(0f, 1f) else 0f

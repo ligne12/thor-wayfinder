@@ -98,6 +98,13 @@ class ThorKeyboardService : InputMethodService() {
     /** 1.4: the keyboard is on the other screen, but a thin window stays open here for an app that watches it
      *  (Eden and the yuzu family submit the text the moment no keyboard window is visible). */
     private var keepStrip by mutableStateOf(false)
+    /** iiSU fork: a text box has the focus: Keyboard & mouse's Text brings these keys back ([askBack]). */
+    var canType by mutableStateOf(false)
+        private set
+    fun askBack() {
+        kb.setLayouts(KeyboardSettings.layoutIds, KeyboardSettings.layout.id)      // its globe may have changed the language
+        requestShowSelf(0)
+    }
     /** The field's text around the cursor, for the overlay's preview strip. */
     var preview by mutableStateOf(Preview("", ""))
         private set
@@ -131,6 +138,7 @@ class ThorKeyboardService : InputMethodService() {
         kb.swipeOn = { KeyboardSettings.swipe }
         kb.blockOffensive = { KeyboardSettings.swipeBlock }
         kb.glideWork = { r -> glide.post(r) }
+        kb.fixOn = { KeyboardSettings.autoFix }
         kb.toMain = { r -> main.post(r) }
         kb.setLayouts(KeyboardSettings.layoutIds, KeyboardSettings.currentId)
         kb.onLayoutChanged = { KeyboardSettings.setCurrent(it) }
@@ -142,7 +150,8 @@ class ThorKeyboardService : InputMethodService() {
         kb.onBar = { k -> when (k) {
             BarKey.MOVE -> if (overlayUp) moveToSameScreen() else moveToOtherScreen()
             BarKey.HIDE -> close()
-            BarKey.BUTTONS -> kb.toggleHelp()
+            BarKey.PC, BarKey.PADS -> ForegroundAppService.keyboardMode(k, fieldDisplay())
+            BarKey.TEXT, BarKey.CLIPBOARD -> {}
         } }
         ClipHistory.start(this)       // 1.3.2 (GitHub #45): the active keyboard may read the clipboard
     }
@@ -201,12 +210,10 @@ class ThorKeyboardService : InputMethodService() {
                         ThorKeyboardPanel(
                             kb, overlay = false, preview = preview,
                             modifier = Modifier.fillMaxWidth().height(h),
-                            onHide = { close() },
                             // 1.5-beta2 (GitHub #144, review R2): docked read as Compose state, so a TV plugged in while the keys
                             // are up takes the move button away (it stayed, dead); docked = no other screen ([otherDisplay])
                             // GitHub #153: the screens as Compose state (a TV plugged in redraws the button: one screen, none)
                             moveLabel = otherDisplay(ForegroundAppService.screensForUi ?: app.wayfinder.Screens.now(this@ThorKeyboardService))?.let { screenLabel(it) },
-                            onMove = { moveToOtherScreen() },
                         )
                     // review R2: where the keys really are (the overlay's screen); the other screen only when it isn't up
                     } else if (keepStrip) KeyboardStrip((ForegroundAppService.keyboardOverlay()?.displayId ?: otherDisplay()) ==
@@ -251,6 +258,8 @@ class ThorKeyboardService : InputMethodService() {
             sameView = editor?.packageName == attribute?.packageName && editor?.fieldId == attribute?.fieldId,
             noWindowHere = overlayUp && !keepStrip)
         editor = attribute
+        canType = KeyboardRules.typesText(attribute?.inputType)
+        asKeys = KeyboardRules.typesAsKeys(attribute?.packageName) { fieldDisplay() }
         // 1.5-beta2 (GitHub #129, lost key): Chrome connects the same box again a moment after it gets the keys; a key sent
         // to the old connection then is dropped. The typing thread checks a restart of the same box and sends it again
         // ([FieldSink.started]); with the keys in this window (no preview strip) a new box's text is read once for that
@@ -261,6 +270,8 @@ class ThorKeyboardService : InputMethodService() {
         // word would land there (in a password box, as dots). Only the same box restarted keeps it (Chrome's own restart)
         if (!sameBox) kb.dropComposing()
         kb.composeAllowed = Composers.composes(attribute?.inputType)
+        kb.guessAllowed = !asKeys && KeyboardRules.takesGuesses(attribute?.inputType)
+        kb.fixAllowed = KeyboardRules.takesFixes(attribute?.inputType)
         kb.setLayouts(KeyboardSettings.layoutIds, KeyboardSettings.currentId ?: kb.layout.id)
         kb.enterAction = attribute?.let { enterActionOf(it.imeOptions) } ?: EnterAction.NEWLINE
         // 1.5-beta2 (GitHub #129, review): a new field's preview starts empty: its text comes a moment later (asked off the
@@ -392,6 +403,7 @@ class ThorKeyboardService : InputMethodService() {
     override fun onFinishInput() {
         kb.finishComposing()                                    // step K: leaving the field, the buffer goes in as typed (old box)
         super.onFinishInput()
+        canType = false
         hideOverlay()
         upForOwnField = false                                   // b18n (N3-ui 2): the field went
         keysClosed = true                                       // 1.5-beta2 (big test t7): the next start is a new field
@@ -465,10 +477,10 @@ class ThorKeyboardService : InputMethodService() {
 
     /** Both sides of the cursor — so moving the cursor moves the caret, not the text. */
     private fun refreshPreview() {
-        if (inIme) return
+        if (inIme && !(shown && kb.guessRow())) return
         // b18p (GitHub #108): read on the typing thread, the newest read is the one shown. 1.5-beta2 (GitHub #129): for every
         // app's field ([FieldSink.preview]): Chrome's box being torn down made this pair wait 4 s on the main thread
-        line.preview(hide = isPassword() && !visiblePassword()) { preview = it }
+        line.preview(hide = isPassword() && !visiblePassword()) { preview = it; kb.textNow(it) }
     }
 
     /** The move button's words for sending the keys to [displayId]: "Move up" / "Move down" — the panel draws the
@@ -664,8 +676,12 @@ class ThorKeyboardService : InputMethodService() {
     // ── output ──────────────────────────────────────────────────────────
     /** The keyboard's output: the field's connection, used only on the typing thread ([FieldSink]).
      *  1.5-beta2 (GitHub #129): its type is written out (kb reads line and line reads kb, so Kotlin cannot infer both). */
+    @Volatile private var asKeys = false                          // iiSU fork: [KeyboardRules.typesAsKeys]
+    @Volatile private var deck: DroidDeckConnection? = null       // one per connection: FieldSink tells two boxes apart by it
     private val line: FieldSink = FieldSink(
-        connection = { currentInputConnection },
+        connection = { currentInputConnection?.let { ic ->
+            if (editor?.packageName != KeyboardRules.DROIDDECK) ic
+            else deck?.takeIf { it.field === ic && it.asKeys == asKeys } ?: DroidDeckConnection(ic, asKeys).also { deck = it } } },
         editor = { editor },
         password = { isPassword() },
         enterAction = { kb.enterAction },

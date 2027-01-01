@@ -8,13 +8,17 @@ import android.view.KeyEvent as K
  * snippet, or runs a deck action. Pads and ideas inspired by what dual-screen
  * players use; RetroArch's pad uses its DEFAULT hotkeys, so it works with zero setup.
  */
-enum class DeckAction { NONE, VOLUME_DOWN, VOLUME_UP, MUTE, BRIGHT_TOP_DOWN, BRIGHT_TOP_UP, BRIGHT_BOTTOM_DOWN, BRIGHT_BOTTOM_UP }
+enum class DeckAction { NONE, VOLUME_DOWN, VOLUME_UP, MUTE, BRIGHT_TOP_DOWN, BRIGHT_TOP_UP, BRIGHT_BOTTOM_DOWN, BRIGHT_BOTTOM_UP,
+    /** iiSU fork: a PC key that changes the keys themselves (a page, the language): [DeckState.turn]. */
+    BOARD }
 
 enum class Modifier(val metaOn: Int, val keyCode: Int, val label: String) {
     SHIFT(K.META_SHIFT_ON or K.META_SHIFT_LEFT_ON, K.KEYCODE_SHIFT_LEFT, "Shift"),
     CTRL(K.META_CTRL_ON or K.META_CTRL_LEFT_ON, K.KEYCODE_CTRL_LEFT, "Ctrl"),
     ALT(K.META_ALT_ON or K.META_ALT_LEFT_ON, K.KEYCODE_ALT_LEFT, "Alt"),
     META(K.META_META_ON or K.META_META_LEFT_ON, K.KEYCODE_META_LEFT, "Win"),
+    /** iiSU fork: the deck's own: it changes the PC keys ([pcPad]), nothing is sent for it. */
+    FN(0, 0, "Fn"),
 }
 
 data class DeckKey(
@@ -33,6 +37,8 @@ data class DeckKey(
     /** b3zc (O-Y2-4): one stray press of it writes over the game's saved states (RetroArch's save / load state): the light
      *  never lands on it by itself, only when the user moves it there ([DeckNav.onTab]). */
     val careful: Boolean = false,
+    /** iiSU fork: the key of Wayfinder Keyboard's board it is on the PC keys, drawn as there; null: a key of the deck's own. */
+    val key: app.wayfinder.keyboard.KeySpec? = null,
 )
 
 /** 1.5-beta4 (D#128 P4, H6 a): its label is the key's own name as printed ("Esc", "Tab", "Del", a modifier's "Ctrl"),
@@ -54,41 +60,7 @@ const val PAD_CUSTOM = "custom"
 
 private fun k(label: String, code: Int, weight: Float = 1f, caption: String? = null, shifted: String? = null) =
     DeckKey(label, code, weight, caption, shifted = shifted)
-private fun mod(m: Modifier, weight: Float = 1.5f) = DeckKey(m.label, m.keyCode, weight, modifier = m)
 private fun act(label: String, a: DeckAction, caption: String? = null) = DeckKey(label, weight = 1f, caption = caption, action = a)
-
-private fun letters(s: String) = s.map { c -> k(c.toString(), K.keyCodeFromString("KEYCODE_${c.uppercaseChar()}")) }
-
-/** A full PC keyboard (US layout — what DOS and PC games expect). */
-val PC_PAD = DeckPad(
-    PAD_PC, "PC keys",
-    listOf(
-        listOf(k("Esc", K.KEYCODE_ESCAPE, 1.2f)) + (1..12).map { k("F$it", K.KEYCODE_F1 + it - 1) },
-        listOf(
-            k("`", K.KEYCODE_GRAVE, shifted = "~"), k("1", K.KEYCODE_1, shifted = "!"), k("2", K.KEYCODE_2, shifted = "@"),
-            k("3", K.KEYCODE_3, shifted = "#"), k("4", K.KEYCODE_4, shifted = "$"), k("5", K.KEYCODE_5, shifted = "%"),
-            k("6", K.KEYCODE_6, shifted = "^"), k("7", K.KEYCODE_7, shifted = "&"), k("8", K.KEYCODE_8, shifted = "*"),
-            k("9", K.KEYCODE_9, shifted = "("), k("0", K.KEYCODE_0, shifted = ")"), k("-", K.KEYCODE_MINUS, shifted = "_"),
-            k("=", K.KEYCODE_EQUALS, shifted = "+"), k("⌫", K.KEYCODE_DEL, 1.6f),
-        ),
-        listOf(k("Tab", K.KEYCODE_TAB, 1.4f)) + letters("qwertyuiop") + listOf(
-            k("[", K.KEYCODE_LEFT_BRACKET, shifted = "{"), k("]", K.KEYCODE_RIGHT_BRACKET, shifted = "}"),
-            k("\\", K.KEYCODE_BACKSLASH, 1.2f, shifted = "|"),
-        ),
-        listOf(k("Caps", K.KEYCODE_CAPS_LOCK, 1.7f)) + letters("asdfghjkl") + listOf(
-            k(";", K.KEYCODE_SEMICOLON, shifted = ":"), k("'", K.KEYCODE_APOSTROPHE, shifted = "\""), k("Enter", K.KEYCODE_ENTER, 1.9f),
-        ),
-        listOf(mod(Modifier.SHIFT, 2.2f)) + letters("zxcvbnm") + listOf(
-            k(",", K.KEYCODE_COMMA, shifted = "<"), k(".", K.KEYCODE_PERIOD, shifted = ">"), k("/", K.KEYCODE_SLASH, shifted = "?"),
-            k("↑", K.KEYCODE_DPAD_UP), k("Del", K.KEYCODE_FORWARD_DEL),
-        ),
-        listOf(
-            mod(Modifier.CTRL), mod(Modifier.META, 1.2f), mod(Modifier.ALT, 1.2f), k("Space", K.KEYCODE_SPACE, 5.5f),
-            k("PgUp", K.KEYCODE_PAGE_UP), k("PgDn", K.KEYCODE_PAGE_DOWN),
-            k("←", K.KEYCODE_DPAD_LEFT), k("↓", K.KEYCODE_DPAD_DOWN), k("→", K.KEYCODE_DPAD_RIGHT),
-        ),
-    ),
-)
 
 val NUMPAD = DeckPad(
     PAD_NUMPAD, "Numpad",
@@ -138,20 +110,10 @@ val VIDEO_PAD = DeckPad(
     ),
 )
 
-/** 1.3 (GitHub #26): the PC keys, simple — bigger keys, only what typing needs (like the Wayfinder keyboard).
- *  Same pad id: the Full / Simple chip on the deck switches between them ([DeckSettings.simpleKeys]). */
-val PC_SIMPLE = DeckPad(
-    PAD_PC, "PC keys",
-    listOf(
-        (1..9).map { k("$it", K.KEYCODE_0 + it) } + listOf(k("0", K.KEYCODE_0), k("⌫", K.KEYCODE_DEL, 1.5f)),
-        letters("qwertyuiop") + listOf(k("Esc", K.KEYCODE_ESCAPE, 1.2f)),
-        letters("asdfghjkl") + listOf(k("Enter", K.KEYCODE_ENTER, 1.8f)),
-        listOf(mod(Modifier.SHIFT, 1.6f)) + letters("zxcvbnm") + listOf(k(",", K.KEYCODE_COMMA), k(".", K.KEYCODE_PERIOD), k("↑", K.KEYCODE_DPAD_UP)),
-        listOf(k("Tab", K.KEYCODE_TAB, 1.3f), k("Space", K.KEYCODE_SPACE, 5.2f), k("←", K.KEYCODE_DPAD_LEFT), k("↓", K.KEYCODE_DPAD_DOWN), k("→", K.KEYCODE_DPAD_RIGHT)),
-    ),
-)
-
 val TRACKPAD = DeckPad(PAD_TRACKPAD, "Trackpad", emptyList())
+
+/** Its keys follow the language in use: [pcPad]. */
+private val PC_PAD = DeckPad(PAD_PC, "PC keys", emptyList())
 
 val BUILT_IN_PADS = listOf(PC_PAD, TRACKPAD, NUMPAD, EMU_PAD, MEDIA_PAD, VIDEO_PAD)
 

@@ -16,7 +16,7 @@ internal object Simplify {
     const val C3 = true
     /** The Thor's page: its "Games" row cut (the Games tile is on Home). */
     const val C4 = true
-    /** Keyboard: the "the controller's keys" legend fold cut (the keyboard shows it: its Buttons key, or L3). */
+    /** Keyboard: the "the controller's keys" legend fold cut (the keyboard shows it: L3). */
     const val C5 = true
     /** Quick panel page: the AYN tap / hold / double tap rows cut, one row to them on Combos instead. */
     const val C6 = true

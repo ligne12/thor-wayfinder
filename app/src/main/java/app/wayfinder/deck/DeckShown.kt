@@ -12,10 +12,11 @@ object DeckShown {
     const val KEY_PADS = "pads_hidden"
     const val KEY_MODES = "modes_hidden"
 
-    /** Every pad the deck can show, in its tabs' order (the built-in ones, then My pad). The Guide is not a pad: always there. */
-    val PADS: List<String> = BUILT_IN_PADS.map { it.id } + PAD_CUSTOM
+    /** Every pad the deck can show, in its tabs' order (the built-in ones, then My pad). The Guide is not a pad: always there.
+     *  iiSU fork: nor the PC keys, a mode of the keyboard of their own (the bar's PC). */
+    val PADS: List<String> = BUILT_IN_PADS.map { it.id } - PAD_PC + PAD_CUSTOM
 
-    /** The trackpad's modes, in the mode tab's cycle (Mouse, Touch, Direct, Mouse…). */
+    /** The trackpad's modes, in their capsule's order. */
     enum class Mode(val id: String, val word: String) { MOUSE("mouse", "Mouse"), TOUCH("touch", "Touch"), DIRECT("direct", "Direct") }
 
     fun parse(s: String?): Set<String> = s?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
@@ -53,11 +54,11 @@ object DeckShown {
     /** The pad the deck opens on: [want] (an app's pad, its guess, or the last one) when it shows, the Guide too; else [last]
      *  when it is a shown pad; else the first shown pad. An app's remembered pad is kept for when it shows again. */
     fun open(want: String, last: String, stored: Set<String>): String {
-        if (want == PAD_GUIDE) return want
+        if (want == PAD_GUIDE || want == PAD_PC) return want
         val shown = shownPads(stored)
         return when {
             want in shown -> want
-            last in shown -> last
+            last in shown || last == PAD_PC -> last
             else -> shown.first()
         }
     }
@@ -67,8 +68,8 @@ object DeckShown {
     fun away(cur: String, last: String, stored: Set<String>): String? =
         if (cur == PAD_GUIDE || shows(cur, stored)) null else open(cur, last, stored)
 
-    /** L1 / R1's strip: the shown pads, then the Guide. */
-    fun tabs(stored: Set<String>): List<String> = shownPads(stored) + PAD_GUIDE
+    /** What L1 / R1 step through: the PC keys, the shown pads, then the Guide. */
+    fun tabs(stored: Set<String>): List<String> = listOf(PAD_PC) + shownPads(stored) + PAD_GUIDE
 
     /** L1 / R1 ([dir] -1 / +1) from [cur], round the strip of [tabs] (a pad not on it counts as the first, as before). */
     fun step(cur: String, dir: Int, stored: Set<String>): String {
@@ -111,17 +112,6 @@ object DeckShown {
         return (1 until all.size).map { all[(stored.ordinal + it) % all.size] }.first { it in shown }
     }
 
-    /** The mode tab's press: the next shown mode after [cur] round the cycle; [cur] when it is the only one shown. */
-    fun next(cur: Mode, hidden: Set<String>): Mode {
-        val shown = shownModes(hidden)
-        val all = Mode.values()
-        return (1..all.size).map { all[(cur.ordinal + it) % all.size] }.first { it in shown }
-    }
-
-    /** The mode tab can't change anything: one mode shows. */
+    /** One mode shows: there is nothing to pick. */
     fun oneMode(hidden: Set<String>): Boolean = shownModes(hidden).size == 1
-
-    /** Review fix (step M): the mode tab's press from [cur] (the deck's effective mode): the next shown one, or null when one
-     *  mode shows (the tab is greyed: nothing is written, the stored mode stays as it was for when the others show again). */
-    fun tabPress(cur: Mode, hidden: Set<String>): Mode? = if (oneMode(hidden)) null else next(cur, hidden)
 }

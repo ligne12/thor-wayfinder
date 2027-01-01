@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import app.wayfinder.deck.VirtualInput
 
 /**
  * Input layer, phase 3 — the buttons the app plays. wfpad sends
@@ -190,7 +191,9 @@ object ExtEngine {
         if (!refBy(keyBy, src, code, down) || !ref(keyDown, code, down)) return
         // the up goes where the down went: a touch on the other screen in between left it held (review 2026-09-25)
         val d = if (down) display().also { keyDisplay[code] = it } else keyDisplay.remove(code) ?: display()
-        InputMonitor.send("K $code ${if (down) 1 else 0} ${meta() or extraMeta or (if (down) 0 else RemapTarget.metaOf(code))} $d")
+        VirtualInput.numLockKey(code, down)
+        val m = VirtualInput.numLockMeta(code, meta() or extraMeta or (if (down) 0 else RemapTarget.metaOf(code)))
+        InputMonitor.send("K $code ${if (down) 1 else 0} $m $d")
     }
     private fun mouse(b: Int, down: Boolean, src: Int) {
         if (b > 2) { if (down) InputMonitor.send("W ${if (b == 3) 1 else -1} 0"); return }

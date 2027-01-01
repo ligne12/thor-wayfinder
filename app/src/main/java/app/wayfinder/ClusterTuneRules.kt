@@ -157,6 +157,7 @@ internal object ClusterTuneRules {
             "conflict", "superseded" -> BUSY
             "profile_not_found" -> GONE
             TIMEOUT -> TRY_AGAIN
+            PAUSED -> null          // iiSU fork: paused from the Performance sheet, on purpose: nothing to say
             else -> FAILED          // apply_failed, persistence_failed, operation_failed, unsupported, ambiguous_profile,
                                     // invalid_argument, unknown_method, unsupported_version, response_too_large, unknown
         }
@@ -245,6 +246,8 @@ internal object ClusterTuneRules {
      *  read. Never in [CODES]. */
     const val TIMEOUT = "wf_timeout"
     const val NO_PROVIDER = "wf_no_provider"
+    /** iiSU fork: ClusterTune paused from the Performance sheet (its app stopped): no call, one would start it again. */
+    const val PAUSED = "wf_paused"
     const val UNREADABLE = "wf_unreadable"
 
     private fun obj(s: String?): JSONObject? = s?.let { runCatching { JSONObject(it) }.getOrNull() }
