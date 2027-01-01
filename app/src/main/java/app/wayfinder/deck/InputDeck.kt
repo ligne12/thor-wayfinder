@@ -1,5 +1,6 @@
 package app.wayfinder.deck
 
+import androidx.compose.ui.layout.onSizeChanged
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.MusicNote
@@ -464,7 +466,7 @@ class InputDeckOverlay(private val service: AccessibilityService) {
         val v = ComposeView(ctx).apply {
             owner.attach(this)
             setContent {
-                // 1.5-beta3 (step L): the keys' own look, this window only; the Guide window keeps the app's
+                // 1.5-beta3 (step L, DECISIONS kbscope = both): the keys' own look, this window only; the Guide window keeps the app's
                 ThorGlassTheme(dark = app.wayfinder.ui.GlassTokens.isDark(service)) { app.wayfinder.ui.KeyboardLook(enabled = !guideOnly) { app.wayfinder.ui.CappedFontScale {
                     // review fix (step L): the system blur follows "How the keys look" while it is open ([reblur])
                     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -559,6 +561,7 @@ class InputDeckOverlay(private val service: AccessibilityService) {
             pcKeys = st.padId == PAD_PC,
             guideOnly = st.guideOnly,
             retry = guide && GuideRetry.shown,   // b3za (Z5-S3)
+            speedSide = DeckSettings.speedSide,   // 1.5.1 (panel): GitHub #166
         ))
     }
 
@@ -1086,6 +1089,9 @@ private suspend fun directGestures(scope: androidx.compose.ui.input.pointer.Poin
 private suspend fun mouseGestures(scope: androidx.compose.ui.input.pointer.PointerInputScope, view: android.view.View) = scope.awaitEachGesture {
     val first = awaitFirstDown(requireUnconsumed = false)
     val start = first.uptimeMillis
+    // 1.5.1 (disc): GitHub D164, a gesture that starts in the scroll strip scrolls with one finger
+    // (read at each start: no restart of the pad); a tap there still clicks, no hold-to-drag there
+    val edge = EdgeScroll.starts(first.position.x, size.width.toFloat(), density, DeckSettings.edgeScroll)
     // b18h: Pointer speed, read as the gesture starts (no restart of the pad); 5 = ×1, as before
     val factor = PointerSpeed.factor(DeckSettings.pointerSpeed)
     var maxFingers = 1
@@ -1097,7 +1103,7 @@ private suspend fun mouseGestures(scope: androidx.compose.ui.input.pointer.Point
         val down = ev.changes.filter { it.pressed }
         if (down.isEmpty()) break
         maxFingers = maxOf(maxFingers, down.size)
-        if (!dragging && maxFingers == 1 && travel < 12f && ev.changes.first().uptimeMillis - start > 450) {
+        if (!edge && !dragging && maxFingers == 1 && travel < 12f && ev.changes.first().uptimeMillis - start > 450) {
             dragging = true; VirtualInput.mouseButton(0, true)
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
@@ -1106,10 +1112,11 @@ private suspend fun mouseGestures(scope: androidx.compose.ui.input.pointer.Point
             val dx = c.position.x - c.previousPosition.x
             val dy = c.position.y - c.previousPosition.y
             travel += abs(dx) + abs(dy)
-            if (down.size >= 2) {
-                scrollAcc += dy
-                val steps = (scrollAcc / 40f).toInt()
-                if (steps != 0) { VirtualInput.scroll(-steps); scrollAcc -= steps * 40f }
+            // 1.5.1 (disc): D164, the strip and two fingers share EdgeScroll's math (same numbers)
+            if (edge || down.size >= 2) {
+                val acc = EdgeScroll.steps(scrollAcc, dy)
+                if (acc.steps != 0) VirtualInput.scroll(EdgeScroll.wheel(acc.steps))
+                scrollAcc = acc.rest
             } else {
                 // Gentle acceleration: slow = precise, fast = across the screen. The click and drag
                 // tests stay on the finger's own travel; the two-finger scroll isn't on the speed
@@ -1125,7 +1132,7 @@ private suspend fun mouseGestures(scope: androidx.compose.ui.input.pointer.Point
     val quick = travel < 14f
     when {
         dragging -> VirtualInput.mouseButton(0, false)
-        quick && maxFingers >= 2 -> { VirtualInput.mouseButton(1, true); VirtualInput.mouseButton(1, false) }
+        quick && maxFingers >= 2 && !edge -> { VirtualInput.mouseButton(1, true); VirtualInput.mouseButton(1, false) }
         quick -> { VirtualInput.mouseButton(0, true); VirtualInput.mouseButton(0, false) }
     }
 }
@@ -1151,6 +1158,12 @@ private fun Trackpad(modifier: UiModifier, service: AccessibilityService?) {
     }
     // 1.4 (GitHub #65): Mouse → Touch → Direct
     val direct = touch && DeckSettings.directTouch
+    // 1.5.1 (panel): GitHub #166, the speed after the modes (default), before them, or off
+    val side = DeckSettings.speedSide
+    val stepper = !direct && side != PointerSpeed.Side.OFF
+    // 1.5.1 (disc): GitHub D164, the scroll strip's width follows the pad's
+    var padW by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val shape = RoundedCornerShape(18.dp)
         // iiSU fork (DESIGN.md, Trackpad): the mouse's buttons beside the pad as on PC, the settings on one line under it, outside
@@ -1161,6 +1174,7 @@ private fun Trackpad(modifier: UiModifier, service: AccessibilityService?) {
                     .background(g.fillWell, shape)
                     .glassBevel(g, shape)
                     .glassRim(g, shape, clearAt = 0.5f)
+                    .onSizeChanged { padW = it.width }                      // 1.5.1 (disc): D164
                     .pointerInput(touch, DeckSettings.directTouch) {
                         if (touch && DeckSettings.directTouch) { directGestures(this); return@pointerInput }
                         if (touch) { touchGestures(this, view); return@pointerInput }
@@ -1174,16 +1188,25 @@ private fun Trackpad(modifier: UiModifier, service: AccessibilityService?) {
                         else listOf("Tap = click", "2 fingers = right click, scroll"))
                         Text(line, color = g.textTertiary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                 }
+                // 1.5.1 (disc): GitHub D164, the strip drawn faintly (a rim line and arrows); not clickable, so it takes no touch
+                if (!touch && DeckSettings.edgeScroll && padW > 0) {
+                    val stripDp = with(androidx.compose.ui.platform.LocalDensity.current) { EdgeScroll.stripPx(padW.toFloat(), density).toDp() }
+                    Box(UiModifier.align(Alignment.CenterEnd).width(stripDp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Box(UiModifier.align(Alignment.CenterStart).padding(vertical = 10.dp).width(1.dp).fillMaxHeight().background(g.textTertiary.copy(alpha = 0.35f)))
+                        Icon(Icons.Rounded.UnfoldMore, null, tint = g.textTertiary, modifier = UiModifier.size(20.dp))
+                    }
+                }
             }
             if (!touch) MouseButtons(middle = true)
         }
         Row(UiModifier.fillMaxWidth().height(Board.BAR), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // F14: the shown modes only
+            if (stepper && side == PointerSpeed.Side.LEFT) SpeedStepper()
             Row(UiModifier.fillMaxHeight().clip(CapsuleShape).background(g.fillWell).padding(3.dp)) {
                 for (m in DeckShown.shownModes(DeckSettings.hiddenModes)) Mode(m.word, m == trackpadMode(), isLit(DeckNav.mode(m)), dim = false) { pickMode(m) }
             }
             // not in Direct: its pad is the game's screen (1:1)
-            if (!direct) SpeedStepper()
+            if (stepper && side == PointerSpeed.Side.RIGHT) SpeedStepper()
             if (!touch) AynMouseLink(UiModifier.weight(1f))
             // build 18 (GitHub #65): Direct with or without the pointer on the game's screen (the touches are the same)
             else if (direct) Pill("Pointer", if (DeckSettings.directPointer) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,

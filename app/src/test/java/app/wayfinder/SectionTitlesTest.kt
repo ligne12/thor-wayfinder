@@ -5,18 +5,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SectionTitlesTest {
-    @Test fun fullWidth_hasATitle() {
+    @Test fun theForksRows_haveATitle() {
         assertTrue(SectionTitles.shown("perf", CellSize.S4x1))
-        assertTrue(SectionTitles.shown("media", CellSize.S4x2))
+        assertTrue(SectionTitles.shown("levels", CellSize.S4x1))
     }
 
-    @Test fun narrow_hasNone() = assertFalse(SectionTitles.shown("media", CellSize.S2x1))
+    @Test fun narrowOrTall_haveNone() {
+        assertFalse(SectionTitles.shown("levels", CellSize.S2x1))
+        assertFalse(SectionTitles.shown("perf", CellSize.S4x2))      // 1.5.1's look: its own title row
+    }
 
-    @Test fun screens_carriesItsOwn() = assertFalse(SectionTitles.shown("screens", CellSize.S4x1))
-
-    @Test fun crowded_haveNone() {
-        assertFalse(SectionTitles.shown("temps", CellSize.S4x1))
-        assertFalse(SectionTitles.shown("fps", CellSize.S4x1))
-        assertFalse(SectionTitles.shown("details", CellSize.S4x1))   // its readouts name themselves
+    /** 1.5.1's widgets name themselves and need the whole cell; Screen modes carries its own title, Details' readouts theirs. */
+    @Test fun theOthers_haveNone() {
+        for (name in listOf("media", "sound", "battery", "temps", "fps", "details", "screens"))
+            assertFalse(name, SectionTitles.shown(name, CellSize.S4x1))
     }
 }

@@ -234,13 +234,16 @@ fun ValuePill(text: String, modifier: Modifier = Modifier) {
 
 /**
  * iiSU fork: one choice of a row that shares a capsule (the panel's page names): no surface of its own, the chosen one's word in
- * the selection gradient, as iiSU's chosen category. A or a tap takes it.
+ * the selection gradient, as iiSU's chosen category. A or a tap takes it, a finger held runs [onLongClick]. [typed]: the user's
+ * own words, never looked up.
  */
 @Composable
-fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, focusRequester: FocusRequester? = null,
+            typed: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val g = LocalGlass.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val click by rememberUpdatedState { Haptics.play(ctx, Haptics.Feel.MEDIUM); onClick() }
+    val long by rememberUpdatedState(onLongClick)
     val gate = remember { ReleaseGate() }
     val own = remember { FocusRequester() }
     val req = focusRequester ?: own
@@ -251,15 +254,19 @@ fun IisuTab(name: String, chosen: Boolean, modifier: Modifier = Modifier, icon: 
         .onFocusChanged { FocusTruth.report(req, it.hasFocus); if (it.isFocused) mem?.last = req else gate.armed = false }
         .onKeyEvent { gate.onKey(it) { click() } }
         .focusable()
-        .pointerInput(Unit) { detectTapGestures { mem?.last = req; click() } },
+        .pointerInput(onLongClick != null) {
+            detectTapGestures(onLongPress = if (onLongClick == null) null else { _ -> mem?.last = req; Haptics.play(ctx, Haptics.Feel.MEDIUM); long?.invoke() }) { mem?.last = req; click() }
+        },
         contentAlignment = if (icon == null) Alignment.Center else Alignment.CenterStart) {
         // the chosen one: the gradient runs through its icon and its word (they are its mask)
         Row(if (!chosen) Modifier else Modifier.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
             .drawWithContent { drawContent(); drawRect(Brush.linearGradient(g.wordStops), blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn) },
             verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Icon(icon, null, tint = if (chosen) ink else g.icon, modifier = Modifier.padding(start = 13.dp, end = 7.dp).size(20.dp))
-            Text(name, color = if (icon != null && !chosen) g.textPrimary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = if (icon == null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
+            val color = if (icon != null && !chosen) g.textPrimary else ink
+            val style = if (icon == null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium
+            if (typed) UserText(name, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(name, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
         }
     }
 }

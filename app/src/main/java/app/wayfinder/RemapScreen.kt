@@ -48,6 +48,7 @@ import app.wayfinder.ui.RowSlot
 import app.wayfinder.ui.Icon
 import androidx.compose.material3.MaterialTheme
 import app.wayfinder.ui.Text
+import app.wayfinder.ui.CapsText
 import app.wayfinder.ui.NameText
 import app.wayfinder.ui.WordSense
 import app.wayfinder.ui.tr
@@ -279,7 +280,8 @@ internal fun GameControls(myDisplayId: Int, pkg: String, onBack: () -> Unit, inG
     }, onSend = {
         sharingKey = null
         val f = ProfileShare.export(ctx, sk)
-        if (f == null || !ProfileShare.send(ctx, f.first, f.second, "Send these controls")) Overlays.pill("Couldn't open the share menu", CueOrigin.Window(myDisplayId))
+        val title = "Send these controls"     // 1.5.1 (D#128): its own line, so the template has it (ProfileShare.send looks it up)
+        if (f == null || !ProfileShare.send(ctx, f.first, f.second, title)) Overlays.pill("Couldn't open the share menu", CueOrigin.Window(myDisplayId))
     }) { sharingKey = null } }
     // critique m4: once the user acts on the tab shown (an edit, a popup, a pill), it is the one wanted — a controller
     // reconnecting doesn't pull the page away from it
@@ -1192,7 +1194,7 @@ private fun BindPopup(
     DisposableEffect(Unit) { onDispose { TouchTaps.pageGone() } }
     val src = dir ?: sel.btn ?: return
     // 1.3: a D-pad direction edits like a button ("D-pad down becomes"). dev build 16 (WP6): in the tab's names
-    val title = dir?.spoken(look)?.replaceFirstChar { it.uppercase() } ?: sel.title(look)
+    val title = dir?.spoken(look)?.replaceFirstChar { it.uppercase() } ?: sel.title(look)   // a sentence start the lookup re-cases (L10n.Catalogue.recased)
     val fire = remap.fire[src] ?: Fire.NORMAL
     val onAlt = fire.hasAlt && slot == 1
     // the Shift layer is for buttons (while it's held the D-pad goes to Wayfinder as an axis, not presses)
@@ -1276,7 +1278,7 @@ private fun BindPopup(
             // a long / double press button has two outputs: which one the panel edits (mockup W2: "Press: B", "Hold: Map")
             if (fire.hasAlt || shiftBtn != null) {
                 val main = remap.buttons[src]?.short(look) ?: src.label(look)
-                // the visible slots: its press, its 2nd action, its Shift layer (hold-to-shift §6l: the same pickers)
+                // the visible slots: its press, its 2nd action, its Shift layer (hold-to-shift: the same pickers)
                 val slots = listOfNotNull(0, 1.takeIf { fire.hasAlt }, 2.takeIf { shiftBtn != null })
                 GlassSegmentedControl(slots.map { s -> ButtonPanelRules.slotWords(s, fire, shiftBtn?.spoken(look), when (s) {
                     0 -> main
@@ -1799,9 +1801,8 @@ private fun SubList(name: String, modifier: Modifier = Modifier, content: @Compo
     }
 }
 
-// ── the gyro popup (plan §6f, 3) ─────────────────────────────────────────────
+// ── the gyro popup ─────────────────────────────────────────────
 
-private val SENS_STEPS = listOf(.3f, .4f, .5f, .6f, .7f, .8f, .9f, 1f, 1.2f, 1.4f, 1.6f, 1.8f, 2f, 2.5f, 3f, 3.5f, 4f)
 private val VSCALE_STEPS = listOf(.5f, .6f, .7f, .8f, .9f, 1f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f)
 private val DZ_STEPS = listOf(0, 5, 10, 15, 20, 25, 30, 40)
 
@@ -1881,6 +1882,10 @@ private fun GyroPopup(gyro: GyroSettings, listening: Boolean, first: FocusReques
                             set(gyro.copy(gameDeadzone = DZ_STEPS.step(gyro.gameDeadzone, true))) }
                         // b3zb (gc_words 1.6): it had no explanation
                         Caption("Most games ignore small stick moves: this jumps over them, so small turns still count.")
+                        // 1.5.1 (the owner's ask: big motions to aim): off by default
+                        GlassSegmentedControl(GyroSettings.CURVES, gyro.curve, Modifier.fillMaxWidth(), collapse = false,
+                            label = "Game's stick curve") { set(gyro.copy(curve = it)) }
+                        Caption("Many games slow small stick moves: this makes up for it, so small turns move the camera more.")
                     }
                 }
             } else {
@@ -1946,8 +1951,8 @@ private fun GyroPopup(gyro: GyroSettings, listening: Boolean, first: FocusReques
                     color = g.textSecondary, style = MaterialTheme.typography.labelSmall)
                 // b3zb (slice 4): Speed, Steadiness and Calibrate open the sheet at Speed and steadiness; More gyro feel at its own
                 Column(rest.helpKey(GameKeys.Sheet.GYRO_FEEL), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Stepper("Speed", "×${"%.1f".format(gyro.sens)}", { set(gyro.copy(sens = SENS_STEPS.step(gyro.sens, false))) }) {
-                        set(gyro.copy(sens = SENS_STEPS.step(gyro.sens, true))) }
+                    Stepper("Speed", "×${"%.1f".format(gyro.sens)}", { set(gyro.copy(sens = GyroSettings.SENS_STEPS.step(gyro.sens, false))) }) {
+                        set(gyro.copy(sens = GyroSettings.SENS_STEPS.step(gyro.sens, true))) }
                     FieldLabel("Steadiness (hand shake)")
                     // 1.5-beta4 (D#128 P4): "Light" here is the light steadiness, not the light theme (its own entry)
                     WordSense(L10n.STEADINESS) {
@@ -2164,7 +2169,7 @@ private fun NavKeys(keys: List<Int>, first: FocusRequester, t: (Int) -> Unit) {
     }
 }
 
-// ── the macro tab (phase 3, plan §6g) ─────────────────────────────────────────
+// ── the macro tab (phase 3) ─────────────────────────────────────────
 
 private val HOLD_STEPS = listOf(10, 20, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000)
 private val GAP_STEPS = listOf(0) + HOLD_STEPS
@@ -2320,7 +2325,7 @@ private fun MacroTab(cur: RemapTarget?, first: FocusRequester, recording: Boolea
     }
 }
 
-// ── which game (Game controls opened from a game, plan §6h) ─────────────────────
+// ── which game (Game controls opened from a game) ─────────────────────
 
 @Composable
 private fun AppsPanel(current: String, appLabel: String, first: FocusRequester, onPick: (String) -> Unit, onAll: () -> Unit, onClose: () -> Unit) {
@@ -2521,11 +2526,6 @@ private fun ResetOrNote(listening: Boolean, canReset: Boolean, note: String?, re
     else if (note != null) Text(note, color = g.accent, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable
-private fun appLabelOf(ctx: android.content.Context, pkg: String): String = runCatching {
-    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
-}.getOrDefault(pkg)
-
 /** Share: a file in Download/Wayfinder, or Android's share menu (Discord, mail, Drive…). */
 @Composable
 private fun ShareChoice(title: String, onSave: () -> Unit, onSend: () -> Unit, onClose: () -> Unit) {
@@ -2594,7 +2594,8 @@ private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: Stri
     // dev build 17 (WP8, critique F7): it opens on its first choice
     SubList("Performance", if (lightsFirst) Modifier else Modifier.focusRequester(first)) {
         // QA2: ClusterTune / Pulse installed → what they manage isn't offered here (compatibility first)
-        val tuner = Tuners.installed(androidx.compose.ui.platform.LocalContext.current)
+        // 1.5.1 (review of #170): read once per open; the CPU holder can change any time now, and a row must not vanish under the focus
+        val tuner = remember(appPkg) { Tuners.installed(ctx) }
         if (tuner == null) {
         PerfRow("Power", GameKeys.Sheet.PERF, listOf(Say.usual(usualPerf)) + PerfMode.ayn.map { it.label }, if (cfg.perf == null) 0 else PerfMode.ayn.indexOf(cfg.perf).let { if (it < 0) -1 else it + 1 }) { i ->
             set { it.copy(perf = if (i == 0) null else PerfMode.ayn[i - 1]) } }
@@ -2611,7 +2612,7 @@ private fun PerfPanel(key: String, label: String, appPkg: String, appLabel: Stri
         PerfRow("Frame rate", GameKeys.Sheet.FPS, listOf(Say.usual(usualFps), "Shown", "Hidden"), when (cfg.fps) { true -> 1; false -> 2; null -> 0 }) { i ->
             set { it.copy(fps = when (i) { 1 -> true; 2 -> false; else -> null }) }; ForegroundAppService.reapplyFps() }
         // dev build 17 (WP11, rule 7): Stick lights is the lights' full editor (colours, brightness) — the way there out of a
-        // game. Review WP11-INGAME-LIGHTS-PATH: their mode is picked here again, as in build 16 (spec WP11H P4 / §11-3: Game
+        // game. Review WP11-INGAME-LIGHTS-PATH: their mode is picked here again, as in build 16 (Game
         // controls' popups keep editing what they edited — in a game no Hub page opens, and a game's own lights had no
         // other way). The same field LightsPage writes; a mode picked here keeps the colours (its own, else what it gets)
         if (Features.lights) {
@@ -2783,8 +2784,10 @@ internal fun PadMotionRows(gy: ExtPadsCtl.Gyro, pictures: Boolean = false, set: 
         // b3zb (gc_words 1.6 and 3c): the gyro's words, in one list here, on its page's card and in pad:motion
         if (gy.stick != 0) {
             Text("Speed ${gy.sens}", color = g.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            app.wayfinder.ui.GlassSlider((gy.sens - 1) / 49f, step = 1f / 49f) { f ->
-                val n = (1 + Math.round(f * 49)).coerceIn(1, 50)
+            // 1.5.1: up to GYRO_MAX (was 50), the constants rather than the numbers
+            val span = (ExtPadsCtl.GYRO_MAX - ExtPadsCtl.GYRO_MIN).toFloat()
+            app.wayfinder.ui.GlassSlider((gy.sens - ExtPadsCtl.GYRO_MIN) / span, step = 1f / span) { f ->
+                val n = (ExtPadsCtl.GYRO_MIN + Math.round(f * span)).coerceIn(ExtPadsCtl.GYRO_MIN, ExtPadsCtl.GYRO_MAX)
                 if (n != gy.sens) set(ExtPadsCtl.Gyro(gy.stick, n, gy.flags))
             }
             GlassSegmentedControl(MotionWords.INVERT, gy.flags and 3,

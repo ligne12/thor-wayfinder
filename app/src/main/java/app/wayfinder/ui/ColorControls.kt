@@ -264,7 +264,9 @@ fun SliderRow(modifier: Modifier = Modifier, horizontalArrangement: Arrangement.
 fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f, height: androidx.compose.ui.unit.Dp = 44.dp,
                 enabled: Boolean = true, dots: Boolean = true,
                 /** The slider of a settings row ([SliderSetting]): no arrows at its ends, and the row shows the focus. */
-                bare: Boolean = false, onChange: (Float) -> Unit) {
+                bare: Boolean = false,
+                @Suppress("UNUSED_PARAMETER") look: SliderLook = SliderLook.DEFAULT,   // iiSU fork: one slider everywhere (upstream: the panel's own)
+                onChange: (Float) -> Unit) {
     val g = LocalGlass.current
     val ends = if (bare) 0.dp else SLIDER_ARROW
     var focused by remember { mutableStateOf(false) }
@@ -349,6 +351,9 @@ fun GlassSlider(value: Float, modifier: Modifier = Modifier, step: Float = 0.05f
         }
     }
 }
+
+/** 1.5.1 (panel polish B2): which look a caller asks a [GlassSlider] for. iiSU fork: both draw iiSU's slider. */
+enum class SliderLook { DEFAULT, PANEL }
 
 /** iiSU fork: the room each of a slider's ◂ ▸ takes at its ends. */
 private val SLIDER_ARROW = 18.dp

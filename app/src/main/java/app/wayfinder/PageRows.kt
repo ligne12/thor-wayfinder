@@ -76,10 +76,10 @@ internal object PageRows {
 internal enum class ShortcutTheme(val title: String, vararg val ids: String) {
     CAPTURE("Capture", "fps", "shot", "record"),
     CONTROLS("Controls", "controls", "deck", "lock", "gyro", "aynmouse", "aynvmouse", "style", "trigger", "vibration", "lights", "lightsonoff"),
-    APPS("Apps", "swap", "recents", "clear", "pairs", "guide", "hub"),
+    APPS("Apps", "swap", "recents", "clear", "closeapp", "pairs", "guide", "hub"),
     SOUND("Sound", "speaker", "boost", "speakereq"),
     SYSTEM("System", "wifi", "bt", "airplane", "dnd", "rotate", "location", "saver", "dark", "night", "dim", "invert", "hotspot", "cast", "perf",
-        "clustertune", "fan", "fancurve", "hz", "landscape", "bypass", "limit80", "sleep", "keepon", "bottomoff", "wfoff");
+        "clustertune", "fan", "fancurve", "hz", "landscape", "bypass", "limit80", "sleep", "keepon", "bottomoff", "wfoff", "poweroff");
 
     companion object {
         private val byId = entries.flatMap { t -> t.ids.map { it to t } }.toMap()

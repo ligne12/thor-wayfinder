@@ -1,4 +1,9 @@
-# Wayfinder for the AYN Thor
+<h1 align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/99ca424e-5782-431d-a415-5606ab240119">
+  <img src="https://github.com/user-attachments/assets/a2fe3b0b-185a-4cf4-b77a-55627237f57b" alt="Wayfinder for the AYN Thor. Two screens, one controller." width="800">
+</picture>
+</h1>
 
 > [!IMPORTANT]
 > **This is a personal fork, made for one Thor (mine), in iiSU's look.** Wayfinder is made by
@@ -81,7 +86,7 @@ like the rest of Wayfinder, and never copied into this repository.
 Below is the original project's README, unchanged: it describes Wayfinder as its author makes it — downloads,
 the wiki, bug reports and support are all theirs.
 
-**Two screens, one controller.** Wayfinder moves apps between the Thor's screens without restarting them,
+Wayfinder moves apps between the Thor's screens without restarting them,
 sends the controller where you want it, gives every game its own buttons, and puts the Thor's settings one
 press away, all without leaving your game.
 
@@ -97,7 +102,7 @@ press away, all without leaving your game.
 https://github.com/user-attachments/assets/226f78aa-bb8b-410a-bae7-4842b72444f0
 
 > [!NOTE]
-> **ClusterTune, Pulse, SleepManager and other Thor apps:** Since 1.4, Wayfinder leaves the CPU to ClusterTune and Pulse, so they can stay installed together. With SleepManager, Wayfinder's sleep actions and lid guard stay off unless you turn them on. And if another app does the same job as a part of Wayfinder (Mjolnir, BiFrost, OdinTools), the Hub tells you what to do. If ClusterTune and Wayfinder gave you trouble before, restart your Thor once after updating.
+> **ClusterTune, Pulse, SleepManager and other Thor apps:** Since 1.4, Wayfinder leaves the CPU to ClusterTune and Pulse, and since 1.5.1 to any app holding the CPU limits, so they can stay installed together. With SleepManager, Wayfinder's sleep actions and lid guard stay off unless you turn them on. And if another app does the same job as a part of Wayfinder (Mjolnir, BiFrost, OdinTools), the Hub tells you what to do. If ClusterTune and Wayfinder gave you trouble before, restart your Thor once after updating.
 
 ## Highlights
 
@@ -117,19 +122,20 @@ https://github.com/user-attachments/assets/226f78aa-bb8b-410a-bae7-4842b72444f0
 ## Screenshots
 
 <table>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/d19e4cc4-f3bb-48d2-b82d-f45442e1722a" alt="The Hub and your combos"><br><sub><b>The Hub</b>, and every combo on the other screen</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/cdb46e4f-8801-416a-845a-bf10fad5c8a2" alt="Quick panel"><br><sub><b>Quick panel</b> (AYN button) over your game</sub></td></tr>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/fdbb368b-1626-4194-aa18-561e16a4c5bd" alt="Game controls"><br><sub><b>Game controls</b> (Home + X), per app, per game</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/a969331a-c9a8-4cd9-90c8-7c5a96afcc0a" alt="Hold Home: every combo"><br><sub><b>Hold Home</b>: your combos, over the game</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/0ea19f74-02cf-4e01-b9df-e84e4b91a61c" alt="The Hub on the top screen and your combos on the bottom screen"><br><sub><b>The Hub</b>, and your combos on the other screen</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/5d64acb0-234f-411e-9185-0149e1a8ecdc" alt="Quick panel with widgets on the bottom screen"><br><sub><b>Quick panel</b> (AYN button): pages of widgets and shortcuts</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/00c673d9-b85d-4151-966a-716df7db3c89" alt="Game controls with the controller drawn and its buttons"><br><sub><b>Game controls</b> (Home + X), per app, per game</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/926d38cf-3d5d-4ca8-aac9-b199ba58d474" alt="The same Hub page in Glass on the left and Plain on the right"><br><sub><b>Glass or Plain</b>, in light, dark or black</sub></td></tr>
 </table>
 
 <details>
-<summary><b>More screenshots</b> (7)</summary>
+<summary><b>More screenshots</b> (9)</summary>
 <br>
 
 <table>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/c7686b61-a119-436f-bdff-ca09d1dee959" alt="Remap a button"><br><sub><b>Remap a button</b>: keys, mouse, macros, actions</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/b91a9d3c-10ef-431c-8005-19b17eedf9ff" alt="FPS counter"><br><sub><b>FPS counter</b> + battery and temperatures</sub></td></tr>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/221afad5-042e-4558-9a5e-de0ef508368e" alt="Keyboard and mouse deck"><br><sub><b>Keyboard &amp; mouse</b> (Home + Y) on the other screen</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/5f94ea48-fe41-478e-8afe-ba9ba97f473c" alt="Wayfinder Keyboard"><br><sub><b>Wayfinder Keyboard</b>: type with the controller</sub></td></tr>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/10108792-3f29-4d20-9f65-0f587742da8c" alt="Screens and power"><br><sub><b>Screens &amp; power</b>: brightness, colour, sound</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/a6c33355-48ae-428d-84ee-f7910120dacc" alt="Appearance"><br><sub><b>Appearance</b>: light / dark, glass, aurora</sub></td></tr>
-<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/50dba744-5c2e-45fe-948c-edc0041cbdff" alt="Recent apps with the controller"><br><sub><b>Recent apps</b>, driven with the controller</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/cbaa7b4d-f60f-4e24-96db-081edb464873" alt="Appearance in Glass, light theme, Violet colour set"><br><sub><b>Appearance</b>: theme, colour set, style</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/9d329b32-9f69-4b89-99fb-14f15def629e" alt="Appearance with your own colours: a colour wheel and a colour code for the background, cards, text and accent"><br><sub><b>Your own colours</b>: background, cards, text and accent</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/73151060-7407-4693-a28d-0eacc29e0870" alt="The Thor's controller page with its face buttons drawn in colour"><br><sub><b>Every controller</b> gets its own page, in your button colours</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/c731d770-d80c-418d-9aa8-bbe6e25e3457" alt="How the keys look: Glass, Plain or Black keys"><br><sub><b>Keys</b>: Glass, Plain or Black</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/fe88a047-a8aa-4a64-959d-d0a073526d11" alt="Wayfinder Keyboard on the bottom screen typing into the top screen"><br><sub><b>Wayfinder Keyboard</b>: type with the controller</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/06e5f939-70ea-4678-88c2-559dd07df9ba" alt="Hold Home: the combo list as cards"><br><sub><b>Hold Home</b>: your combos, as a list or cards</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/1654bdeb-5a04-4ee5-99ec-c9327f564fff" alt="A help sheet opened from the question mark of a setting"><br><sub>A <b>?</b> on every setting opens its full help</sub></td><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/a1b0b423-db28-4e90-9a01-bc6d8110b82c" alt="Change a button: its settings beside the controller drawing"><br><sub><b>Change a button</b>: keys, mouse, macros, actions</sub></td></tr>
+<tr><td width="50%" align="center"><img src="https://github.com/user-attachments/assets/f6fd0d79-6e46-486d-8002-599db9c11748" alt="The Screen log card in Help and status"><br><sub><b>Screen log</b>: what the screens did, for a bug report</sub></td></tr>
 </table>
 
 </details>
@@ -276,7 +282,7 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
   details you pick, performance, battery, temperatures, frame rate, media, controllers, app pairs and more
 - Shortcut tiles: Wayfinder, Android and AYN switches (bypass charging, 80 % charge limit, L2 / R2 mode…), a
   ClusterTune tile, plus tiles that open an app, an app pair or a Wayfinder page
-- Arrange right on the panel: move, add and resize
+- Arrange right on the panel: move, add and resize, and add pages of your own
 - "Keep for this game": performance, fan, refresh rate and the bottom screen
 
 </details>
@@ -352,22 +358,19 @@ Tap a section to open it. Step-by-step help for each is in the [wiki](https://gi
 </details>
 
 <details>
-<summary><b>New in 1.5</b></summary>
+<summary><b>New in 1.5.1</b></summary>
 
-- **Bluetooth and USB controllers**, read by Wayfinder itself: every button and stick, rumble, motion aim, the Thor's
-  buttons on each one, its own page and its own Game controls
-- **Mouse mode**: a pointer any controller moves, also on a TV
-- **Swipe to type**, and **Japanese, Chinese and Korean** keyboards
-- **A new look**: Glass or Plain, colour sets, keyboard looks, your own colours for every button
-- **Help on every setting**: a "?" (or Y) opens the whole explanation
-- **Game controls rebuilt**: settings beside the drawing, Flick stick, a button that touches the screen, a stick that
-  presses buttons
-- **The quick panel** in pages of widgets and shortcuts, a ClusterTune tile, and on the TV when docked
-- **One screen and TV** (lightly tested), **EQ import**, screen recording with the game's sound, the **Wi-Fi scanner
-  guard** and a **low battery blink** on the stick lights
-- **Screen log** in Help & status: what the screens did lately, and Copy report for a bug report
+- **Quick panel**: pages of your own, a cleaner look for every widget, album art and a seek bar on the Media card, and
+  Home on a controller opens it
+- **Gentler memory killer** (off by default): Android waits longer before closing apps for memory while a game loads,
+  and the Screen log says what it closed
+- **Rest the battery by itself**: plugged in, Direct power comes on at the level you pick
+- **Keyboard**: half-screen keys on one screen or a TV, a clipboard page, a Show the keyboard combo, better Japanese
+  word order
+- **Keyboard & mouse**: a scroll strip, plus and minus buttons where you want them, and keys you set by pressing them
+- Performance settings step aside for any app holding the CPU limits, and many fixes
 
-Settings that moved: [Where things moved](https://github.com/Thor-Wayfinder/thor-wayfinder/wiki/Where-things-moved).
+Coming from 1.4.1? Settings that moved: [Where things moved](https://github.com/Thor-Wayfinder/thor-wayfinder/wiki/Where-things-moved).
 Everything else: [What's new](CHANGELOG.md).
 
 </details>
@@ -383,7 +386,7 @@ Everything else: [What's new](CHANGELOG.md).
    [latest release](https://github.com/Thor-Wayfinder/thor-wayfinder/releases/latest) and check it (below)
    against the checksums listed there.
 2. **Used the 0.1 beta ("Thor Wayfinder", `com.thorwayfinder.app`)? Uninstall it first**: since 1.0 Wayfinder is a
-   new app (`app.wayfinder`). Each newer version installs over the one you have (1.5 over 1.4.1 or a 1.5 beta).
+   new app (`app.wayfinder`). Each newer version installs over the one you have (1.5.1 over 1.5, 1.4.1 or a 1.5 beta).
 3. Open Wayfinder: the tour sets everything up (accessibility service, keyboard, background running) and teaches
    the combos by doing them.
 
@@ -393,9 +396,9 @@ Everything else: [What's new](CHANGELOG.md).
 Every release lists the APK's **SHA-256** and the **signing certificate's SHA-256**. Check them before installing:
 
 ```
-certutil -hashfile wayfinder-1.5.apk SHA256              (Windows)
-sha256sum wayfinder-1.5.apk                               (Linux / macOS)
-apksigner verify --print-certs wayfinder-1.5.apk          (the certificate)
+certutil -hashfile wayfinder-1.5.1.apk SHA256            (Windows)
+sha256sum wayfinder-1.5.1.apk                             (Linux / macOS)
+apksigner verify --print-certs wayfinder-1.5.1.apk        (the certificate)
 ```
 
 </details>
@@ -429,8 +432,8 @@ The source is published so anyone can audit it.
   `tools/build_wfhid.sh` (the Bluetooth / USB controller reader; `tools/build_wfhid.sh test` runs its unit tests on a
   Thor) and `tools/build_fx.sh` (the speaker widener), on Windows + Git Bash with the NDK in the default SDK folder. SHA-256 of the
   shipped copies:
-  - `wfpad`: `4aaa9f0afcc4b3e03ca04ab9d48fdf7ef97a3783cdcd7febbdcf3b7717421691`
-  - `wfhid`: `2e377e4113938bcb5c2ee15b232554d4124498e2ed8c814f26e2ece211739796`
+  - `wfpad`: `3a05d76e21790ab0d4d0b4059f40a8d5e75dd0a1b7e2a679134c0910dd394652`
+  - `wfhid`: `b45fc8def680b8a463be5bf6b99d648d22e55522ef482be0bd8da39d605681de`
   - `libwfwide.so`: `f64974296927c51c1645b5c56af38504ef5e364d34df7620c07c0ce8a08d6b8a`
 
   Rebuilt from this source with NDK 27.2.12479018 and those scripts, all three come out byte-identical.
