@@ -16,7 +16,7 @@ object DeckShown {
      *  iiSU fork: nor the PC keys, a mode of the keyboard of their own (the bar's PC). */
     val PADS: List<String> = BUILT_IN_PADS.map { it.id } - PAD_PC + PAD_CUSTOM
 
-    /** The trackpad's modes, in the mode tab's cycle (Mouse, Touch, Direct, Mouse…). */
+    /** The trackpad's modes, in their capsule's order. */
     enum class Mode(val id: String, val word: String) { MOUSE("mouse", "Mouse"), TOUCH("touch", "Touch"), DIRECT("direct", "Direct") }
 
     fun parse(s: String?): Set<String> = s?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
@@ -112,17 +112,6 @@ object DeckShown {
         return (1 until all.size).map { all[(stored.ordinal + it) % all.size] }.first { it in shown }
     }
 
-    /** The mode tab's press: the next shown mode after [cur] round the cycle; [cur] when it is the only one shown. */
-    fun next(cur: Mode, hidden: Set<String>): Mode {
-        val shown = shownModes(hidden)
-        val all = Mode.values()
-        return (1..all.size).map { all[(cur.ordinal + it) % all.size] }.first { it in shown }
-    }
-
-    /** The mode tab can't change anything: one mode shows. */
+    /** One mode shows: there is nothing to pick. */
     fun oneMode(hidden: Set<String>): Boolean = shownModes(hidden).size == 1
-
-    /** Review fix (step M): the mode tab's press from [cur] (the deck's effective mode): the next shown one, or null when one
-     *  mode shows (the tab is greyed: nothing is written, the stored mode stays as it was for when the others show again). */
-    fun tabPress(cur: Mode, hidden: Set<String>): Mode? = if (oneMode(hidden)) null else next(cur, hidden)
 }

@@ -92,7 +92,7 @@ object DeckSettings {
         prefs.edit().apply { if (value.isEmpty()) remove(key) else putString(key, value) }.apply()
     }
 
-    /** The mode tab's press ([DeckShown.next]): both stored values written, as the cycle always set them. */
+    /** [m] picked on the trackpad: both stored values written. */
     fun chooseMode(m: DeckShown.Mode) {
         storedTouch = m != DeckShown.Mode.MOUSE; storedDirect = m == DeckShown.Mode.DIRECT
         prefs.edit().putBoolean("touch_mode", storedTouch).putBoolean("direct_touch", storedDirect).apply()

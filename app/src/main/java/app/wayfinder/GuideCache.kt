@@ -61,6 +61,15 @@ object GuideCache {
         }
     }
 
+    /** iiSU fork: the Guide's Back: the page before, or the search for [game] when there is none (a kept page opens first, and
+     *  so does the guide each time it is opened: the button did nothing there). On the search itself, its open list closes. */
+    fun back(web: WebView?, game: String) {
+        if (web?.canGoBack() == true) web.goBack() else web?.loadUrl(CompanionStore.searchUrl(game))
+    }
+
+    /** iiSU fork: the button that keeps the page as the one this game's guide opens on ([CompanionStore.pin]). */
+    fun keepLabel(kept: Boolean) = if (kept) "Kept for this game" else "Keep for this game"
+
     /** A page showing the saved copy, not the live one. */
     fun isOffline(web: WebView?) = web?.url?.startsWith("file:") == true
 

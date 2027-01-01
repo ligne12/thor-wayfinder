@@ -201,9 +201,9 @@ private fun CompanionScreen(pkg: String, onClose: () -> Unit) {
                 BarButton(if (tab == 0) "● Guide" else "Guide") { tab = 0 }
                 BarButton(if (tab == 1) "● Notes" else "Notes") { tab = 1 }
                 if (tab == 0) {
-                    BarButton("‹") { web?.let { if (it.canGoBack()) it.goBack() } }
+                    BarButton("‹") { GuideCache.back(web, game) }
                     val offline = GuideCache.isOffline(web)
-                    BarButton(if (pinned != null && (pinned == web?.url || offline)) "Pinned" else "Pin") {
+                    BarButton(GuideCache.keepLabel(pinned != null && (pinned == web?.url || offline))) {
                         val w = web ?: return@BarButton
                         if (offline) return@BarButton   // the saved copy is showing: it IS the pinned page
                         val u = w.url ?: return@BarButton

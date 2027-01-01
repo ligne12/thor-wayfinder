@@ -77,6 +77,8 @@ internal object Board {
     val TOP = 8.dp
     val BAR = 40.dp
     val UNDER_BAR = 7.dp
+    /** The words that finish the one being typed, under the bar. */
+    val WORDS = 36.dp
     val KEY_SHAPE = RoundedCornerShape(12.dp)
     /** How dark the app above the board gets. */
     const val DIM = 0.38f
@@ -109,8 +111,9 @@ internal fun ModeCapsule(now: BarKey, lit: (BarKey) -> Boolean, canType: Boolean
     }
 }
 
+/** One word of a capsule ([ModeCapsule], the trackpad's modes). */
 @Composable
-private fun Mode(word: String, chosen: Boolean, lit: Boolean, dim: Boolean, onClick: () -> Unit) {
+internal fun Mode(word: String, chosen: Boolean, lit: Boolean, dim: Boolean, onClick: () -> Unit) {
     val g = LocalGlass.current
     val click by rememberUpdatedState(onClick)
     Box(

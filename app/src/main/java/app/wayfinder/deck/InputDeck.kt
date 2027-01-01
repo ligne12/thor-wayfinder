@@ -100,6 +100,8 @@ import app.wayfinder.MainActivity
 import app.wayfinder.ScreenSize
 import app.wayfinder.keyboard.BarIcon
 import app.wayfinder.keyboard.BarKey
+import app.wayfinder.ui.CapsuleShape
+import app.wayfinder.keyboard.Mode
 import app.wayfinder.keyboard.Board
 import app.wayfinder.keyboard.ComposeOwner
 import app.wayfinder.keyboard.KeyKind
@@ -551,6 +553,7 @@ class InputDeckOverlay(private val service: AccessibilityService) {
                 touch -> DeckNav.Trackpad.TOUCH
                 else -> DeckNav.Trackpad.MOUSE
             },
+            modes = DeckShown.shownModes(DeckSettings.hiddenModes),
             makeOwn = !guide && pad.id == PAD_CUSTOM && pad.rows.isEmpty(),
             clips = if (st.clipOpen && !st.guideOnly) (if (clips.listening) clips.items.size else 0) else null,
             pcKeys = st.padId == PAD_PC,
@@ -576,6 +579,7 @@ class InputDeckOverlay(private val service: AccessibilityService) {
         }
         if (!down) return
         DeckNav.tabOf(id)?.let { st.choosePad(it); return }
+        DeckNav.modeOf(id)?.let { pickMode(it); return }
         DeckNav.clipOf(id)?.let { i -> app.wayfinder.keyboard.ClipHistory.items.toList().getOrNull(i)?.let { VirtualInput.paste(c, it) }; st.clipOpen = false; return }
         when (id) {
             DeckNav.CLOSE -> hide()
@@ -587,7 +591,6 @@ class InputDeckOverlay(private val service: AccessibilityService) {
             DeckNav.PADS -> chooseMode(BarKey.PADS)
             DeckNav.CLIPBOARD -> st.clipOpen = !st.clipOpen
             DeckNav.USE -> DeckHold.toggle(this)   // b2 (switch): A on it while held = off, the controller back to the game
-            DeckNav.TP_MODE -> nextTouchMode()
             DeckNav.TP_POINTER -> DeckSettings.chooseDirectPointer(!DeckSettings.directPointer)
             DeckNav.TP_SLOWER -> stepSpeed(faster = false)
             DeckNav.TP_FASTER -> stepSpeed(faster = true)
@@ -630,12 +633,10 @@ class InputDeckOverlay(private val service: AccessibilityService) {
     }
 }
 
-/** The trackpad's mode tab: Mouse → Touch → Direct → Mouse (1.4, GitHub #65). 1.5-beta3 (F14): the shown modes only
- *  ([DeckShown.next]: with nothing hidden, the same cycle and the same stored values). Review fix: with one mode shown the
- *  greyed tab writes nothing ([DeckShown.tabPress]): the stored mode comes back as it was. */
-private fun nextTouchMode() {
-    DeckShown.tabPress(DeckShown.modeOf(DeckSettings.touchMode, DeckSettings.directTouch), DeckSettings.hiddenModes)?.let { DeckSettings.chooseMode(it) }
-}
+/** iiSU fork: [m] picked in the trackpad's capsule. The mode in use writes nothing: with the others hidden the stored mode
+ *  comes back as it was (step M's review fix). */
+private fun pickMode(m: DeckShown.Mode) { if (m != trackpadMode()) DeckSettings.chooseMode(m) }
+private fun trackpadMode() = DeckShown.modeOf(DeckSettings.touchMode, DeckSettings.directTouch)
 
 /** One step of Pointer speed ([faster] or slower); false at 10 / 1 (nothing changes). */
 private fun stepSpeed(faster: Boolean): Boolean {
@@ -726,10 +727,7 @@ private val MODE_CELLS = mapOf(BarKey.TEXT to DeckNav.TEXT, BarKey.PC to DeckNav
 private fun androidx.compose.foundation.layout.ColumnScope.PcBody(st: DeckState, pad: DeckPad, badges: Map<Pair<Int, Int>, app.wayfinder.ThorButton>) {
     Row(UiModifier.fillMaxWidth().weight(1f).padding(start = Board.SIDE, end = Board.SIDE, top = Board.UNDER_BAR), horizontalArrangement = Arrangement.spacedBy(Board.GAP)) {
         MousePad(UiModifier.weight(1f).fillMaxHeight())
-        Column(UiModifier.width(92.dp), verticalArrangement = Arrangement.spacedBy(Board.GAP)) {
-            MouseButton("Left", 0, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_LEFT))
-            MouseButton("Right", 1, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_RIGHT))
-        }
+        MouseButtons(middle = false)
     }
     PadGrid(st, pad, UiModifier.fillMaxWidth().height(Board.GAP + Board.keys(pad.rows.size) + Board.SIDE), badges)
 }
@@ -939,7 +937,8 @@ private fun DeckKeyCap(st: DeckState, k: DeckKey, modifier: UiModifier, lit: Boo
     val view = LocalView.current
     val ctx = view.context
     var pressed by remember { mutableStateOf(false) }
-    val latched = k.modifier?.let { st.isDown(it) } == true                  // 1.5-beta2 (Q2): Shift held by L2 too
+    val latched = k.modifier?.let { st.isDown(it) } == true ||               // 1.5-beta2 (Q2): Shift held by L2 too
+        (k.code == android.view.KeyEvent.KEYCODE_NUM_LOCK && VirtualInput.numLock)
     val shape = Board.KEY_SHAPE
     // iiSU fork: the PC keys are Wayfinder Keyboard's: what isn't a character is darker, Enter is blue
     val functional = st.padId == PAD_PC && k.key?.kind?.functional != false
@@ -1154,10 +1153,9 @@ private fun Trackpad(modifier: UiModifier, service: AccessibilityService?) {
     val direct = touch && DeckSettings.directTouch
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val shape = RoundedCornerShape(18.dp)
-        // b18h (GitHub #49, #99): the pad, and Pointer speed beside it in Mouse and Touch — outside the pad (its
-        // awaitFirstDown(requireUnconsumed = false) would also take a press on it and click in the game). Not in Direct:
-        // its pad is the game's screen (1:1), and keeps its whole width
-        Row(UiModifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // iiSU fork (DESIGN.md, Trackpad): the mouse's buttons beside the pad as on PC, the settings on one line under it, outside
+        // the pad (its awaitFirstDown(requireUnconsumed = false) would also take a press on them and click in the game)
+        Row(UiModifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(Board.GAP)) {
             Box(
                 UiModifier.weight(1f).fillMaxHeight().clip(shape)
                     .background(g.fillWell, shape)
@@ -1170,51 +1168,68 @@ private fun Trackpad(modifier: UiModifier, service: AccessibilityService?) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (touch && DeckSettings.directTouch) "Direct · this pad is the game's screen: touch, drag and swipe with one finger"
-                    else if (touch) "Touch · move = the pointer · tap = a finger tap there · hold + move = drag · 2 fingers = swipe"
-                    else "Trackpad · tap = click · 2 fingers: tap = right click, drag = scroll · hold + move = drag",
-                    UiModifier.padding(horizontal = 32.dp), color = g.textTertiary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                Column(UiModifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    for (line in if (direct) listOf("The pad is the game's screen", "Touch, drag and swipe with one finger")
+                        else if (touch) listOf("For games that ignore a mouse", "Move = pointer, tap = touch, 2 fingers = swipe")
+                        else listOf("Tap = click", "2 fingers = right click, scroll"))
+                        Text(line, color = g.textTertiary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                }
             }
-            if (!direct) SpeedStepper(UiModifier.width(64.dp).fillMaxHeight())   // b19 (H1a): its steps lit as DeckNav.TP_FASTER / TP_SLOWER
+            if (!touch) MouseButtons(middle = true)
         }
-        Row(UiModifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // 1.3 (GitHub #36): a mouse, or finger touches (for games that ignore a mouse)
-            Tab(if (direct) "Direct" else if (touch) "Touch" else "Mouse", if (direct) Icons.Rounded.Swipe else if (touch) Icons.Rounded.TouchApp else Icons.Rounded.Mouse, selected = touch,
-                lit = isLit(DeckNav.TP_MODE), dim = DeckShown.oneMode(DeckSettings.hiddenModes)) { nextTouchMode() }   // F14: one mode shown
-            if (!touch) {
-                MouseButton("Left", 0, UiModifier.weight(1f).fillMaxHeight(), lit = isLit(DeckNav.TP_LEFT))
-                MouseButton("Middle", 2, UiModifier.weight(0.6f).fillMaxHeight(), lit = isLit(DeckNav.TP_MIDDLE))
-                MouseButton("Right", 1, UiModifier.weight(1f).fillMaxHeight(), lit = isLit(DeckNav.TP_RIGHT))
-                AynMouseLink(UiModifier.weight(1.2f).fillMaxHeight())
-            } else {
-                // build 18 (GitHub #65): Direct with or without the pointer on the game's screen (the touches are the same)
-                if (direct) Tab(if (DeckSettings.directPointer) "Pointer" else "No pointer",
-                    if (DeckSettings.directPointer) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    selected = DeckSettings.directPointer, lit = isLit(DeckNav.TP_POINTER)) { DeckSettings.chooseDirectPointer(!DeckSettings.directPointer) }
-                Text(if (direct) "Where you touch here = where the finger lands there, for swipes (menus, pages, Shorts)"
-                    else "Touches go where the pointer is, on the game's screen, for games a mouse doesn't work in",
-                    color = g.textTertiary, fontSize = 13.sp, lineHeight = 17.sp, modifier = UiModifier.weight(1f).align(Alignment.CenterVertically))
+        Row(UiModifier.fillMaxWidth().height(Board.BAR), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // F14: the shown modes only
+            Row(UiModifier.fillMaxHeight().clip(CapsuleShape).background(g.fillWell).padding(3.dp)) {
+                for (m in DeckShown.shownModes(DeckSettings.hiddenModes)) Mode(m.word, m == trackpadMode(), isLit(DeckNav.mode(m)), dim = false) { pickMode(m) }
             }
+            // not in Direct: its pad is the game's screen (1:1)
+            if (!direct) SpeedStepper()
+            if (!touch) AynMouseLink(UiModifier.weight(1f))
+            // build 18 (GitHub #65): Direct with or without the pointer on the game's screen (the touches are the same)
+            else if (direct) Pill("Pointer", if (DeckSettings.directPointer) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                DeckSettings.directPointer, UiModifier.weight(1f), isLit(DeckNav.TP_POINTER)) { DeckSettings.chooseDirectPointer(!DeckSettings.directPointer) }
         }
     }
 }
 
+/** The mouse's buttons beside a trackpad, one under the other. */
+@Composable
+private fun MouseButtons(middle: Boolean) = Column(UiModifier.width(92.dp), verticalArrangement = Arrangement.spacedBy(Board.GAP)) {
+    MouseButton("Left", 0, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_LEFT))
+    if (middle) MouseButton("Middle", 2, UiModifier.fillMaxWidth().weight(0.6f), lit = isLit(DeckNav.TP_MIDDLE))
+    MouseButton("Right", 1, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_RIGHT))
+}
+
+/** A setting of the trackpad that is on or off, in the bar's round shape. */
+@Composable
+private fun Pill(label: String, icon: ImageVector, on: Boolean, modifier: UiModifier, lit: Boolean = false, onClick: () -> Unit) {
+    val g = LocalGlass.current
+    val ink = if (on) g.onAccent else g.textSecondary
+    Row(modifier.fillMaxHeight().clip(CapsuleShape).background(if (on) g.accentFill() else g.keyFill(functional = true), CapsuleShape)
+        .glassRim(g, CapsuleShape, clearAt = 0.5f).litRim(lit, g.focusRing, CapsuleShape)
+        .semantics { role = Role.Switch; toggleableState = ToggleableState(on) }
+        .pointerInput(onClick) { detectTapGestures { onClick() } }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
+        Icon(icon, null, tint = ink, modifier = UiModifier.size(18.dp))
+        Text(label, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /**
- * b18h (GitHub #49, #99): Pointer speed on the deck — a slim column beside the pad: faster (+) on top, the number and its
- * name, slower (−) below; the same setting as Keyboard's Pointer speed card ([DeckSettings.pointerSpeed], 1–10, 5 = as
- * before). Touch-only, like the deck.
+ * b18h (GitHub #49, #99): Pointer speed on the deck: slower (−), its number, faster (+); the same setting as Keyboard's
+ * Pointer speed card ([DeckSettings.pointerSpeed], 1–10, 5 = as before). b19 (H1a): its steps lit as TP_SLOWER / TP_FASTER.
  */
 @Composable
-private fun SpeedStepper(modifier: UiModifier) {
+private fun SpeedStepper() {
     val g = LocalGlass.current
     val s = DeckSettings.pointerSpeed
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        SpeedStep(faster = true, can = s < PointerSpeed.MAX, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_FASTER))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$s", color = g.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(app.wayfinder.Say.POINTER_SPEED, color = g.textTertiary, fontSize = 11.sp, lineHeight = 13.sp, textAlign = TextAlign.Center)
+    Row(UiModifier.fillMaxHeight().clip(CapsuleShape).background(g.fillWell).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        SpeedStep(faster = false, can = s > PointerSpeed.MIN, UiModifier.width(38.dp).fillMaxHeight(), lit = isLit(DeckNav.TP_SLOWER))
+        Row(UiModifier.width(80.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Text("Speed", color = g.textSecondary, fontSize = 14.sp, maxLines = 1)
+            Text("$s", color = g.textPrimary, fontSize = 17.sp, maxLines = 1)
         }
-        SpeedStep(faster = false, can = s > PointerSpeed.MIN, UiModifier.fillMaxWidth().weight(1f), lit = isLit(DeckNav.TP_SLOWER))
+        SpeedStep(faster = true, can = s < PointerSpeed.MAX, UiModifier.width(38.dp).fillMaxHeight(), lit = isLit(DeckNav.TP_FASTER))
     }
 }
 
@@ -1225,9 +1240,9 @@ private fun SpeedStep(faster: Boolean, can: Boolean, modifier: UiModifier, lit: 
     val g = LocalGlass.current
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
-    val shape = Board.KEY_SHAPE
+    val shape = CapsuleShape
     Box(
-        modifier.keyDrop(g, shape).clip(shape)
+        modifier.clip(shape)
             .background(if (pressed) g.keyPressed else g.keyFill(functional = true), shape)
             .glassRim(g, shape, clearAt = 0.5f)
             .litRim(lit, g.focusRing, shape)
@@ -1239,7 +1254,7 @@ private fun SpeedStep(faster: Boolean, can: Boolean, modifier: UiModifier, lit: 
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (faster) "+" else "−", color = g.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
+        Text(if (faster) "+" else "−", color = g.textPrimary, fontSize = 20.sp,
             modifier = UiModifier.alpha(if (can) 1f else DISABLED_ALPHA))
     }
 }
@@ -1252,7 +1267,6 @@ private fun SpeedStep(faster: Boolean, can: Boolean, modifier: UiModifier, lit: 
  */
 @Composable
 private fun AynMouseLink(modifier: UiModifier) {
-    val g = LocalGlass.current
     val ctx = LocalView.current.context
     fun read() = android.provider.Settings.System.getInt(ctx.contentResolver, "global_gamepad_to_mouse_mode", 0) == 1
     var on by remember { mutableStateOf(read()) }
@@ -1262,29 +1276,16 @@ private fun AynMouseLink(modifier: UiModifier) {
             android.provider.Settings.System.getString(ctx.contentResolver, "second_gamepad_to_mouse_key"),
         ).filter { it.isNotBlank() }.joinToString(" / ").ifEmpty { "L3 / R3" }
     }
-    val shape = Board.KEY_SHAPE
-    Box(
-        modifier.keyDrop(g, shape).clip(shape)
-            .background(if (on) g.accentFill() else g.keyFill(functional = true), shape)
-            .glassRim(g, shape, clearAt = 0.5f)
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    val want = !on
-                    InputDeckOverlay.markStickMouse(ctx, want)
-                    Thread {
-                        app.wayfinder.PServiceBridge.exec("settings put system global_gamepad_to_mouse_mode ${if (want) 1 else 0}")
-                        Thread.sleep(250)
-                        val real = read()
-                        android.os.Handler(android.os.Looper.getMainLooper()).post { on = real }
-                    }.apply { isDaemon = true }.start()
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (on) "Stick mouse: on" else "Stick mouse: off", color = if (on) g.onAccent else g.textSecondary, fontSize = 15.sp, lineHeight = 19.sp)
-            Text(if (on) "click $keys · again to exit" else "AYN mouse mode", color = if (on) g.onAccent else g.textTertiary, fontSize = 11.sp, lineHeight = 14.sp)
-        }
+    // on, it says what turns the stick into the pointer (and back)
+    Pill(if (on) "Click $keys" else "Stick mouse", Icons.Rounded.Gamepad, on, modifier) {
+        val want = !on
+        InputDeckOverlay.markStickMouse(ctx, want)
+        Thread {
+            app.wayfinder.PServiceBridge.exec("settings put system global_gamepad_to_mouse_mode ${if (want) 1 else 0}")
+            Thread.sleep(250)
+            val real = read()
+            android.os.Handler(android.os.Looper.getMainLooper()).post { on = real }
+        }.apply { isDaemon = true }.start()
     }
 }
 

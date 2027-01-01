@@ -3,6 +3,9 @@ package app.wayfinder.deck
 import android.content.Context
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.wayfinder.InputMonitor
 import app.wayfinder.PServiceBridge
 
@@ -15,15 +18,28 @@ object VirtualInput {
     /** The game's screen (the other one from the deck). */
     @Volatile var targetDisplay: Int = android.view.Display.DEFAULT_DISPLAY
 
+    /** iiSU fork: Num Lock, on at the start as on a PC. An injected key has only the meta state it carries, and without this
+     *  one Android's key map (Virtual.kcm) reads the numpad as arrows, OK, Home, End: no digit was ever typed. */
+    var numLock by mutableStateOf(true)
+        private set
+    /** [code] goes down or up: the Num key turns [numLock] over as it goes down. */
+    fun numLockKey(code: Int, down: Boolean) { if (down && code == KeyEvent.KEYCODE_NUM_LOCK) numLock = !numLock }
+    /** The meta state of key [code]: [meta], with Num Lock on a numpad key it changes. */
+    fun numLockMeta(code: Int, meta: Int): Int =
+        if (numLock && (code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 || code == KeyEvent.KEYCODE_NUMPAD_DOT)) meta or KeyEvent.META_NUM_LOCK_ON
+        else meta
+
     /** A key of the deck. 1.5-beta3 (KBD-147): from Wayfinder Keys, the deck's keyboard device, when the helper can
      *  ([KeysDevice.viaDevice]), else injected. [onDevice] false: always injected (typed text and pastes: a burst of keys
      *  must keep its order, and two ways could swap two keys). */
-    fun key(code: Int, down: Boolean, meta: Int = 0, onDevice: Boolean = true) =
+    fun key(code: Int, down: Boolean, meta: Int = 0, onDevice: Boolean = true) {
+        numLockKey(code, down)
         InputMonitor.send(keyLine(code, down, meta, targetDisplay, onDevice))
+    }
 
     /** The helper's command for one key ([app.wayfinder.RootInjector] "K"). */
     internal fun keyLine(code: Int, down: Boolean, meta: Int, display: Int, onDevice: Boolean): String =
-        "K $code ${if (down) 1 else 0} $meta $display" + if (onDevice) " 1" else ""
+        "K $code ${if (down) 1 else 0} ${numLockMeta(code, meta)} $display" + if (onDevice) " 1" else ""
 
     /** Keyboard & mouse opened: the helper makes Wayfinder Keys now if it isn't there yet, so its first key can use it. */
     fun keysReady() = InputMonitor.send("KS")
@@ -77,8 +93,8 @@ object VirtualInput {
     fun releaseMouse() = InputMonitor.send("R")
 
     // ── volume / brightness (no key injection needed) ─────────────────────
-    fun volume(ctx: Context, direction: Int) =   // iiSU fork: Wayfinder's volume bar, as the volume keys
-        app.wayfinder.VolumeBar.adjust(ctx, direction, app.wayfinder.ForegroundAppService.controllerScreen() ?: 0)
+    /** iiSU fork: Wayfinder's volume bar, on the game's screen: the controller's is the deck's own once a finger is on it. */
+    fun volume(ctx: Context, direction: Int) = app.wayfinder.VolumeBar.adjust(ctx, direction, targetDisplay)
 
     /**
      * Per-screen brightness, one eye-scale step — the same per-display control as the

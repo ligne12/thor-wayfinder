@@ -6,7 +6,7 @@ import app.wayfinder.keyboard.WeightedRows
  * b19 (H1a): Keyboard & mouse driven by the controller — the cells it draws, as rows, and the lit cell's moves (pure:
  * DeckNavTest). The rows are what [DeckPanel] draws, top to bottom: the header (iiSU fork: the keyboard's bar, or the copied
  * texts in its place while they are open; on Pads the pads' tabs and the Guide under it), on the PC keys the two mouse
- * buttons, the pad's keys (blank cells left out: My pad's), the trackpad's row, My pad's "Make them" button when it has none,
+ * buttons, the pad's keys (blank cells left out: My pad's), the trackpad's buttons one under the other and its settings, My pad's "Make them" button when it has none,
  * on Pads the footer's switch. Left / Right move along a row
  * and round it; Up / Down go to the cell nearest by position (the rows' weights: [WeightedRows], as on Wayfinder Keyboard)
  * and stop at the top and the bottom row.
@@ -31,7 +31,7 @@ internal object DeckNav {
     const val USE = "use"
     /** b3za (Z5-S3): the Guide tab's "Retry" while its page could not load (its body: the light lands on it). */
     const val RETRY = "guide:retry"
-    const val TP_MODE = "tp:mode"
+    private const val TP_MODE = "tp:mode:"
     const val TP_LEFT = "tp:left"
     const val TP_MIDDLE = "tp:middle"
     const val TP_RIGHT = "tp:right"
@@ -45,6 +45,9 @@ internal object DeckNav {
     fun tab(padId: String) = "$TAB$padId"
     fun key(row: Int, col: Int) = "$KEY$row:$col"
     fun clip(i: Int) = "$CLIP$i"
+    fun mode(m: DeckShown.Mode) = "$TP_MODE${m.id}"
+    /** The trackpad mode a cell of its capsule picks; null for another cell. */
+    fun modeOf(id: String): DeckShown.Mode? = DeckShown.Mode.values().firstOrNull { mode(it) == id }
     /** The pad a tab's cell opens; null for another cell. */
     fun tabOf(id: String): String? = id.takeIf { it.startsWith(TAB) }?.removePrefix(TAB)
     /** A key cell's place in its pad's rows (blank cells counted, as the pad has them); null for another cell. */
@@ -59,7 +62,7 @@ internal object DeckNav {
     /**
      * What the deck draws now — the inputs [DeckPanel] reads. [pads]: the pads' tabs in order (none for the guide alone);
      * [gyro]: the gyro's tab shows; one body: [keys] (the pad's rows) or [trackpad] or [makeOwn] (My pad with no buttons), none
-     * for the Guide; [clips]: the copied texts in the bar's place (null: closed); [pcKeys]: the PC keys (no tabs, no footer);
+     * for the Guide; [modes]: the trackpad modes its capsule shows; [clips]: the copied texts in the bar's place (null: closed); [pcKeys]: the PC keys (no tabs, no footer);
      * [guideOnly]: the guide alone.
      */
     data class Shown(
@@ -67,6 +70,7 @@ internal object DeckNav {
         val gyro: Boolean = false,
         val keys: List<List<DeckKey>>? = null,
         val trackpad: Trackpad? = null,
+        val modes: List<DeckShown.Mode> = DeckShown.Mode.values().toList(),
         val makeOwn: Boolean = false,
         val clips: Int? = null,
         val pcKeys: Boolean = false,
@@ -90,13 +94,8 @@ internal object DeckNav {
             if (cells.isNotEmpty()) out += cells
         }
         s.trackpad?.let { t ->
-            out += listOfNotNull(
-                Cell(TP_MODE),
-                Cell(TP_LEFT).takeIf { t == Trackpad.MOUSE }, Cell(TP_MIDDLE, 0.6f).takeIf { t == Trackpad.MOUSE },
-                Cell(TP_RIGHT).takeIf { t == Trackpad.MOUSE },
-                Cell(TP_POINTER).takeIf { t == Trackpad.DIRECT },
-                Cell(TP_SLOWER).takeIf { t != Trackpad.DIRECT }, Cell(TP_FASTER).takeIf { t != Trackpad.DIRECT },
-            )
+            if (t == Trackpad.MOUSE) for (b in listOf(TP_LEFT, TP_MIDDLE, TP_RIGHT)) out += listOf(Cell(b))
+            out += s.modes.map { Cell(mode(it)) } + if (t == Trackpad.DIRECT) listOf(Cell(TP_POINTER)) else listOf(Cell(TP_SLOWER), Cell(TP_FASTER))
         }
         if (s.makeOwn) out += listOf(Cell(MAKE))
         if (s.retry) out += listOf(Cell(RETRY))
